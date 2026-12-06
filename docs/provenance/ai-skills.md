@@ -29,7 +29,15 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 |---|---|
 | references/boundaries/http-jsonapi.md | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) (scaffolder realisation, shared mappers, test) |
 | references/boundaries/http-json-vm.md | [HTTP JSON view models with validation](../technologies/http-json-vm/validation.md) |
-| the rest | pending: techniques/validation |
+| SKILL.md: The technique (the domain value, `parse()`, the sealed result, the shared plumbing) | [validation: What it is](../techniques/validation/README.md#what-it-is), [Rules](../techniques/validation/README.md#rules), [Validation with Quarkus](../techniques/validation/quarkus.md) |
+| SKILL.md: Boundaries (the table and the invalid branch per boundary) | [Where it sits in TTA](../techniques/validation/README.md#where-it-sits-in-tta), [Each boundary decides the invalid branch](../techniques/validation/README.md#each-boundary-decides-the-invalid-branch), the Technologies' validation pages |
+| SKILL.md: the checklist | [Enforcement](../techniques/validation/README.md#enforcement), [Validation with Quarkus: Enforcement](../techniques/validation/quarkus.md#enforcement) |
+| SKILL.md: Inputs, Steps (precondition, patch, apply, verify, report) | stay in the skill (scaffolder workflow) |
+| references/conformance-check.md | its checks: [Enforcement](../techniques/validation/README.md#enforcement); the procedure stays in the skill |
+| references/existing-project.md | [Converting an existing endpoint](../techniques/validation/README.md#converting-an-existing-endpoint) |
+| references/boundaries/in-process-events.md | [In-process events](../techniques/validation/README.md#in-process-events) |
+| references/boundaries/new-boundary.md | [A new boundary](../techniques/validation/README.md#a-new-boundary) |
+| PROVENANCE.md (changes made when copying from the demo) | the logging names and the `400` body: [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md), [Kafka with validation](../technologies/kafka/validation.md), [Logging](../techniques/validation/README.md#logging); `ConstructorValidation`, `FieldViolation`: [Validation with Quarkus](../techniques/validation/quarkus.md#the-shared-plumbing) |
 
 ## Not yet covered
 

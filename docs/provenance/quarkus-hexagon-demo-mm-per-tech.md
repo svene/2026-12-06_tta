@@ -31,7 +31,7 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | Section | Destination |
 |---|---|
 | Usage (prerequisites, start, browser, JSON API, admin, shop, styling and live updates) | dropped: running the demo |
-| Developer guide intro (links to validation tutorials) | pending: techniques/validation |
+| Developer guide intro (links to validation tutorials) | [validation](../techniques/validation/README.md), its [tutorial](../techniques/validation/tutorial.md) and [history](../techniques/validation/history.md) |
 | Repository layout, Module map | [Quarkus + Maven: Modules](../architecture/quarkus-maven.md#modules) |
 | Dependency rules | [architecture: Modules](../architecture/README.md#modules), [Rules](../architecture/README.md#rules) |
 | Running tests (commands, timings, `slow` tag, continuous testing, Awaitility) | [Quarkus + Maven: Tests](../architecture/quarkus-maven.md#tests) |
@@ -46,7 +46,7 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 |---|---|
 | `TriptychArchitecture`, `TriptychArchitectureConfig` | [Quarkus + Maven: Architecture tests](../architecture/quarkus-maven.md#architecture-tests) |
 | `ArchitectureTest`: scan options, `EXCLUDE_EXTERNAL_MODULES`, inbound module predicate, `inbound_adapters_do_not_use_spis` | [Quarkus + Maven: Architecture tests](../architecture/quarkus-maven.md#architecture-tests) |
-| `ArchitectureTest`: `inbound_adapters_construct_domain_values_only_via_parse` | pending: techniques/validation |
+| `ArchitectureTest`: `inbound_adapters_construct_domain_values_only_via_parse` | [Validation with Quarkus: `ValidationArchitectureTest`](../techniques/validation/quarkus.md#validationarchitecturetest) (the demo variant), [Enforcement](../techniques/validation/README.md#enforcement) |
 | `ArchitectureTest`: `entry_points_run_on_virtual_threads`, `nothing_runs_on_platform_worker_threads`, `async_events_are_fired_only_through_async_events` | pending: techniques/virtual-threads |
 
 ## docs/architecture/
@@ -60,12 +60,24 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | validation.md: One channel with Avro | [Kafka with validation: With a schema](../technologies/kafka/validation.md#with-a-schema-avro); the schema file path in `external-outbound-soap`: dropped, demo layout |
 | validation.md: Reference example: HTTP boundary, Verified behavior | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) (demo realisation, three layers, messages, tests); its admin-form paragraph: [HTTP JSON view models with validation: Demo](../technologies/http-json-vm/validation.md#demo-an-error-fragment-below-the-form), taken from the code at 07dadee: the paragraph still describes a server-rendered `orderErrors.html`, the code answers the `OrderErrors` envelope |
 | validation.md: Why the `400` body is a plain array; Why not deserialize the JSON body directly into `FruitOrder` | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) |
-| tutorial/validation-history steps 9–11 | facts in [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md); the chapters themselves: pending: techniques/validation tutorial |
-| validation.md: Why the invalid-branch decision hinges on "synchronous caller?" | [Kafka with validation](../technologies/kafka/validation.md#the-invalid-branch-log-and-skip) |
+| tutorial/validation-history steps 9–11 | facts in [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md); the chapters: [history 9–11](../techniques/validation/history.md#part-2-http-receivers) |
+| validation.md: Why the invalid-branch decision hinges on "synchronous caller?" | [Kafka with validation](../technologies/kafka/validation.md#the-invalid-branch-log-and-skip), [Each boundary decides the invalid branch](../techniques/validation/README.md#each-boundary-decides-the-invalid-branch) |
 | validation.md: Why an Avro schema doesn't replace `parse()` | [Kafka with validation: With a schema](../technologies/kafka/validation.md#with-a-schema-avro) |
+| validation.md: intro, Part 1/Part 2 framing | [validation](../techniques/validation/README.md) intro; the link to `wip_validation.md` (rollout status): dropped, demo-specific |
+| validation.md: The shared building block | [The domain value and `parse()`](../techniques/validation/README.md#the-domain-value-and-parse), [Text input](../techniques/validation/README.md#text-input), [Validation with Quarkus: The domain value](../techniques/validation/quarkus.md#the-domain-value) |
+| validation.md: `FruitsHandler`: the same construction guarantee | [Handlers and SPIs take domain values](../techniques/validation/README.md#handlers-and-spis-take-domain-values); its admin-form paragraph: [HTTP JSON view models with validation: Demo](../technologies/http-json-vm/validation.md#demo-an-error-fragment-below-the-form); `FruitSupplierService` and the REST client's `OrderRequest`: dropped, demo names |
+| validation.md: Multi-item input: `Purchase`; After parsing: stock is a business rule | [Lists](../techniques/validation/README.md#lists), [Business rules are not validation](../techniques/validation/README.md#business-rules-are-not-validation), [history 13–14](../techniques/validation/history.md#13-multi-item-purchase) |
+| validation.md: Constructor vs. `parse()` | [The domain value and `parse()`](../techniques/validation/README.md#the-domain-value-and-parse), [Enforcement](../techniques/validation/README.md#enforcement), [Trade-offs](../techniques/validation/README.md#trade-offs), [history 6](../techniques/validation/history.md#6-enforcing-parse) |
+| validation.md: Where `quarkus-hibernate-validator` is declared; Why per-module | [Validation with Quarkus: Build](../techniques/validation/quarkus.md#build) |
+| validation.md: Why no `Valid` wrapper; Known trade-off: `Xxx implements ParsedXxx` | [Trade-offs](../techniques/validation/README.md#trade-offs), [history 4](../techniques/validation/history.md#4-a-sealed-result); the pointer to `wip_validation.md`: dropped, demo-specific |
+| validation.md: Why `validateConstructorParameters`; Why a never-invoked second constructor; Why `ParsedXxx` is a separate file | [history 4–5](../techniques/validation/history.md#5-bean-validation), [Text input](../techniques/validation/README.md#text-input), [Trade-offs](../techniques/validation/README.md#trade-offs), [Validation with Quarkus: The domain value](../techniques/validation/quarkus.md#the-domain-value) |
+| validation.md: Why not Quarkus's declarative `@Valid` | [Trade-offs](../techniques/validation/README.md#trade-offs), [history 5 and 9](../techniques/validation/history.md#9-valid-on-the-dto) |
+| validation.md: References | Quarkus validation guide and discussion #32275: [Validation with Quarkus: Sources](../techniques/validation/quarkus.md#sources); the Avro and Apicurio guides: [Kafka with validation: Sources](../technologies/kafka/validation.md#sources) |
+| tutorial/validation-history steps 1–8, 12–17, README | [history](../techniques/validation/history.md), one section per step; the rejected alternatives also in [Rejected alternatives](../techniques/validation/README.md#rejected-alternatives) |
+| tutorial/validation-new-feature sections 1–5, Checklist | [tutorial](../techniques/validation/tutorial.md); the code also in [Validation with Quarkus](../techniques/validation/quarkus.md). The last checklist item ("validation.md updated if the feature adds a new kind of input") reworded to [A new boundary](../techniques/validation/README.md#a-new-boundary). Mongo audit log as the receipt log: kept as the demo's variant of `<OP>_RECEIVED` |
 
 ## Not yet covered
 
-docs/architecture/validation.md (Part 1 and 2 except the Kafka parts below), virtual-threads-*.md, docs/tutorial/validation-history/, docs/tutorial/validation-new-feature/, e2e-playwright/: pending, with their Technologies and Techniques.
+virtual-threads-*.md, e2e-playwright/: pending, with their Techniques.
 
 Out of scope, demo-specific: docs/architecture/architecture-flow*.md, architecture-module-participants.md, flows/, split-inventory_wip, two-pods_wip, live-updates_wip, wip_validation, browser-templating_wip, docs/ai/, PLAN.md.

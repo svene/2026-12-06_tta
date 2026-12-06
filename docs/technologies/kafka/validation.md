@@ -82,3 +82,4 @@ The consumer test plays the foreign producer ([Testing](README.md#testing)) and 
   - "Why the invalid-branch decision hinges on 'synchronous caller?'";
   - "Why an Avro schema doesn't replace `parse()`".
 - the kafka skill @544d9fe, [references/unprocessable-messages.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/kafka/references/unprocessable-messages.md).
+- [Quarkus: Using Apache Kafka with Schema Registry and Avro](https://quarkus.io/guides/kafka-schema-registry-avro); [Quarkus: Dev Services for Apicurio Registry](https://quarkus.io/guides/apicurio-registry-dev-services); [Apicurio Registry 3.1: Kafka client serializers/deserializers](https://www.apicur.io/registry/docs/apicurio-registry/3.1.x/getting-started/assembly-configuring-kafka-client-serdes.html).

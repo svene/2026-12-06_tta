@@ -14,6 +14,9 @@
 | templates/htmx-hono/…/`ReservationUiTest`, `OrderUiTest`, `UiRouteReceiverUnitTest`, `HtmxHonoConventionsTest` | [Testing](../technologies/http-json-vm/README.md#testing), [What enforces them](../technologies/http-json-vm/README.md#what-enforces-them), [with Quarkus: Testing](../technologies/http-json-vm/quarkus.md#testing) |
 | templates/htmx-hono/…/`hx-hono.ts`, `render.ts`, `main.ts`, the `*.ts` templates, `DevReloadSSE`, `JsBundleWatcher`, `dev-reload.js`, vendored htmx and Bulma | pending: techniques/htmx-hono |
 | templates/validation/inbound-http-json-vm/`ReservationActionReceiver`, `OrderActionReceiver`, `FormErrors` | [HTTP JSON view models with validation](../technologies/http-json-vm/validation.md#scaffolder-the-form-again-with-its-errors) |
+| core `cross/validation/ConstructorValidation`, `FieldViolation`; `Reservation`, `ParsedReservation`, `ReservationTest`; `Order`, `ParsedOrder`, `OrderTest` | [Validation with Quarkus](../techniques/validation/quarkus.md) (The shared plumbing, The domain value, Testing) |
+| templates/validation/…/devsupport/`ValidationArchitectureTest`, `ValidationConventionsTest` | [Validation with Quarkus: Enforcement](../techniques/validation/quarkus.md#enforcement) |
+| templates/kafka (with validation)/`OrderMessage`, `OrderMessageReceiver`, `UnprocessableMessageException`, `OrderMessageReceiverTest` | [Kafka with validation](../technologies/kafka/validation.md), [Kafka with Quarkus: DLQ mechanics](../technologies/kafka/quarkus.md#the-dlq-mechanics) |
 
 ## Not yet covered
 

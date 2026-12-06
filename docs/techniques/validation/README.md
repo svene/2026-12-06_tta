@@ -1,0 +1,230 @@
+# Validation: parse, don't validate
+
+A Technique for checking untrusted input in a TTA project. This page is the concept and how to apply it. The [tutorial](tutorial.md) walks through one new feature, step by step. The [history](history.md) tells how the Technique was arrived at, and why each alternative was dropped. The realisation with Quarkus and Maven is in [Validation with Quarkus](quarkus.md).
+
+## What it is
+
+A domain value exists only if its constraints hold. Untrusted input becomes a domain value through one function, `parse()`. It returns a sealed result: the [Domain value](../../../GLOSSARY.md#validation) itself, or `Invalid` with every violation. The caller switches over that result, exhaustively. The rule in one sentence:
+
+> Untrusted input reaches the core only as a domain value made by `parse()`; the Receiver decides what the invalid branch does.
+
+"Parse, don't validate" means that the check is not a separate call that may be forgotten. It produces the type, so the compiler proves that every Handler gets checked data. A Handler or SPI that takes a `FlowerOrder` cannot receive an unchecked one.
+
+```mermaid
+flowchart LR
+    W["wire input<br/>(DTO, message, form)"] --> P["parse()"]
+    P -->|"domain value"| H[Handler]
+    P -->|"Invalid(violations)"| B["invalid branch<br/>(per boundary)"]
+    H -->|"sealed outcome"| R[Receiver answers]
+```
+
+## Where it sits in TTA
+
+The checks form four **layers**. Each runs only if the one before passed, so a caller never gets a domain message for a field it did not send.
+
+| Layer | Asks | Owned by | Example |
+|---|---|---|---|
+| Transport | can it be read at all? | the inbound Technology module | invalid JSON, a tombstone, a database that is down |
+| Structure | is everything there, with the right type? | the wire type (DTO, schema) | a missing field, `"abc"` for an integer |
+| Domain | do the values satisfy the domain? | the domain value's `parse()`, in core | a blank name, a quantity of `-5` |
+| Business | is it allowed now, given the state? | the Handler, in core | not enough stock |
+
+Validation in the narrow sense is the domain layer. It is the only one with the same mechanism on every boundary. The others are named here so that each failure goes to the right layer:
+
+- **Transport** failures are the Technology's business. On Kafka they are [Unprocessable messages](../../../GLOSSARY.md#messaging) or [Transient failures](../../../GLOSSARY.md#messaging) ([Kafka: Unprocessable and invalid messages](../../technologies/kafka/README.md#unprocessable-and-invalid-messages)). On HTTP an unreadable body is a `400` before the method runs.
+- **Structure** errors are the wire type's business ([HTTP JSON API: Below the domain](../../technologies/http-jsonapi/validation.md#below-the-domain-missing-and-mistyped-input)). A schema handles them on Kafka with Avro ([With a schema](../../technologies/kafka/validation.md#with-a-schema-avro)).
+- **Business rules** depend on state, so they are decided by the Handler after parsing ([Business rules are not validation](#business-rules-are-not-validation)).
+
+In the [three panels](../../architecture/README.md#the-three-panels), the domain value and its `parse()` live in core, in the feature slice (`feature.<feature>`) or, when several features share it, in a cross slice (`cross.<concern>`). Inbound Technology modules call `parse()`; they declare no constraints of their own. The shared validation plumbing (one validator, one violation mapper) is a cross slice of core.
+
+| Recap | Kafka | HTTP JSON API | HTTP form (JSON view models) |
+|---|---|---|---|
+| Transport | invalid JSON, unknown schema id, tombstone → [Dead-letter topic](../../../GLOSSARY.md#messaging); database down → retry, then stop | invalid JSON → `400` | — |
+| Structure | the schema | `400`, structure errors | — (all fields are text) |
+| Domain | log `<OP>_INVALID`, skip, next message | `400` with the violations | `400` with the form's errors |
+| Business | the Handler's outcome, e.g. a capped amount and a logged discrepancy | `409` | `409`, or a hint in the answer |
+
+## Rules
+
+### The domain value and `parse()`
+
+- **The constraints sit on the domain value, once.** They are declarations on its components (not blank, at least 1, at most 2000), not hand-written `if`s. Every boundary (a JSON API, a form, a Kafka consumer) enforces the same ones, because they all call the same `parse()`.
+- **`parse()` returns a sealed result: the value itself, or `Invalid`.** The result type is a sealed interface `ParsedXxx` with exactly two cases: the domain value `Xxx`, which implements it, and `ParsedXxx.Invalid`. There is no `Valid` wrapper: the domain value *is* the valid case, so a Handler takes `Xxx` directly.
+- **`Invalid` keeps every violation, with its path, message and invalid value.** `parse()` reports all violations at once, not the first. A list of strings would lose the path and the value.
+- **`parse()` is pure.** It looks at the values only: no database, no clock, no other service. A check that needs state is a business rule.
+- **The constructor throws on a violation, and is for [Trusted data](../../../GLOSSARY.md#validation) only.** Tests and core code that rebuild already-checked data (a row read back from the database) call it directly. Untrusted input never does: a throw at a boundary turns bad input into a `500`, or on Kafka into a stalled channel. A build-time rule enforces this ([Enforcement](#enforcement)).
+- **The caller switches exhaustively, with no `default`.** A new case then breaks the build instead of falling through.
+- **Upper limits are validation too.** A maximum quantity per order or per item is a domain constraint, not a business rule: it does not depend on state.
+
+### Text input
+
+A form field, or a JSON string, arrives as text. A number field that the framework converts itself rejects `"abc"` and an empty field before the code runs, so the user sees no message for the field. Instead, the domain value offers a **text overload**, `parse(String name, String quantity)`:
+
+1. It checks the text against a second, text-typed set of constraints: not blank, and "must be a number" (an optional sign and at most 9 digits, so the value always fits an `int`).
+2. If that passes, it converts and delegates to the typed `parse()`, so the same domain constraints apply.
+
+A blank name and a non-numeric quantity are reported together. The text constraints are declared on a private, never-invoked constructor, so they sit next to the typed ones and are checked by the same mechanism. When a text check fails, only the text violations are reported, since there is no number to check the domain constraints against.
+
+### Lists
+
+A list of items is parsed item by item, then as a whole:
+
+- Each item is a domain value with its own `parse()` (`PurchaseItem`).
+- The list is a domain value too (`Purchase(List<PurchaseItem>)`). Its `parse(List<ParsedPurchaseItem>)` takes the items' results.
+- Its `Invalid` keeps the violations **by item index**, sorted, and offers messages with the index, e.g. `items[1]: must be greater than or equal to 1`.
+- **All or nothing**: one invalid item makes the whole list invalid. An empty list is valid and does nothing.
+
+Components need not be plain values: a domain value may hold another domain value, constrained as not null.
+
+### Handlers and SPIs take domain values
+
+A Handler's method takes the domain value (`order(FlowerOrder)`), never its parts (`order(String, int)`). The same holds for an SPI. Only the outbound Service unpacks the value, at its last step, into its own wire type. So the guarantee reaches from the Receiver to the outbound wire.
+
+### Business rules are not validation
+
+A [Business rule](../../../GLOSSARY.md#validation) depends on state, e.g. "only what is in stock can be sold". It cannot be in `parse()`, which is pure. The Handler decides it after parsing:
+
+- **As a sealed outcome**, not an exception: `PurchaseOutcome = Completed | Rejected(List<Shortage>)`. The Receiver switches over it like over `parse()`.
+- **Atomically**: the Handler checks and changes the state in one transaction, under a lock (in a fixed order, so two requests never deadlock). A check outside the lock races.
+- **With its own answer**: `409` on HTTP, meaning "retry or ask for less", where `400` means "fix the request". Where nobody waits (Kafka), the Handler applies its policy, e.g. it reserves what is available, and records the shortfall.
+
+A Handler may also define the outcome so that it cannot fail, e.g. reserve the minimum of what was asked and what is available, and answer the capped amount.
+
+### Each boundary decides the invalid branch
+
+`parse()` is the same everywhere. What the `Invalid` branch does depends on one question: **is a caller waiting?**
+
+| Boundary | Caller waiting? | The invalid branch | Page |
+|---|---|---|---|
+| HTTP, JSON API | yes, the client | `400` with the violations | [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md) |
+| HTTP, JSON view models | yes, the browser | `400` with an [Envelope](../../../GLOSSARY.md#ui) that renders the errors | [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md) |
+| Kafka | no | log `<OP>_INVALID` with the message and its violations, then skip it | [Kafka with validation](../../technologies/kafka/validation.md) |
+| in-process events | — | none: the data is trusted | [below](#in-process-events) |
+
+- The HTTP status is `400`, never `422`.
+- An [Invalid message](../../../GLOSSARY.md#messaging) is a business rejection: it is skipped, never retried, and not sent to the Dead-letter topic, which is for [Unprocessable messages](../../../GLOSSARY.md#messaging). See [Unprocessable is not invalid](../../technologies/kafka/validation.md#unprocessable-is-not-invalid).
+- Every boundary maps violations to `(field, message)` through **one shared mapper** in core, so the field names and their order are the same on the JSON API, on a form and in the Kafka log. The field is the last node of the violation's path; the order is by field, then message. A boundary adds its own shape on top (a JSON body, a field-to-message map), shared within its module, never written in a Receiver.
+
+#### In-process events
+
+An event fired inside the application carries data that core built. It is trusted: the receiving side uses the domain value as is, or rebuilds it with the throwing constructor. The build-time rule for inbound modules does not apply. An event that relays outside input (a webhook passed on as an event) is untrusted: treat it at the boundary where the input arrived.
+
+#### A new boundary
+
+For a Technology without a page yet:
+
+1. **Is the input untrusted?** If not, no parsing is needed.
+2. **Keep the wire type bare** in the inbound Technology module, with no constraints; text stays text.
+3. **Separate unprocessable from invalid**: input that cannot be read goes to the Technology's error path; input that can be read goes to `parse()`.
+4. **Is a caller waiting?** Yes: reject, through the shared mapper and one shared bad-request builder for the module. No: log and skip; or dead-letter it if it must be kept. Never retry an invalid input: it fails the same way again.
+5. **Log** as below.
+6. **Test** valid input, each violation, and unprocessable input.
+
+### Logging
+
+| Event | Level | When |
+|---|---|---|
+| `<OP>_RECEIVED` | INFO | first, in the Receiver, with the raw input, before any check |
+| `<OP>_INVALID` | WARN | in the invalid branch, with the violations (Kafka adds topic, partition and offset) |
+| `<OP>_PROCESSING` | INFO | in the Handler |
+
+A form action uses `<OP>_FORM_RECEIVED` and `<OP>_FORM_INVALID`. HTTP logs `RECEIVED` only for requests that change state. A retry may log `RECEIVED` twice for one message.
+
+### Enforcement
+
+The rules that can be checked in the build are checked in the build. The architecture test recognises an inbound class by the module it was compiled in, not by its name or package, because all modules share the feature and cross packages.
+
+| Check | Rule | Build-enforced |
+|---|---|---|
+| inbound adapters construct domain values only via `parse()` | any class of an inbound module, including a mapper a Receiver delegates to | yes |
+| inbound adapters declare no constraints and no `@Valid` | the rules live on the domain value | yes |
+| every domain value has a static `parse()` returning its `ParsedXxx` | | yes |
+| every domain value validates with the shared constructor validation | no hand-written checks | yes |
+| inbound adapters map violations only through the shared mappers | | yes |
+| a JSON API answers `400` only through its shared bad-request builder | | yes (sees the status constant, not a literal `400`) |
+| the validation architecture test is not disabled | fix the code, never switch the test off | yes |
+| core declares its validator dependency itself | | yes |
+| the project README links the validation guide | | yes |
+| a Receiver passes fields to a Handler, or checks inline | | review |
+| a rule in a Receiver or Handler instead of on the domain value | | review |
+| a `switch` over `parse()` with a `default` | | review |
+| missing `<OP>_RECEIVED` or `<OP>_INVALID` | | review |
+| a Kafka Receiver retries or dead-letters an invalid message | | review |
+| an HTTP status other than `400` for invalid input | | review |
+
+A domain value is recognised by implementing an interface whose name starts with `Parsed`. A user class named `Parsed…` that is not this shape is renamed or converted, never exempted.
+
+## Applying it to a new feature
+
+The [tutorial](tutorial.md) does this step by step. In short:
+
+1. **In core**, write the domain value with its constraints and the sealed `ParsedXxx` beside it (two files). Add `parse()`, the throwing constructor, and, where input is text, the text overload. For a list, one domain value per item and one for the list.
+2. **The Handler and the SPI take the domain value.** A check that needs state is a sealed outcome of the Handler.
+3. **Each Receiver** logs `<OP>_RECEIVED`, calls `parse()` and switches over the result. The invalid branch is its boundary's: see the [Technology pages](#each-boundary-decides-the-invalid-branch).
+4. **A new inbound module** declares the validator dependency itself.
+5. **Tests**, as below.
+
+### Converting an existing endpoint
+
+A project that validates with annotations on DTOs (`@Valid`) converts one endpoint at a time, and each stage ends with a green build:
+
+1. **Pick the candidates**: endpoints whose DTOs carry constraints, with their files.
+2. **Confirm** the list and the order with the people who own it.
+3. **The domain value**: reuse the type the Handler already takes, if there is one. Move the DTO's constraints onto it and add `parse()`; add the text overload only where input is text.
+4. **The Handler** takes the domain value.
+5. **The Receiver** calls `parse()` and switches; the DTO becomes bare. An exception mapper for `ConstraintViolationException` that is now unused is removed.
+6. **Tests**: a test that turns red after a rule moved is either test data that broke a rule it never noticed, or a rule that was moved wrongly. Report any change in behaviour (a status, a message) to the people who own the API.
+
+## Testing
+
+- **Per domain value**, a plain unit test, without a framework:
+  - `parse()` of valid input returns the value;
+  - one test per constraint returns `Invalid` naming the field, including `null` and the bounds;
+  - several violations are all reported;
+  - for the text overload: numbers with spaces and a sign pass; `"abc"`, `"1.5"`, `"1 2"` and a 10-digit number are "must be a number"; a missing value is "must not be blank"; the domain constraints apply after conversion; a blank name and a non-number are reported together;
+  - the constructor throws for invalid trusted data.
+- **Per boundary**, the tests on its Technology page: the invalid branch, and that an invalid input never reaches the Handler.
+- **Per Handler with a business rule**: each outcome, and that a rejected request changed nothing.
+- **The architecture test** needs nothing new for a new feature: it finds every `Parsed…` type by itself.
+
+## Trade-offs
+
+- **One record, two jobs.** The domain value carries its constraints and its parsing. That ties it to the validation library's annotations, a dependency of core. In return the rules exist once.
+- **A public, throwing constructor.** A record's canonical constructor must be as visible as the record, so the language cannot hide it. The rule "trusted data only" is a convention the build enforces for inbound modules only; core code is trusted to follow it.
+- **Two files per domain value.** The sealed interface cannot be nested in the record that implements it (the compiler rejects it as cyclic inheritance), so `ParsedXxx` is a file of its own.
+- **No shared generic `Parsed<T>`.** A generic sealed type would let any code build its valid case, so `parse()` would no longer be the only way in: the language cannot give a public record a constructor more restrictive than the record. A per-type `Valid` wrapper with private constructors is sound (private access reaches the whole top-level type, so `parse()` can call them) but needs the same boilerplate for every type. The domain value as the valid case avoids both. The cost is a `ParsedXxx` per type.
+- **`Xxx implements ParsedXxx`.** The domain value knows the type of its own parse result, which a purist would object to: a domain type should not know how its parsing outcome is represented. It is the price of having no wrapper, accepted after the alternatives above.
+- **The text overload** costs a second constructor that is never called; it keeps the text constraints declarative and next to the typed ones.
+- **Not the framework's `@Valid`.** `@Valid` on a DTO is fine where there is no domain type. With one, it is a second copy of the rules, which drifts: valid requests get a `400`, or the request passes and the domain constructor throws, a `500`. It also does not apply to message consumers.
+
+### Rejected alternatives
+
+| Alternative | Why not | See |
+|---|---|---|
+| a check in each Handler | forgotten in one; the type does not prove it ran | [history 1](history.md#1-no-validation) |
+| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [history 2](history.md#2-a-throwing-constructor) |
+| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [history 3](history.md#3-an-optional-parse) |
+| `parse()` returning an optional | loses the reason | [history 3](history.md#3-an-optional-parse) |
+| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [history 4](history.md#4-a-sealed-result) |
+| `ParsedXxx` nested in the record | cyclic inheritance | [history 4](history.md#4-a-sealed-result) |
+| validating each value by property name | names as strings drift from the record | [history 5](history.md#5-bean-validation) |
+| the framework's `@Valid` on a message consumer | not supported, and not built for it | [history 5](history.md#5-bean-validation) |
+| deprecating the constructor | a warning does not fail the build | [history 6](history.md#6-enforcing-parse) |
+| a dead-letter topic alone | retries a transient failure into the topic | [history 8](history.md#8-transient-failures) |
+| `@Valid` on the DTO | a second copy of the rules | [history 9](history.md#9-valid-on-the-dto) |
+| deserializing into the domain type | a violation becomes a `500` | [history 10](history.md#10-the-same-parse-on-http) |
+| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [history 11](history.md#11-json-structure-errors) |
+| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [history 12](history.md#12-html-form-text) |
+| missing stock as a violation | depends on state, so `parse()` would not be pure | [history 14](history.md#14-business-rules) |
+| constraints in the message schema | a second copy, in another language | [history 15](history.md#15-avro) |
+| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [history 16](history.md#16-registry-outage) |
+
+## Sources
+
+- the supermarket demo @07dadee:
+  - [validation.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/docs/architecture/validation.md), Part 1 and Part 2;
+  - [validation-history](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/docs/tutorial/validation-history), steps 1–17;
+  - [validation-new-feature](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/docs/tutorial/validation-new-feature);
+  - `ArchitectureTest`, `inbound_adapters_construct_domain_values_only_via_parse`.
+- the validation skill @544d9fe: [SKILL.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/validation/SKILL.md) and its [references](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/validation/references) (`existing-project.md`, `in-process-events.md`, `new-boundary.md`, `conformance-check.md`).
+- the tta Scaffolder's [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702.

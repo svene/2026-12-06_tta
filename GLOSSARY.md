@@ -107,3 +107,41 @@ _Avoid_: error topic, rejected topic (a separate topic for business rejections)
 **Snapshot topic**:
 A keyed topic whose messages are the latest state of an entity rather than events; only the newest message per key counts.
 _Avoid_: event topic (for this kind)
+
+## Validation
+
+**Domain value**:
+A core type that exists only if its domain constraints hold. Untrusted input becomes one only by parsing.
+_Avoid_: validated object, entity (for this), DTO
+
+**Parse**:
+Turning untrusted input into a Domain value, or into the reasons it cannot be one. The check produces the type, so it cannot be skipped.
+_Avoid_: validate (for this), convert
+
+**Parse result**:
+What parsing returns: either the Domain value itself or Invalid. Its caller handles both, exhaustively.
+_Avoid_: Valid wrapper, Optional, validation result
+
+**Invalid**:
+The Parse result for input that breaks one or more Domain constraints. It carries every violation, each with its field, message and value.
+_Avoid_: error, failure, Unparseable
+
+**Untrusted input**:
+Data that comes from outside the application through an inbound adapter: a request, a form, a message. It reaches the core only as a Domain value made by parsing.
+_Avoid_: user input (it need not come from a user), raw data
+
+**Trusted data**:
+Data that the core built or already checked, such as a row read back from its own database or an in-process event. It may build a Domain value directly; a violation is then a programming error.
+_Avoid_: safe data, internal input
+
+**Domain constraint**:
+A rule a Domain value's components must satisfy that depends on the values alone, such as "not blank" or "at most 2000". Declared once, on the Domain value.
+_Avoid_: validation rule (unqualified), business rule
+
+**Structure error**:
+Input that lacks a field or has one of the wrong type, found by the wire type before parsing.
+_Avoid_: validation error, Invalid
+
+**Business rule**:
+A rule that depends on the current state, such as enough stock. The Handler decides it after parsing and answers with an outcome; it is not validation.
+_Avoid_: validation, Domain constraint
