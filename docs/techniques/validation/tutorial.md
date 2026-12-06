@@ -1,6 +1,6 @@
 # Validation for a new feature: a tutorial
 
-Step by step, what to do about input validation when you add a feature to a TTA project. It shows the current state only. The concept and its rules are on the [concept page](README.md); how they came about is in the [history](history.md). Each step first says what to do in any Technology, then how a Quarkus + Maven project does it.
+Step by step, what to do about input validation when you add a feature to a TTA project. It shows the current state only. The concept and its rules are on the [concept page](README.md); how they came about is in the [history](history/README.md). Each step first says what to do in any Technology, then how a Quarkus + Maven project does it.
 
 The running example is a new commodity, **flowers**: suppliers announce `FlowerDelivery`s on a Kafka topic, and an administrator places `FlowerOrder`s through a JSON API and an HTML form. In an existing project, copy a feature of the same shape and rename it; the snippets show what matters.
 
@@ -113,7 +113,7 @@ mp.messaging.incoming.flower-deliveries.dead-letter-queue.value.serializer=io.qu
 
 So messages that do not deserialize, and `UnprocessableMessageException`s, go to the Dead-letter topic; any other exception is retried and then stops the channel without committing. `dead-letter-or-fail-stop` is the demo's own strategy; the Scaffolder uses the standard `dead-letter-queue`. Why, and the thread choice (`@RunOnVirtualThread` or `@Blocking`): [Kafka with Quarkus: The DLQ mechanics](../../technologies/kafka/quarkus.md#the-dlq-mechanics).
 
-**If the supplier sends Avro** with a schema in a registry, copy an Avro channel instead (the demo's `bakery-deliveries`). The Receiver and its `parse()` stay exactly as above; only the message type (generated from a copy of the supplier's schema), the deserializer and the configuration change. Keep `value-deserialization-failure-handler=schema-registry-failure-handler`: without it, every message goes to the Dead-letter topic while the registry is down. A schema checks structure only, so the domain constraints are still needed. Details: [Kafka with validation: With a schema](../../technologies/kafka/validation.md#with-a-schema-avro); how it came about: [history 15 and 16](history.md#15-avro).
+**If the supplier sends Avro** with a schema in a registry, copy an Avro channel instead (the demo's `bakery-deliveries`). The Receiver and its `parse()` stay exactly as above; only the message type (generated from a copy of the supplier's schema), the deserializer and the configuration change. Keep `value-deserialization-failure-handler=schema-registry-failure-handler`: without it, every message goes to the Dead-letter topic while the registry is down. A schema checks structure only, so the domain constraints are still needed. Details: [Kafka with validation: With a schema](../../technologies/kafka/validation.md#with-a-schema-avro); how it came about: [history 15 and 16](history/15-avro-schema.md).
 
 ### JSON API
 

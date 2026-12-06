@@ -1,6 +1,6 @@
 # Validation: parse, don't validate
 
-A Technique for checking untrusted input in a TTA project. This page is the concept and how to apply it. The [tutorial](tutorial.md) walks through one new feature, step by step. The [history](history.md) tells how the Technique was arrived at, and why each alternative was dropped. The realisation with Quarkus and Maven is in [Validation with Quarkus](quarkus.md).
+A Technique for checking untrusted input in a TTA project. This page is the concept and how to apply it. The [tutorial](tutorial.md) walks through one new feature, step by step. The [history](history/README.md) tells how the Technique was arrived at, and why each alternative was dropped. The realisation with Quarkus and Maven is in [Validation with Quarkus](quarkus.md).
 
 ## What it is
 
@@ -201,23 +201,23 @@ A project that validates with annotations on DTOs (`@Valid`) converts one endpoi
 
 | Alternative | Why not | See |
 |---|---|---|
-| a check in each Handler | forgotten in one; the type does not prove it ran | [history 1](history.md#1-no-validation) |
-| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [history 2](history.md#2-a-throwing-constructor) |
-| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [history 3](history.md#3-an-optional-parse) |
-| `parse()` returning an optional | loses the reason | [history 3](history.md#3-an-optional-parse) |
-| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [history 4](history.md#4-a-sealed-result) |
-| `ParsedXxx` nested in the record | cyclic inheritance | [history 4](history.md#4-a-sealed-result) |
-| validating each value by property name | names as strings drift from the record | [history 5](history.md#5-bean-validation) |
-| the framework's `@Valid` on a message consumer | not supported, and not built for it | [history 5](history.md#5-bean-validation) |
-| deprecating the constructor | a warning does not fail the build | [history 6](history.md#6-enforcing-parse) |
-| a dead-letter topic alone | retries a transient failure into the topic | [history 8](history.md#8-transient-failures) |
-| `@Valid` on the DTO | a second copy of the rules | [history 9](history.md#9-valid-on-the-dto) |
-| deserializing into the domain type | a violation becomes a `500` | [history 10](history.md#10-the-same-parse-on-http) |
-| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [history 11](history.md#11-json-structure-errors) |
-| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [history 12](history.md#12-html-form-text) |
-| missing stock as a violation | depends on state, so `parse()` would not be pure | [history 14](history.md#14-business-rules) |
-| constraints in the message schema | a second copy, in another language | [history 15](history.md#15-avro) |
-| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [history 16](history.md#16-registry-outage) |
+| a check in each Handler | forgotten in one; the type does not prove it ran | [history 1](history/01-no-validation.md) |
+| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [history 2](history/02-throwing-constructor.md) |
+| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [history 3](history/03-optional-parse.md) |
+| `parse()` returning an optional | loses the reason | [history 3](history/03-optional-parse.md) |
+| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [history 4](history/04-sealed-parse-result.md) |
+| `ParsedXxx` nested in the record | cyclic inheritance | [history 4](history/04-sealed-parse-result.md) |
+| validating each value by property name | names as strings drift from the record | [history 5](history/05-bean-validation.md) |
+| the framework's `@Valid` on a message consumer | not supported, and not built for it | [history 5](history/05-bean-validation.md) |
+| deprecating the constructor | a warning does not fail the build | [history 6](history/06-enforcing-parse.md) |
+| a dead-letter topic alone | retries a transient failure into the topic | [history 8](history/08-transient-failures.md) |
+| `@Valid` on the DTO | a second copy of the rules | [history 9](history/09-http-declarative-valid.md) |
+| deserializing into the domain type | a violation becomes a `500` | [history 10](history/10-http-same-parse.md) |
+| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [history 11](history/11-json-structure-errors.md) |
+| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [history 12](history/12-html-form-text.md) |
+| missing stock as a violation | depends on state, so `parse()` would not be pure | [history 14](history/14-business-rules.md) |
+| constraints in the message schema | a second copy, in another language | [history 15](history/15-avro-schema.md) |
+| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [history 16](history/16-registry-outage.md) |
 
 ## Sources
 

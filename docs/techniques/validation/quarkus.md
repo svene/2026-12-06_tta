@@ -144,7 +144,7 @@ ArchUnit, set up like the project's `ArchitectureTest`: the project's own JARs a
 | `inbound_adapters_map_violations_through_the_shared_mappers` | no inbound class accesses `ConstraintViolation` or `jakarta.validation.Path…` |
 | `json_api_answers_bad_requests_through_bad_request` | in `inbound-http-jsonapi`, only `BadRequest` uses `Response.Status.BAD_REQUEST` or constructs a `BadRequestException`; a literal `status(400)` is not seen |
 
-Every rule's `.because(…)` points to the project README's validation link. The demo has only the first rule, inside its `ArchitectureTest`, with the same module predicate (and `.because("untrusted input must go through parse(), see validation.md")`); an earlier version selected classes by the name `…Receiver` and missed their helpers ([history 6](history.md#6-enforcing-parse)). Its sibling rule `inbound_adapters_do_not_use_spis` uses the same predicate.
+Every rule's `.because(…)` points to the project README's validation link. The demo has only the first rule, inside its `ArchitectureTest`, with the same module predicate (and `.because("untrusted input must go through parse(), see validation.md")`); an earlier version selected classes by the name `…Receiver` and missed their helpers ([history 6](history/06-enforcing-parse.md)). Its sibling rule `inbound_adapters_do_not_use_spis` uses the same predicate.
 
 ### `ValidationConventionsTest`
 
