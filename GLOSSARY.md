@@ -145,3 +145,13 @@ _Avoid_: validation error, Invalid
 **Business rule**:
 A rule that depends on the current state, such as enough stock. The Handler decides it after parsing and answers with an outcome; it is not validation.
 _Avoid_: validation, Domain constraint
+
+## Tooling
+
+**tta Scaffolder**:
+The generator that creates a new TTA project from a set of choices (Java version, which Technologies and Techniques), without AI. It holds the single copy of each Technique's code, as templates.
+_Avoid_: setup guide, starter
+
+**Technique skill**:
+An agent skill that adds one Technology or Technique to a project the tta Scaffolder made, from the patch the Scaffolder prints, and checks a project for conformance with it. This repo defines the rules; the skill applies and checks them.
+_Avoid_: Technique (for the skill itself)

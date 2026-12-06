@@ -63,6 +63,12 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 | references/conformance-check.md | its checks: [What enforces them](../techniques/e2e-testing/README.md#what-enforces-them); the procedure stays in the skill |
 | PROVENANCE.md (changes made when copying from the demo and the hono repo) | [End-to-end testing: How it got here](../techniques/e2e-testing/README.md#how-it-got-here) |
 
-## Not yet covered
+## GLOSSARY.md
 
-GLOSSARY.md: pending, with its Technologies and Techniques. The UI terms of GLOSSARY.md are in this repo's [glossary](../../GLOSSARY.md#ui).
+| Term | Destination |
+|---|---|
+| Triptych architecture, Technology module | [glossary](../../GLOSSARY.md) ("Defined in detail by its Technique skill" now: defined here) |
+| Technique | [glossary: Technique](../../GLOSSARY.md#the-architecture), narrowed: TTA is the umbrella, not a Technique, and a Technology is not a Technique (see [FOLLOW-UPS](../../FOLLOW-UPS.md)) |
+| tta (tta Scaffolder), Technique skill | [glossary: Tooling](../../GLOSSARY.md#tooling) |
+| ttaw, Reference render, Choices file, Technique Conformance Check, Source repo, Provenance note, Skill test, Fixture project | dropped: the skills' and the Scaffolder's own workflow; `./ttaw diff --add` is named where a Technique's Quarkus page mentions the Scaffolder |
+| the UI terms | [glossary: UI](../../GLOSSARY.md#ui) |

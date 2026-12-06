@@ -20,6 +20,16 @@
 | templates/playwright/e2e-playwright/`server.ts`, `playwright.config.ts`, `global-setup.ts`, package.json, tsconfig.json, .gitignore, `reservation.spec.ts`, `order.spec.ts` | [End-to-end testing with Quarkus](../techniques/e2e-testing/quarkus.md) (The files, The two modes, The config, The dev-mode warm-up), [End-to-end testing: Rules](../techniques/e2e-testing/README.md#rules) |
 | templates/playwright/…/devsupport/`PlaywrightConventionsTest`; the README's `## Architecture` link | [End-to-end testing with Quarkus: Enforcement](../techniques/e2e-testing/quarkus.md#enforcement), [The tta Scaffolder](../techniques/e2e-testing/quarkus.md#the-tta-scaffolder) |
 
-## Not yet covered
+## Docs
 
-README, GLOSSARY, docs/SPEC.md, the other templates (the Kafka code beyond the above is realisation, covered by its guide): pending. The scaffolder's own workflow (flags, `./ttaw`, golden tests) stays there.
+| Source | Destination |
+|---|---|
+| README: intro (what the Scaffolder makes) | [README: Where it comes from](../../README.md#where-it-comes-from), [glossary: tta Scaffolder](../../GLOSSARY.md#tooling) |
+| README: Background (demos → skills → Scaffolder, the Setup guide retired) and References | [README: Where it comes from](../../README.md#where-it-comes-from) |
+| README: Usage; CONTRIBUTING.md | dropped: the Scaffolder's own workflow (flags, `./ttaw`, conflicts, releases) |
+| GLOSSARY.md: TTA | [glossary: TTA](../../GLOSSARY.md#the-architecture) |
+| GLOSSARY.md: Scaffolder, Choices, Choices file | Scaffolder: [glossary: tta Scaffolder](../../GLOSSARY.md#tooling); the rest dropped: the Scaffolder's own workflow |
+| docs/SPEC.md §5 Templates (overlay layers, one per step) | dropped: how the Scaffolder stores the code; that the Scaffolder holds the only copy: [glossary: tta Scaffolder](../../GLOSSARY.md#tooling) |
+| docs/SPEC.md §10 The skills (who does what) | [glossary: Technique skill](../../GLOSSARY.md#tooling), [README: Where it comes from](../../README.md#where-it-comes-from) |
+| docs/SPEC.md §1–4, 6–9 (stack, choices, prompts, generation, versions, testing, choices file, CLI) | dropped: the Scaffolder's own workflow |
+| the other templates (`bare`, the Kafka code beyond the rows above) | dropped: realisation, covered by the Technology pages linked above |
