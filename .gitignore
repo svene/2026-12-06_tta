@@ -1,0 +1,11 @@
+# IntelliJ: share only the project structure and VCS mapping.
+# Everything else is personal (workspace, JDK, inspection profile) or generated.
+.idea/*
+!.idea/.gitignore
+!.idea/vcs.xml
+!.idea/modules.xml
+!.idea/*.iml
+out/
+
+# Claude Code: personal settings
+.claude/settings.local.json
