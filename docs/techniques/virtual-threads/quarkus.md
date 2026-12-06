@@ -16,21 +16,21 @@ This works the same way for REST endpoints, `@Incoming` Kafka methods, `@Schedul
 
 ## What runs where
 
-In the supermarket demo:
+What each kind of entry point runs on once the Technique is applied:
 
 | Part | Runs on | How |
 |---|---|---|
-| REST Receivers (`inbound-http-html`, `inbound-http-jsonapi`; stubs `Fruit/Vegetables/DairySupplierStub`, `CashpointTillsStub`) | virtual thread | `@RunOnVirtualThread` on the class |
-| Kafka Receivers (10 in `inbound-kafka`, `CarrierStub`, `NonFoodSupplierStub`) | virtual thread, one message at a time per channel | `@RunOnVirtualThread` instead of `@Blocking`, plus the [concurrency cap](#kafka) |
-| `@Scheduled` (`DemandPeriodReceiver`, `CashpointStub`) | virtual thread | `@RunOnVirtualThread` on the method |
-| async event observers (`inbound-event`: delivery, auto-replenishment, auto-purchasing, shipment catch-up, DC seed; the SSE broadcaster) | virtual thread, one per event | core fires through `AsyncEvents` on the `@EventExecutor` ([Async events](#async-events)) |
-| DC seed at startup (`DcSeedReceiver.onStart`) | virtual thread | the one-off Vert.x timer hands the seed to the `@VirtualThreads` executor ([Startup work](#startup-work)) |
-| SSE stream (`InventoryEventsReceiver`) | event loop | stays `Multi`: a stream that holds no thread while idle |
-| `DeadLetterOrFailStop` | event loop | stays: `Uni` is SmallRye's `KafkaFailureHandler` interface |
-| `LeadTime` (delayed stub deliveries) | Quarkus' worker pool, timer | stays: holds no thread while waiting |
-| SOAP stubs (`external-outbound-soap`, CXF endpoints) | CXF worker thread | stays: quarkus-cxf 3.33 can't run service endpoints on virtual threads, and the stubs don't block (they only schedule the delivery) |
+| REST Receivers | virtual thread | `@RunOnVirtualThread` on the class |
+| Kafka Receivers (`@Incoming`) | virtual thread, one message at a time per channel | `@RunOnVirtualThread` instead of `@Blocking`, plus the [concurrency cap](#kafka) |
+| `@Scheduled` methods | virtual thread | `@RunOnVirtualThread` on the method |
+| async event observers | virtual thread, one per event | core fires through `AsyncEvents` on the `@EventExecutor` ([Async events](#async-events)) |
+| one-off work at startup | virtual thread | a Vert.x timer hands it to the `@VirtualThreads` executor ([Startup work](#startup-work)) |
+| SSE streams | event loop | stay `Multi`: a stream holds no thread while idle |
+| a Kafka failure handler | event loop | stays: SmallRye's `KafkaFailureHandler` interface returns `Uni` |
+| delayed work on a timer | Quarkus' worker pool, timer | stays: holds no thread while waiting |
+| SOAP endpoints (quarkus-cxf) | CXF worker thread | stays: quarkus-cxf 3.33 can't run service endpoints on virtual threads; keep them non-blocking |
 
-What's left of Mutiny in the demo's code: the SSE `Multi`, the `Uni` that SmallRye's failure handler interface requires, and `LeadTime`'s use of Mutiny's `Infrastructure` to reach Quarkus' worker pool.
+So Mutiny remains only where an interface or a stream requires it. The supermarket demo keeps its own table, class by class: [What runs where in the demo @0dd2054](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/0dd2054/docs/architecture/virtual-threads-in-this-project.md#what-runs-where).
 
 ## Kafka
 
@@ -234,7 +234,7 @@ The switch also exposed a race in the demo's fail-stop test, which the same chan
 
 ## The tta Scaffolder
 
-The Scaffolder does not apply this Technique yet. Its Kafka Receivers carry `@Blocking` (platform worker threads, one message at a time), and its `KafkaConventionsTest.retried_consumers_are_blocking` requires it ([Kafka with Quarkus](../../technologies/kafka/quarkus.md)). Adopting the Technique there means `@RunOnVirtualThread`, the concurrency cap, and the rules above; see [FOLLOW-UPS](../../../FOLLOW-UPS.md).
+The Scaffolder does not adopt this Technique. Its Kafka Receivers carry `@Blocking` (platform worker threads, one message at a time), and its `KafkaConventionsTest.retried_consumers_are_blocking` requires it ([Kafka with Quarkus](../../technologies/kafka/quarkus.md)). Releases after 0.7.0 say so in the generated `docs/kafka-messaging.md`. Adopting it would cover every entry point, not only Kafka (rule 1), and rule 8 needs Java 24+, while the Scaffolder also offers Java 21. So adopting it means a Java-25-only Choice or dropping Java 21.
 
 ## Sources
 

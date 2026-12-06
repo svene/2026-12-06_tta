@@ -1,6 +1,6 @@
 # Follow-ups in other repos
 
-Changes the other repos need now that this repo holds the definition of TTA. This file holds the detail; the tracking issue [#1](https://github.com/svene/2026-12-06_tta/issues/1) holds one checkbox per item, ticked by the session that does it, which may be a session working in that repo.
+Changes the other repos need now that this repo holds the definition of TTA. This file holds the detail; the tracking issue [#1](https://github.com/svene/2026-12-06_tta/issues/1) holds one checkbox per item. A session working in that repo makes the change and reports its commit; the coordinating session in this repo ticks the box.
 
 ## svene/2026-11-17_ai-skills
 
@@ -12,6 +12,7 @@ Changes the other repos need now that this repo holds the definition of TTA. Thi
 - `tta/skills/validation/`: SKILL.md "The technique" links here ([Validation](docs/techniques/validation/README.md)) for the rules and background.
 - `tta/skills/htmx-hono/`: SKILL.md "The technique" links here ([htmx + Hono](docs/techniques/htmx-hono/README.md), [HTTP with JSON view models](docs/technologies/http-json-vm/README.md)) for the rules and background; checklist row 17 expects the README's Architecture link to point here, not at the hono repo's `architecture.md`.
 - `tta/skills/playwright/`: SKILL.md "The technique" and `references/writing-specs.md` link here ([End-to-end testing](docs/techniques/e2e-testing/README.md), [with Quarkus](docs/techniques/e2e-testing/quarkus.md)) for the rules and background; the checklist's README-link row expects this repo, not the hono repo's `development.md`.
+- After the Scaffolder release that carries its new README links (0.7.1 or 0.8.0): bump `TTA_VERSION` in `plugins/tta/skill-tests/versions.env` and, with it, the `development.md#end-to-end-tests` grep in `skill-tests/playwright/common-check.sh`.
 
 ## svene/2026-11-29_tta-scaffolder
 
@@ -21,6 +22,7 @@ Changes the other repos need now that this repo holds the definition of TTA. Thi
 - The generated `docs/kafka-messaging.md` links to [Kafka](docs/technologies/kafka/README.md) for the rules and the failure-strategy trade-off (standard DLQ vs fail-stop).
 - Its Kafka Receivers use `@Blocking`, and `KafkaConventionsTest.retried_consumers_are_blocking` requires it. The [virtual-threads Technique](docs/techniques/virtual-threads/README.md) forbids platform worker threads. Offer the Technique (`@RunOnVirtualThread`, `smallrye.messaging.worker.<virtual-thread>.max-concurrency=1`, its architecture rules), or document that a generated project doesn't adopt it.
 - Its "Techniques" (kafka, htmx-hono, validation, playwright) mix Technologies and Techniques. Consider renaming to the terms of this repo's [glossary](GLOSSARY.md).
+- The generated README's `## Architecture` section still links the demo repos for "Triptych concepts", "Hexagonal → Triptych naming" and "Input validation". Point them at [The architecture](docs/architecture/README.md), [Coming from hexagonal](docs/architecture/coming-from-hexagonal.md) and [Validation](docs/techniques/validation/README.md); `ValidationConventionsTest` (expects a link ending in `validation.md`) and any ai-skills checklist row on these links follow.
 
 ## Source repos
 
