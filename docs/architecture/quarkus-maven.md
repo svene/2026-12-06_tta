@@ -19,7 +19,7 @@ The supermarket demo's modules, as an example of how a real project fills the ki
 
 | Module | Technology | Library |
 |---|---|---|
-| `inbound-http-html` | HTTP with HTML | JAX-RS; pages rendered in the browser with hono/html |
+| `inbound-http-html` | [HTTP with JSON view models](../technologies/http-json-vm/) (the module predates the name; a new project calls it `inbound-http-json-vm`) | JAX-RS; pages rendered in the browser with hono/html |
 | `inbound-http-jsonapi` | HTTP with a JSON API | JAX-RS |
 | `inbound-kafka` | Kafka | SmallRye Reactive Messaging |
 | `inbound-event` | in-process async events fired by `core` | CDI `@ObservesAsync` |

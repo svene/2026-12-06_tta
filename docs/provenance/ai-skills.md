@@ -28,8 +28,34 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 | Section | Destination |
 |---|---|
 | references/boundaries/http-jsonapi.md | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) (scaffolder realisation, shared mappers, test) |
-| the rest | pending: techniques/validation, technologies/http-json-vm |
+| references/boundaries/http-json-vm.md | [HTTP JSON view models with validation](../technologies/http-json-vm/validation.md) |
+| the rest | pending: techniques/validation |
 
 ## Not yet covered
 
-GLOSSARY.md, htmx-hono/, playwright/: pending, with their Technologies and Techniques.
+## plugins/tta/skills/htmx-hono/
+
+| Section | Destination |
+|---|---|
+| SKILL.md: The technique, the wire (reads, writes, `400` with the form's envelope, `HX-Redirect`, `*VM` records, the demo `validate()`) | [HTTP with JSON view models: Rules](../technologies/http-json-vm/README.md#rules), [with Quarkus](../technologies/http-json-vm/quarkus.md), [with validation](../technologies/http-json-vm/validation.md) |
+| SKILL.md: The technique, the browser side (file table, templates, Bulma, gotchas, dev loop) | the generated names (`routes.ts` `satisfies`, `api.ts`, `generated/types/`), the unchecked `hx-*` verb: [with Quarkus: Java to TypeScript](../technologies/http-json-vm/quarkus.md#java-to-typescript); `#error-banner`: [The static shell](../technologies/http-json-vm/quarkus.md#the-static-shell); the rest: pending: techniques/htmx-hono |
+| SKILL.md: The technique, Build | [with Quarkus: Node in the Maven build](../technologies/http-json-vm/quarkus.md#node-in-the-maven-build); the bundle's location: pending: techniques/htmx-hono |
+| SKILL.md: Inputs, Steps 1–3, 5, 6 | stay in the skill (scaffolder workflow) |
+| SKILL.md: Step 4, the 17-row checklist | rows 1–7, 14, 16: [What enforces them](../technologies/http-json-vm/README.md#what-enforces-them); rows 8–13, 15, 17: pending: techniques/htmx-hono |
+| references/add-page.md | [Applying it to a new feature](../technologies/http-json-vm/README.md#applying-it-to-a-new-feature); its browser steps: pending: techniques/htmx-hono |
+| references/conformance-check.md | its checks: as step 4; the procedure stays in the skill |
+| PROVENANCE.md (changes made when copying from the hono repo) | layout, names, dispatch, mutation URLs, errors: [with Quarkus](../technologies/http-json-vm/quarkus.md) (The hono repo's variant, Java to TypeScript), [Trade-offs](../technologies/http-json-vm/README.md#trade-offs); Node build: [Node in the Maven build](../technologies/http-json-vm/quarkus.md#node-in-the-maven-build); htmx and Bulma vendoring, `hx-hono.ts` envelope check, dropped hero/Alpine/icons: pending: techniques/htmx-hono; the Playwright specs: pending: techniques/e2e-testing |
+
+## Not yet covered
+
+## plugins/tta/skills/htmx-hono/
+
+| Section | Destination |
+|---|---|
+| the wire: `{route, vm}` envelope, component routes vs actions, `204` + `HX-Trigger`, `400` envelope, Java as the source of truth, the generated types and action URLs, the type check in the build; checklist rows 1–7, 14, 16 | [HTTP with JSON view models](../technologies/http-json-vm/README.md) ([What enforces them](../technologies/http-json-vm/README.md#what-enforces-them)), [with Quarkus](../technologies/http-json-vm/quarkus.md) |
+| the browser side (extension, templates, bundle, dev loop); checklist rows 8–13, 15, 17 | pending: techniques/htmx-hono |
+| Steps (precondition, patch, apply, verify, report) | stay in the skill (scaffolder workflow) |
+
+## Not yet covered
+
+GLOSSARY.md, playwright/: pending, with their Technologies and Techniques. The UI terms of GLOSSARY.md are in this repo's [glossary](../../GLOSSARY.md#ui).

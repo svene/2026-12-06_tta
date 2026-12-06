@@ -20,7 +20,7 @@ A way of building software that a TTA project may adopt, chosen over alternative
 _Avoid_: pattern, plugin; Technology (for a way of building)
 
 **Technology**:
-What an adapter's wire looks like: a protocol and, where it differs, its representation (Kafka, Postgres, HTTP with a JSON API, HTTP with HTML). Libraries behind the wire, such as a template engine, are implementation details and not part of a Technology. Adopting a Technology adds a Technology module.
+What an adapter's wire looks like: a protocol and, where it differs, its representation (Kafka, Postgres, HTTP with a JSON API, HTTP with JSON view models, HTTP with HTML). Libraries behind the wire, such as a template engine, are implementation details and not part of a Technology. Adopting a Technology adds a Technology module.
 _Avoid_: Technique (for a product or protocol)
 
 ## Roles
@@ -63,6 +63,28 @@ _Avoid_: common, shared, util
 **External surrogate**:
 A stand-in for an external system that runs next to the application in development and test, from a canned answer to a full simulation. It is not part of the system: it shares no types with adapters, and its only contract is the wire protocol.
 _Avoid_: external stub, simulator, mock, fake, adapter
+
+## UI
+
+**View model**:
+The data one UI component shows, shaped for that component rather than for the domain. It belongs to the inbound module that serves it, never to the core.
+_Avoid_: DTO, model (unqualified)
+
+**Component route**:
+A named URL that answers the View model of one UI component, for reading only. It is not a REST resource: it names a piece of UI, not a domain entity.
+_Avoid_: page endpoint, REST resource (for this kind)
+
+**Envelope**:
+A response that pairs a View model with the name of the Component route it renders as, so the browser knows how to render the data from the data alone.
+_Avoid_: wrapper
+
+**Action**:
+A request from the UI that changes state, sent to its own URL rather than to a Component route. Its successful answer carries nothing to render, only what the UI should do next: fire a UI event or navigate.
+_Avoid_: command, form post (for the general case), mutation endpoint
+
+**UI event**:
+A named signal an Action or the server sends to the browser, on which the components showing the changed data fetch their Component route again.
+_Avoid_: domain event (for this kind), trigger
 
 ## Messaging
 

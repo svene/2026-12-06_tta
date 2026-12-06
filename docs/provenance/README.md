@@ -8,3 +8,4 @@ One file per source repo. Each row maps a section of a source to where its facts
 | svene/2026-07-03_quarkus_triptych-architecture-demo-sm (naming demo) | bab5536 | [quarkus-triptych-architecture-demo-sm.md](quarkus-triptych-architecture-demo-sm.md) |
 | svene/2026-11-17_ai-skills (tta plugin) | 544d9fe | [ai-skills.md](ai-skills.md) |
 | svene/2026-11-29_tta-scaffolder | 60e0702 | [tta-scaffolder.md](tta-scaffolder.md) |
+| svene/2026-09-03_hypermedia-quarkus-browser-hono (hono repo) | 5b8da7f | [hypermedia-quarkus-browser-hono.md](hypermedia-quarkus-browser-hono.md) |

@@ -1,0 +1,174 @@
+# HTTP JSON view models with Quarkus
+
+How the [HTTP with JSON view models Technology](README.md) is realised with Quarkus REST and Maven. A project the tta Scaffolder made with `htmx-hono=true` has all of this in its module `inbound-http-json-vm`. Its reservation slice is the reference.
+
+## What a slice consists of
+
+| Where | What | In the reservation slice |
+|---|---|---|
+| `core` | the Handler and the domain type | `ReservationHandler`, `Reservation` |
+| `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the form-error mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `FormErrors` |
+| `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName` |
+| `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
+| `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `api.ts` |
+| `inbound-http-json-vm`, `META-INF/resources` | the static shell and the vendored browser libraries | `index.html` |
+| assembly module | the tests | `ReservationUiTest` |
+
+JSON comes from `quarkus-rest-jackson`. (The hono repo used JSON-B; nothing in the wire depends on the choice.)
+
+## The envelope and the route table
+
+```java
+// cross.htmlrender.infra
+public record UiResponse(UiRoute route, Object vm) {}
+public interface UiRoute { String name(); }
+public interface UiRouteSource {
+    Map<? extends UiRoute, Function<MultivaluedMap<String, String>, Object>> routes();
+}
+public interface UiRouteCatalog { Collection<? extends UiRoute> all(); }
+```
+
+`UiRoute` is an interface so that the infrastructure does not know the application's enum. Jackson writes the enum constant's name, so `route` is `"ReservationPage"` on the wire.
+
+`UiRouteReceiver` is the one endpoint, `@Path("/uiroute")`:
+
+- On `StartupEvent`, it collects the routes of every `UiRouteSource` bean into a table. A route served by two sources fails the boot with "Route X is served by more than one UiRouteSource"; a route of the catalog that no source serves fails it with "Routes [..] not served by any UiRouteSource".
+- `GET /{name}` looks the name up and calls its builder with all query parameters. An unknown name throws `NotFoundException("Unknown uiroute: " + name)`, a `404`.
+
+The application's names live in `cross.htmlrender.app`, the header names in `cross.htmlrender.infra`:
+
+```java
+public enum UiRouteName implements UiRoute {
+    ReservationPage, ReservationList, ReservationForm;   // + OrderPage, OrderList, OrderForm with Kafka
+
+    /** Hands every value to the infra side, which cannot name this enum. */
+    @Singleton
+    static class Catalog implements UiRouteCatalog {
+        public List<UiRouteName> all() { return List.of(values()); }
+    }
+}
+
+public enum UiEventName { ReservationAccepted }          // + OrderSubmitted, OrderReceived with Kafka
+
+public final class HtmxHeaders {
+    public static final String HX_TRIGGER = "HX-Trigger";
+    public static final String HX_REDIRECT = "HX-Redirect";
+}
+```
+
+A feature contributes its routes as a bean:
+
+```java
+@ApplicationScoped
+public class ReservationUiReceiver implements UiRouteSource {
+    @Inject ReservationHandler reservationHandler;
+
+    public Map<UiRouteName, Function<MultivaluedMap<String, String>, Object>> routes() {
+        return Map.of(
+                UiRouteName.ReservationPage, q -> new ReservationPageVM(list(), ReservationFormVM.empty()),
+                UiRouteName.ReservationList, q -> list(),
+                UiRouteName.ReservationForm, q -> ReservationFormVM.empty());
+    }
+
+    private ReservationListVM list() {
+        return ReservationListVM.of(reservationHandler.accepted());
+    }
+}
+
+public record ReservationFormVM(String name, String persons, Map<String, String> errors) {
+    public static ReservationFormVM empty() { return new ReservationFormVM("", "", Map.of()); }
+}
+```
+
+### The hono repo's variant
+
+The hono repo has the same envelope as `record UiResponse(String route, Object vm)` and dispatches inside one resource:
+
+- `GET /uiroute/{name}` calls `JTSPersonRouteName.valueOf(name)`, which turns an unknown name into a `404`, then a `switch` over the enum builds the VM. Its `default` throws `IllegalStateException`, so an unserved route fails on request.
+- `PersonTable` needs a `search` parameter, so it has its own method at the literal `@Path("/PersonTable")`, which JAX-RS prefers over `/{name}`, and its `case` is gone from the `switch`.
+
+The supermarket demo's `UiResponse(String route, Object vm)` adds two factories: `of(UiRoute, vm)`, and `response(status, route, vm)`, which builds a `Response` with that status and `application/json` (used for its error fragments, see [with validation](validation.md#demo-an-error-fragment-below-the-form)).
+
+## Actions
+
+An action Receiver has a literal `@Path` and returns `Response`. `Uni<…>` and `void` are not supported, because the generated client and the conformance test read the return type.
+
+```java
+@Path("/reservations")
+public class ReservationActionReceiver {
+    @POST
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response accept(@FormParam("name") String name, @FormParam("persons") String persons) { … }
+}
+```
+
+Success:
+
+```java
+return Response.noContent().header(HtmxHeaders.HX_TRIGGER, UiEventName.ReservationAccepted.name()).build();
+```
+
+With a detail, as in the hono repo's `PersonActionResource` (`PUT /person/{id}`, called with `hx-swap="none"`): `HX-Trigger: {"PERSON_UPDATED":{"id":5}}`. Its `DELETE /delete` answers `HX-Redirect: /`. Its header names are in `HTMXConsts`.
+
+The invalid branch is on [with validation](validation.md).
+
+## Java to TypeScript
+
+Two `typescript-generator-maven-plugin` (4.2.1) executions, both in `process-classes`. That phase comes after `compile`, so `mvn compile` alone does not generate; run `mvn process-classes` or later.
+
+**`generate-vm-types`**: the types and the names.
+
+- classes: `**.*VM`, plus `UiRouteName` and `UiEventName`;
+- `outputKind=module`, `outputFileType=declarationFile`, `mapClasses=asInterfaces`, `mapEnum=asUnion`;
+- output: `generated/types/vm-types.d.ts`, with `type UiRouteName = "ReservationPage" | …`.
+
+**`generate-web-api`**: the action URLs.
+
+- classes: `**.*ActionReceiver`;
+- `outputKind=module`, `outputFileType=implementationFile`, `generateJaxrsApplicationClient=true`, `restNamespacing=perResource`, `restResponseType=string`;
+- output: `generated/types/web-api.ts`, one client class per action Receiver (`ReservationActionReceiverClient`), whose methods know path and verb.
+
+The browser code binds them once, in `api.ts`:
+
+```ts
+export const {nameUrl, nameIdUrl, eventName} = routeHelpers<UiRouteName, UiEventName>();
+export const reservationApi = new ReservationActionReceiverClient(urlOnly);
+```
+
+`urlOnly` (in `cross.htmlrender.infra/api-client.ts`) is an HTTP client that sends nothing and returns the URL, prefixed with `basePath` (`/`; change it for a non-default `quarkus.http.root-path`), so `reservationApi.accept()` is the string a template puts into `hx-post`. A renamed Java method or a changed path parameter breaks the type check. Form fields are not in the signatures: htmx submits them. The verb is not checked either: `hx-post` is a plain attribute, and nothing ties it to the method's `@POST` at compile time. The conformance check and an e2e test catch a mismatch.
+
+**The hono repo's variant** generated only the types this way (classes `*Model`/`*VM`, the enums `JTSPersonRouteName` and `JTSPersonEventName`, `mapEnum=asUnion`, a declaration file). For the URLs, an inline Groovy script in gmavenplus reflected over the constants class `HonoWebApiSharedConsts.HonoWebApiConsts` (`PERSON = "/person/{id}"`, `DELETE = "/delete"`) and wrote them as runtime constants to `web-api-consts.ts`; templates filled them in with `HonoWebApiConsts.PERSON.replace('{id}', id)`. Its `routes.ts` held `personRoutes satisfies Record<JTSPersonRouteName, RouteDefinition>` and `personActionUrls`, and `jtsperson.ts` the `eventName('…')` guard. The tta skill counts the script as a deviation (row 16); the JAX-RS client replaced it.
+
+## Node in the Maven build
+
+`frontend-maven-plugin` 2.0.2, with Node v26.13.1 installed into the build:
+
+| Phase | Execution |
+|---|---|
+| `initialize` | `install-node-and-npm`, then `npm ci --no-audit --no-fund --ignore-scripts` |
+| `process-classes` | after the two generators: `typecheck` (`npm run typecheck`), then `bundle` |
+
+So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loop are the [htmx-hono](../../techniques/htmx-hono/) Technique's business. The module also depends on `quarkus-scheduler` and `quarkus-reactive-routes`, which serve the dev live-reload.
+
+## The static shell
+
+`index.html` is a static resource in `inbound-http-json-vm`'s `META-INF/resources`, served as the welcome file for `/`; there is no resource class for `/`. Each top-level section fetches its start route on load:
+
+```html
+<div id="error-banner" class="notification is-danger" role="alert" hidden></div>
+<main id="app" hx-get="/uiroute/ReservationPage" hx-trigger="load"></main>
+<!-- with Kafka -->
+<section id="orders" class="mt-6" hx-get="/uiroute/OrderPage" hx-trigger="load"></section>
+```
+
+The scripts it loads, and their order, belong to [htmx-hono](../../techniques/htmx-hono/).
+
+## Testing
+
+- **`ReservationUiTest`** (`@QuarkusTest`, RestAssured) in the assembly module: `GET /uiroute/ReservationPage` answers `route` and the VM, an unknown route `404`, `POST /reservations` `204` with `HX-Trigger: ReservationAccepted`, and the invalid cases of [with validation](validation.md#testing).
+- **`UiRouteReceiverUnitTest`** (JUnit, AssertJ) in `inbound-http-json-vm`: it builds a `UiRouteReceiver` with its own route enum and stub sources and checks the lookup, the `404`, and both boot failures, without Quarkus.
+
+## Sources
+
+See the [Technology](README.md#sources). The classes are in the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702; the hono repo's variant is in its [architecture.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/architecture.md) and [development.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/development.md) @5b8da7f.
