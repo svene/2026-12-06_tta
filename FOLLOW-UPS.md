@@ -6,8 +6,10 @@ Changes the other repos need once this repo holds the definition of TTA. To be d
   - GLOSSARY.md: "Triptych architecture … Defined in detail by its Technique skill" should point here instead.
   - GLOSSARY.md: "Technique" includes "an architecture" and is used for technologies (Kafka); here TTA is the umbrella, and Technique ≠ Technology. Align.
   - `tta/skills/triptych/SKILL.md`: keep how to apply and check the architecture; link here for the definition.
+  - `tta/skills/kafka/`: SKILL.md "The technique" and `references/unprocessable-messages.md` link here ([Kafka](docs/technologies/kafka/README.md)) for the rules and background instead of the demo's `kafka-unprocessable-messages.md`; PROVENANCE.md points at this repo as the definition.
   - `tta/skills/triptych/SKILL.md` says "A Handler calls SPIs and `cross` code, never another Handler", and its conformance check flags "a Handler injecting or calling another Handler". Here a Handler may call a Handler in a cross slice (the demo's cart Handler calls the purchase Handler). Narrow both to Handlers in feature slices.
 - **svene/2026-11-29_tta-scaffolder**: README "Background" and references: link here.
+- **svene/2026-11-29_tta-scaffolder**: the generated `docs/kafka-messaging.md` links to [Kafka](docs/technologies/kafka/README.md) for the rules and the failure-strategy trade-off (standard DLQ vs fail-stop).
 - **svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech**: push the 10 local commits (up to 07dadee). The provenance and source links here pin 07dadee, which holds the validation tutorials; origin is at b2f8493.
 - **Source repos** (2026-07-26_quarkus-hexagon-demo-mm-per-tech, 2026-07-03_quarkus_triptych-architecture-demo-sm, 2026-09-03_hypermedia-quarkus-browser-hono): note that their general docs moved here.
 - **svene/2026-11-29_tta-scaffolder**: its "Techniques" (kafka, htmx-hono, validation, playwright) mix Technologies and Techniques. Consider renaming once the terms are settled here.

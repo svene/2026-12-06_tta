@@ -63,3 +63,25 @@ _Avoid_: common, shared, util
 **External surrogate**:
 A stand-in for an external system that runs next to the application in development and test, from a canned answer to a full simulation. It is not part of the system: it shares no types with adapters, and its only contract is the wire protocol.
 _Avoid_: external stub, simulator, mock, fake, adapter
+
+## Messaging
+
+**Unprocessable message**:
+A message a consumer cannot read at all: it doesn't deserialize, it is a tombstone, or it lacks the structure the Receiver needs. Retrying it fails the same way every time, so it goes to the Dead-letter topic.
+_Avoid_: invalid message (for this kind), poison pill (for the rule; poison pill names the effect of stopping on one)
+
+**Invalid message**:
+A message that is well-formed but breaks a domain constraint, found by parsing it into a domain value. It is a business rejection, not a technical failure: recorded with its content and skipped.
+_Avoid_: unprocessable message, bad message
+
+**Transient failure**:
+A failure caused by something outside the message, such as a database or schema registry that is down. Retrying later can succeed.
+_Avoid_: error (unqualified)
+
+**Dead-letter topic**:
+A topic that keeps the original bytes of each Unprocessable message from one source topic, with the reason, so it can be inspected and replayed. Its volume is alerted on: a record there means something is broken.
+_Avoid_: error topic, rejected topic (a separate topic for business rejections)
+
+**Snapshot topic**:
+A keyed topic whose messages are the latest state of an entity rather than events; only the newest message per key counts.
+_Avoid_: event topic (for this kind)
