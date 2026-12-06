@@ -62,7 +62,7 @@ Two details make the scan see what it must:
 
 Where External surrogates live in the same build, exclude `<root>.external` from the import entirely, rather than exempting it rule by rule. Setting ArchUnit's `import.dependencyResolutionProcess.maxIterationsFor*` properties to `0` keeps the scan fast, because only the project's classes matter.
 
-Techniques add their own rules to `ArchitectureTest`; see [validation](../techniques/validation/) and [virtual threads](../techniques/virtual-threads/).
+Techniques add their own rules to `ArchitectureTest`; see [validation](../techniques/validation/) and [virtual threads](../techniques/virtual-threads/README.md).
 
 ## Tests
 

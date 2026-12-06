@@ -47,7 +47,7 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | `TriptychArchitecture`, `TriptychArchitectureConfig` | [Quarkus + Maven: Architecture tests](../architecture/quarkus-maven.md#architecture-tests) |
 | `ArchitectureTest`: scan options, `EXCLUDE_EXTERNAL_MODULES`, inbound module predicate, `inbound_adapters_do_not_use_spis` | [Quarkus + Maven: Architecture tests](../architecture/quarkus-maven.md#architecture-tests) |
 | `ArchitectureTest`: `inbound_adapters_construct_domain_values_only_via_parse` | [Validation with Quarkus: `ValidationArchitectureTest`](../techniques/validation/quarkus.md#validationarchitecturetest) (the demo variant), [Enforcement](../techniques/validation/README.md#enforcement) |
-| `ArchitectureTest`: `entry_points_run_on_virtual_threads`, `nothing_runs_on_platform_worker_threads`, `async_events_are_fired_only_through_async_events` | pending: techniques/virtual-threads |
+| `ArchitectureTest`: `entry_points_run_on_virtual_threads`, `nothing_runs_on_platform_worker_threads`, `async_events_are_fired_only_through_async_events` | [Virtual threads with Quarkus: Enforcement](../techniques/virtual-threads/quarkus.md#enforcement), [What enforces them](../techniques/virtual-threads/README.md#what-enforces-them) |
 
 ## docs/architecture/
 
@@ -75,9 +75,33 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | validation.md: References | Quarkus validation guide and discussion #32275: [Validation with Quarkus: Sources](../techniques/validation/quarkus.md#sources); the Avro and Apicurio guides: [Kafka with validation: Sources](../technologies/kafka/validation.md#sources) |
 | tutorial/validation-history steps 1–8, 12–17, README | [tutorial](../techniques/validation/tutorial/README.md), one file per step of the same name, ported whole (code included) with TTA vocabulary and links to this repo; the rejected alternatives also in [Rejected alternatives](../techniques/validation/README.md#rejected-alternatives) |
 | tutorial/validation-new-feature sections 1–5, Checklist | [new-feature guide](../techniques/validation/new-feature.md); the code also in [Validation with Quarkus](../techniques/validation/quarkus.md). The last checklist item ("validation.md updated if the feature adds a new kind of input") reworded to [A new boundary](../techniques/validation/README.md#a-new-boundary). Mongo audit log as the receipt log: kept as the demo's variant of `<OP>_RECEIVED` |
+| virtual-threads-vs-mutiny.md: The short version | [Virtual threads](../techniques/virtual-threads/README.md) intro, [Rules](../techniques/virtual-threads/README.md#rules); the incremental move: [Migrating from Mutiny](../techniques/virtual-threads/migrating-from-mutiny.md) |
+| virtual-threads-vs-mutiny.md: Two problems that Mutiny solves, Analogy for frontend developers | [Virtual threads: What it is](../techniques/virtual-threads/README.md#what-it-is), code included |
+| virtual-threads-vs-mutiny.md: How Quarkus decides which thread runs your code | [Virtual threads with Quarkus: How Quarkus decides the thread](../techniques/virtual-threads/quarkus.md#how-quarkus-decides-the-thread) |
+| virtual-threads-vs-mutiny.md: What gets simpler | [Virtual threads: Trade-offs](../techniques/virtual-threads/README.md#trade-offs) |
+| virtual-threads-vs-mutiny.md: What stays Mutiny | [Rules](../techniques/virtual-threads/README.md#rules) 3 and the table |
+| virtual-threads-vs-mutiny.md: Fan-out/fan-in (Status, assumptions, examples 1–4, what gets better, what doesn't come free, Java 25, two options) | [Fan-out with structured concurrency](../techniques/virtual-threads/structured-concurrency.md), copied whole |
+| virtual-threads-vs-mutiny.md: Decision guide | [Rules](../techniques/virtual-threads/README.md#rules), the table, technology-neutral; `@RunOnVirtualThread` / `@Blocking`: [with Quarkus](../techniques/virtual-threads/quarkus.md) |
+| virtual-threads-vs-mutiny.md: Sources | [Virtual threads: Sources](../techniques/virtual-threads/README.md#sources), [Fan-out: Sources](../techniques/virtual-threads/structured-concurrency.md#sources) |
+| virtual-threads-migrating-from-mutiny.md | [Migrating from Mutiny](../techniques/virtual-threads/migrating-from-mutiny.md), copied whole; its pitfalls also in [Trade-offs](../techniques/virtual-threads/README.md#trade-offs) and [Testing](../techniques/virtual-threads/README.md#testing) |
+| virtual-threads-in-this-project.md: Starting point | [Virtual threads: How it got here](../techniques/virtual-threads/README.md#how-it-got-here) |
+| virtual-threads-in-this-project.md: What runs where | [Virtual threads with Quarkus: What runs where](../techniques/virtual-threads/quarkus.md#what-runs-where) |
+| virtual-threads-in-this-project.md: Decisions (Kafka, async events) | [Rules: Kafka](../techniques/virtual-threads/README.md#kafka-one-message-at-a-time), [Rules: Async events](../techniques/virtual-threads/README.md#async-events-on-the-executor-not-per-observer); the code: [with Quarkus: Kafka](../techniques/virtual-threads/quarkus.md#kafka), [Async events](../techniques/virtual-threads/quarkus.md#async-events) |
+| virtual-threads-in-this-project.md: Guards | [with Quarkus: Enforcement](../techniques/virtual-threads/quarkus.md#enforcement), [Testing](../techniques/virtual-threads/quarkus.md#testing), [The pinning check](../techniques/virtual-threads/quarkus.md#the-pinning-check) |
+| virtual-threads-in-this-project.md: Limits | [with Quarkus: Versions and limits](../techniques/virtual-threads/quarkus.md#versions-and-limits) |
+| virtual-threads-in-this-project.md: "tracked in PLAN.md" | dropped: PLAN.md is out of scope; its history is summarised in [How it got here](../techniques/virtual-threads/README.md#how-it-got-here) |
+
+## Virtual-thread code
+
+| Source | Destination |
+|---|---|
+| core `cross/events/AsyncEvents`, `EventExecutor`; inbound-event `EventExecutorProducer` | [Virtual threads with Quarkus: Async events](../techniques/virtual-threads/quarkus.md#async-events) |
+| inbound-event `DcSeedReceiver.onStart` | [Virtual threads with Quarkus: Startup work](../techniques/virtual-threads/quarkus.md#startup-work) |
+| app-server `application.properties`: `smallrye.messaging.worker.<virtual-thread>.max-concurrency=1` and its comment | [Virtual threads with Quarkus: Kafka](../techniques/virtual-threads/quarkus.md#kafka) |
+| app-server tests `AsyncEventsTest`, `TestEventThreadRecorder`; `KafkaTransientFailureTest.messages_are_processed_one_at_a_time_in_order` | [Virtual threads with Quarkus: Testing](../techniques/virtual-threads/quarkus.md#testing) |
 
 ## Not yet covered
 
-virtual-threads-*.md, e2e-playwright/: pending, with their Techniques.
+e2e-playwright/: pending, with its Technique.
 
 Out of scope, demo-specific: docs/architecture/architecture-flow*.md, architecture-module-participants.md, flows/, split-inventory_wip, two-pods_wip, live-updates_wip, wip_validation, browser-templating_wip, docs/ai/, PLAN.md.
