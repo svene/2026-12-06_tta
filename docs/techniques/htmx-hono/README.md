@@ -184,9 +184,20 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 - **A banner for server errors, not a swapped error page.** A `5xx` page swapped into a component breaks the layout and hides where the failure was. The banner is page-wide and per element.
 - **An envelope check, not "every JSON is an envelope".** Extensions are global, so the hook sees every JSON response; checking for a string `route` leaves other JSON alone.
 
+### Other hypermedia approaches
+
+htmx + Hono is the only hypermedia Technique TTA has. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) documents the earlier projects that led here. They render the same kind of htmx application in other ways:
+
+- **A Java template engine on the server**: JTE, JTE with View Components, Thymeleaf (Spring Boot) and Qute (Quarkus).
+- **Hono templates in a second process**: the Java application calls a separate Hono service over HTTP for the HTML.
+- **Hono templates inside the JVM**: GraalVM polyglot runs the same `html` templates in one process.
+- **Hono templates in the browser**: the projects this Technique comes from.
+
+Those approaches are not TTA Techniques yet, but they would fit: only the inbound HTTP Receivers and their Technology change, the core and outbound panels do not. Per the umbrella project, the server-rendering approaches give full HTML in the first response (working without JavaScript, friendlier to search engines) and keep the view models off the client; this Technique gives the slimmest server (a plain JRE serving JSON, the easiest native image) at the price of shipping templates and view models to the browser. The Hono variants share their templates and view models, so moving between them means swapping only the glue. Its [Variant-Comparison.md](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/blob/c936155/docs/Variant-Comparison.md) compares them, and its "When each model makes sense" table says which suits which use case. Adding one as a Technique means a new `docs/techniques/<technique>/`.
+
 ### How it got here
 
-The hono repo (2026) first ran Hono templates in the browser. The tta Scaffolder's htmx-hono option and the htmx-hono skill took it over, changing (decided in the skills repo's issue #13, amended by #14, #15 and #18):
+The umbrella project's [History.md](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/blob/c936155/docs/History.md) tells the path through template engines, a second process and GraalVM; its Phase 8 forked the hono repo from the GraalVM demo and deleted the server rendering. The hono repo (2026) first ran Hono templates in the browser. The tta Scaffolder's htmx-hono option and the htmx-hono skill took it over, changing (decided in the skills repo's issue #13, amended by #14, #15 and #18):
 
 - the layout and names: the TypeScript next to the Java of its slice, `cross/htmlrender/{app,infra,generated}`;
 - the build: Node inside the Maven build instead of a system Node, and the bundler's own watch mode instead of the hono repo's Bun watcher;
@@ -201,4 +212,5 @@ The hono repo (2026) first ran Hono templates in the browser. The tta Scaffolder
 
 - the hono repo @5b8da7f: [architecture.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/architecture.md) (the extension, `render.ts`, the TypeScript layer, bundle shape, the htmx/hyperscript choreography, dev live-reload), [development.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/development.md) (browser bundle, dev vs production build, live reload), and its [web package](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/tree/5b8da7f/src/main/java/dev/svenehrke/demo/inbound/web) (the templates);
 - the [htmx-hono skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/htmx-hono) @544d9fe: SKILL.md "The technique" (the browser side), step 4's checklist rows 8–13, 15, 17, `references/add-page.md` steps 8–9, PROVENANCE.md;
+- the [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) @c936155: README, docs/Variants.md, docs/History.md (Phase 8, the throughlines), docs/Variant-Comparison.md (the architecture trade-offs, "Low lock-in", "When each model makes sense");
 - the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702: `hx-hono.ts`, `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts`, `main.ts`, the reservation and order templates, `index.html`, `dev-reload.js`.

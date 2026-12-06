@@ -9,3 +9,4 @@ One file per source repo. Each row maps a section of a source to where its facts
 | svene/2026-11-17_ai-skills (tta plugin) | 544d9fe | [ai-skills.md](ai-skills.md) |
 | svene/2026-11-29_tta-scaffolder | 60e0702 | [tta-scaffolder.md](tta-scaffolder.md) |
 | svene/2026-09-03_hypermedia-quarkus-browser-hono (hono repo) | 5b8da7f | [hypermedia-quarkus-browser-hono.md](hypermedia-quarkus-browser-hono.md) |
+| svene/2026-09-05_hypermedia-htmx-umbrella-project (umbrella project, referenced) | c936155 | [hypermedia-htmx-umbrella-project.md](hypermedia-htmx-umbrella-project.md) |
