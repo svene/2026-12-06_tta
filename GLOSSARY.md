@@ -1,0 +1,65 @@
+# Triptych Architecture
+
+The Triptych architecture (TTA) is a variant of hexagonal architecture. This repo is the single place that defines it.
+
+## The architecture
+
+**Triptych architecture**:
+A variant of hexagonal architecture drawn as three panels: inbound adapters | core | outbound adapters. It names its parts by role (Receiver, Handler, SPI, Service), not by port and adapter.
+_Avoid_: hexagonal architecture, ports and adapters (when the Triptych variant is meant)
+
+**TTA**:
+Short for Triptych architecture.
+
+**Core**:
+The middle panel. It holds the domain, the Handlers and the SPIs, and depends on no adapter.
+_Avoid_: hexagon, application
+
+**Technique**:
+A way of building software that a TTA project may adopt, chosen over alternatives (e.g. validation by "parse, don't validate", htmx + Hono, virtual threads). TTA is the umbrella that every Technique fits into, not a Technique itself.
+_Avoid_: pattern, plugin; Technology (for a way of building)
+
+**Technology**:
+What an adapter's wire looks like: a protocol and, where it differs, its representation (Kafka, Postgres, HTTP with a JSON API, HTTP with HTML). Libraries behind the wire, such as a template engine, are implementation details and not part of a Technology. Adopting a Technology adds a Technology module.
+_Avoid_: Technique (for a product or protocol)
+
+## Roles
+
+**Handler**:
+A use case of the core. Its public methods are exactly the inbound port; there is no separate inbound-port interface.
+_Avoid_: API, primary port, inbound port interface, use-case service
+
+**SPI**:
+An outbound port: an interface declared by the core for something it needs from outside.
+_Avoid_: secondary port, repository interface (as a role name)
+
+**Receiver**:
+An inbound adapter. It turns an outside event (a request, a message, a timer tick) into a call on a Handler.
+_Avoid_: primary adapter, controller, resource, consumer (as a role name)
+
+**Service**:
+An outbound adapter. It implements an SPI with one concrete technology.
+_Avoid_: secondary adapter
+
+## Structure
+
+**Technology module**:
+A module that holds the adapters for one direction (inbound or outbound) and one technology. It is added when a technology is added, never when a feature is added.
+_Avoid_: adapter module per feature
+
+**Module kind**:
+One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, External surrogate modules and end-to-end test modules. Only the first three are part of the system.
+
+**Feature slice**:
+The code of one feature across all modules, under one shared package. Feature slices never depend on each other.
+_Avoid_: vertical slice module, feature module
+
+**Cross slice**:
+Code that every feature slice may use: shared value types, mappers, and Handlers that several features build on. A Handler may call a Handler in a cross slice, never one in a feature slice.
+_Avoid_: common, shared, util
+
+## Boundary
+
+**External surrogate**:
+A stand-in for an external system that runs next to the application in development and test, from a canned answer to a full simulation. It is not part of the system: it shares no types with adapters, and its only contract is the wire protocol.
+_Avoid_: external stub, simulator, mock, fake, adapter

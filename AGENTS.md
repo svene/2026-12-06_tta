@@ -1,0 +1,12 @@
+# AGENTS.md
+
+This repo defines the Triptych architecture (TTA) and the Technologies and Techniques that fit into it. It holds documentation only.
+
+- **Vocabulary**: write in the terms of [GLOSSARY.md](GLOSSARY.md). A new or changed term goes into the glossary in the same change.
+- **Placement**: a Technique's general rules live in `docs/techniques/<technique>/`. Its rules for one Technology live in `docs/technologies/<technology>/` and link back to the Technique.
+- **Technique docs** follow one outline: What it is → Where it sits in TTA → Rules → Applying it to a new feature → Testing → Trade-offs → Sources. Technology docs use the same outline where a heading fits.
+- **Provenance**: material imported from another repo gets a row in `docs/provenance/<repo>.md` (source section → destination or "dropped: <reason>", pinned commit). Keep every source fact, or record why it was dropped.
+- **Examples**: state concepts technology-neutral first, then how Quarkus + Maven realise them. The supermarket demo is an illustration, never the subject.
+- **Decisions**: a hard-to-reverse, surprising trade-off gets an ADR in `docs/adr/`.
+- **Diagrams**: Mermaid.
+- **Other repos** that must change because of this one: add them to [FOLLOW-UPS.md](FOLLOW-UPS.md).
