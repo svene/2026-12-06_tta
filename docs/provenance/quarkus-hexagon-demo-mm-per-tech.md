@@ -1,6 +1,6 @@
 # svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech @ 07dadee
 
-The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b2f8493); see [FOLLOW-UPS](../../FOLLOW-UPS.md).
+The supermarket demo.
 
 ## concepts.md
 
