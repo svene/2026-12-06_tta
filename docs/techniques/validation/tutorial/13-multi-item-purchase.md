@@ -1,6 +1,6 @@
 # Step 13: Multi-item purchase
 
-## Where we are
+## Where you are
 
 Single orders are parsed the same way at every boundary: Kafka, JSON and HTML form, with a text
 overload for form input ([step 12](12-html-form-text.md)).
@@ -140,7 +140,7 @@ final class ShopCart {
 
 An empty list is not an error: it parses to an empty `Purchase`, which changes nothing.
 
-## What we gained
+## What you gained
 
 - **All or nothing.** The Handler only ever sees a fully valid basket. One bad item rejects the
   whole request.

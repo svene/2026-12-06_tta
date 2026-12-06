@@ -1,6 +1,6 @@
 # Step 8: Transient failures
 
-## Where we are
+## Where you are
 
 Broken messages go to a dead-letter topic: SmallRye routes records it can't deserialize there, and
 the Receiver throws for a tombstone ([step 7](07-broken-messages.md)). Invalid deliveries are
@@ -146,14 +146,14 @@ the application unhealthy, so the orchestrator restarts it) the consumer starts 
 that failed, and nothing needs replaying.
 
 One more condition: fail-stop only protects the order of records if the Receiver processes them
-one at a time. If the consumer method runs concurrently (our Receivers run on virtual threads,
+one at a time. If the consumer method runs concurrently (for example, Receivers on virtual threads,
 where SmallRye allows many messages in flight by default), limit it:
 
 ```properties
 smallrye.messaging.worker.<virtual-thread>.max-concurrency=1
 ```
 
-## What we gained
+## What you gained
 
 The Kafka side is complete. Every kind of bad message has its own reaction:
 

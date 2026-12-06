@@ -1,6 +1,6 @@
 # Step 15: A schema on the wire
 
-## Where we are
+## Where you are
 
 Part 2 is done. Every Kafka topic carries JSON. A Jackson deserializer turns it into a raw record, records it can't
 read go to the dead-letter topic ([step 7](07-broken-messages.md)), and `parse()` checks the values
@@ -8,20 +8,20 @@ read go to the dead-letter topic ([step 7](07-broken-messages.md)), and `parse()
 ([step 11](11-json-structure-errors.md)), and business rules sit in the core
 ([step 14](14-business-rules.md)).
 
-This step leaves the fruit example. We tried a schema on one channel only, **bakery deliveries**
+This step leaves the fruit example. The demo tried a schema on one channel only, **bakery deliveries**
 (topic `bakery-deliveries`). It works the same as fruit: a supplier announces a product and a
 quantity, and the inventory goes up.
 
 ## The problem
 
-The contract between the supplier and us is implicit. It exists only as a Java record on our side:
+The contract between the supplier and you is implicit. It exists only as a Java record on your side:
 
 ```java
 public record RawBakeryDelivery(String productName, int quantity) {}
 ```
 
 The supplier can't check its messages against that record. If it renames `quantity` to `amount`,
-we find out at runtime, one broken delivery at a time. Some mistakes don't even fail: with a
+you find out at runtime, one broken delivery at a time. Some mistakes don't even fail: with a
 primitive `int`, a missing `quantity` deserializes to `0` (Jackson's default), and `parse()` then
 reports "must be greater than or equal to 1" about a field that was never sent.
 
@@ -131,7 +131,7 @@ mp.messaging.incoming.bakery-deliveries.dead-letter-queue.value.serializer=io.ap
 
 The DLQ lines are the ones from [step 8](08-transient-failures.md), unchanged.
 
-### Detour: why our own deserializer
+### Detour: why your own deserializer
 
 Apicurio can create the generated class by itself (`apicurio.registry.use-specific-avro-reader=true`).
 Under `@QuarkusTest` every message then went to the DLQ, with "`DeliveryNotification` cannot be
@@ -163,14 +163,14 @@ public class DeliveryMessageDeserializer extends AvroKafkaDeserializer<DeliveryN
 }
 ```
 
-That is clearer anyway: the reader schema is our copy, and Avro resolves the supplier's writer
+That is clearer anyway: the reader schema is your copy, and Avro resolves the supplier's writer
 schema against it.
 
 ### Detour: why the stub doesn't generate a class too
 
 The supplier stub could generate `DeliveryNotification` from its own file. But the stub runs in the
-same JVM as our app, so there would be two classes with the same name in two JARs; the build's
-`banDuplicateClasses` check rejects that. Giving our copy another name breaks Avro's lookup by the
+same JVM as your app, so there would be two classes with the same name in two JARs; the build's
+`banDuplicateClasses` check rejects that. Giving your copy another name breaks Avro's lookup by the
 writer schema's name. So the stub sends a `GenericRecord` built from its file:
 
 ```java
@@ -189,7 +189,7 @@ can send JSON, hand-made bytes, or a valid id with a payload that doesn't match 
 brokers can check the id on the broker side, but not the payload.
 
 What the consumer *can* rely on comes from its own deserialization: a message that decodes against
-the writer schema and resolves against our reader schema has every field, with the right type. Bytes
+the writer schema and resolves against your reader schema has every field, with the right type. Bytes
 that don't decode fail there, and go to the DLQ:
 
 | Message | Result |
@@ -202,7 +202,7 @@ that don't decode fail there, and go to the DLQ:
 The last row is the important one. A schema says "int"; it can't say "at least 1" or "not blank".
 `parse()` stays exactly as it is.
 
-## What we gained
+## What you gained
 
 - **An explicit contract.** The schema is a file the supplier owns, and the registry knows every
   version of it. A supplier that uses the schema finds structural mistakes before it sends.
@@ -211,14 +211,14 @@ The last row is the important one. A schema says "int"; it can't say "at least 1
 - **Nothing else changes.** Same `parse()`, same Receiver shape, same DLQ for what can't be read.
   An integration test sends each row of the table above to a test topic.
 
-Why we did it this way, and the alternatives (an in-memory `mock://` registry, Avro without a
+Why it is done this way, and the alternatives (an in-memory `mock://` registry, Avro without a
 registry, a shared schema module), is in
 [Kafka with validation, "With a schema"](../../../technologies/kafka/validation.md#with-a-schema-avro).
 
 ## What is still wrong
 
-The deserializer now needs the registry to read a message. We stopped the registry and sent a valid
-delivery: it went to the dead-letter topic. During an outage, every delivery would, although
+The deserializer now needs the registry to read a message. Stop the registry and send a valid
+delivery: it goes to the dead-letter topic. During an outage, every delivery would, although
 nothing is wrong with any of them. That is step 8's problem again, one layer lower.
 
 ---

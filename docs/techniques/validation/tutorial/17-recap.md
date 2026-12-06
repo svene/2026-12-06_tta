@@ -1,7 +1,7 @@
 # Step 17: Recap
 
-We started with Receivers that passed `(String, int)` straight into the core
-([step 1](01-no-validation.md)). This is where we ended up.
+You started with Receivers that passed `(String, int)` straight into the core
+([step 1](01-no-validation.md)). This is where you ended up.
 
 ## The pattern
 
@@ -76,7 +76,7 @@ waiting for the answer.
 
 ## Rejected alternatives
 
-| Alternative | Why we dropped it | Step |
+| Alternative | Why it was dropped | Step |
 |---|---|---|
 | A check in each Handler method | Repeated in every method, easy to forget | [1](01-no-validation.md) |
 | An interface with a hidden `FruitDeliveryImpl` | Twice the types, Jackson annotations in the core | [3](03-optional-parse.md) |
@@ -95,12 +95,12 @@ waiting for the answer.
 | A shared `Validated<T>` helper for the HTTP Receivers | More types and plumbing than the two-branch `switch` it would replace | — |
 | Constraints in the Avro schema instead of `parse()` | Avro has types, not value constraints; and the producer may not use the schema at all | [15](15-avro-schema.md) |
 | `apicurio.registry.use-specific-avro-reader` | Finds the generated class through the wrong class loader under `@QuarkusTest`; every message ends up in the DLQ | [15](15-avro-schema.md) |
-| A generated class on the supplier side too (or a shared schema module) | Duplicate classes in the one app JVM; the supplier owns the schema, we copy it | [15](15-avro-schema.md) |
+| A generated class on the supplier side too (or a shared schema module) | Duplicate classes in the one app JVM; the supplier owns the schema, you copy it | [15](15-avro-schema.md) |
 | An in-memory `mock://` registry, or Avro without a registry | One JVM only / no central contract and no compatibility check | [15](15-avro-schema.md) |
 | Telling a registry outage apart in `DeadLetterOrFailStop` | It only gets the exception message, so it would match strings | [16](16-registry-outage.md) |
 
 The last one never made it into a step. Once the Kafka Receivers had a small `validated(message)`
-helper returning `Optional<Xxx>`, we considered the same for the HTTP Receivers: a sealed
+helper returning `Optional<Xxx>`, the same was considered for the HTTP Receivers: a sealed
 `Validated<T>` = `Valid(T) | Rejected(Response)`. Making it generic over seven commodities needed
 either seven copies or a common marker interface plus a cast, which loses the compiler's
 exhaustiveness check. For a `switch` with two short branches, that wasn't worth it.

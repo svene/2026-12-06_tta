@@ -1,6 +1,6 @@
 # Step 7: Broken messages
 
-## Where we are
+## Where you are
 
 The Kafka Receiver parses every `RawFruitDelivery` into a sealed result, logs an `Invalid` and
 carries on ([step 4](04-sealed-parse-result.md)). An architecture test makes sure inbound adapters
@@ -35,13 +35,13 @@ mp.messaging.incoming.fruit-deliveries.value.deserializer=org.svenehrke.triptych
 The first two fail in the deserializer, before the Receiver runs. The third arrives in the
 Receiver as `message == null`, and `message.productName()` throws a `NullPointerException`.
 
-We sent each of them to a test topic to see what happens. With the default configuration, every
+Send each of them to a test topic to see what happens. With the default configuration, every
 one of them **stops the channel**: SmallRye cancels the consumer, and no later fruit delivery is
 processed until the application restarts. After the restart, the consumer reads the same record
 again (its offset was never committed) and stops again. Such a record is called a *poison pill*.
 
 This is a different kind of bad input from step 4's. An `Invalid` delivery was read fine; it just
-isn't acceptable, so we log it and move on. A broken message can't be read at all. Logging it
+isn't acceptable, so you log it and move on. A broken message can't be read at all. Logging it
 isn't enough, because someone has to look at the payload, fix the sender, and maybe send the
 delivery again. Skipping it loses it. Stopping blocks everything behind it.
 
@@ -90,14 +90,14 @@ private static void rejectUnprocessable(RawFruitDelivery message) {
 }
 ```
 
-For a message with a list (our cashpoint purchases carry `"items": [...]`), the same check also
+For a message with a list (the demo's cashpoint purchases carry `"items": [...]`), the same check also
 rejects `"items": null` and `null` entries in the list: the structure is broken, so `parse()` has
 nothing sensible to work on.
 
 Note what is *not* thrown: an `Invalid` delivery. It still goes through the `switch` and is logged.
 Throwing is reserved for messages that can't be processed at all.
 
-## What we gained
+## What you gained
 
 - **No more poison pills.** A broken record goes to `fruit-deliveries-dlq`, and the next valid
   delivery is processed as usual. An integration test sends each broken case to a test topic,
@@ -110,7 +110,7 @@ Throwing is reserved for messages that can't be processed at all.
 
 ## What is still wrong
 
-`failure-strategy=dead-letter-queue` sends **every** exception to the DLQ, not just ours. Suppose
+`failure-strategy=dead-letter-queue` sends **every** exception to the DLQ, not just yours. Suppose
 the database is down for a minute. Each delivery that arrives in that minute fails in
 `updateFruitAmount`, and each one ends up in the DLQ, although nothing is wrong with any of them.
 After the outage someone has to replay all of them by hand. The next step tells these failures

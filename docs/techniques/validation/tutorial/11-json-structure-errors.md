@@ -1,6 +1,6 @@
 # Step 11: JSON structure errors
 
-## Where we are
+## Where you are
 
 The JSON endpoint parses its bare request record into `FruitOrder` and answers `Invalid` with a
 `400` whose body is a JSON array of messages ([step 10](10-http-same-parse.md)).
@@ -97,7 +97,7 @@ public class StrictJsonReader implements BiFunction<ObjectMapper, Type, ObjectRe
 public class ProductApiReceiver { ... }
 ```
 
-Why not change the global `ObjectMapper`? Our Kafka deserializers use it too, and they have their
+Why not change the global `ObjectMapper`? Your Kafka deserializers use it too, and they have their
 own answer to unreadable input (the DLQ from [step 7](07-broken-messages.md)).
 
 **4. Turn Jackson's errors into the same JSON array.** These errors happen before the method runs,
@@ -142,12 +142,12 @@ Note the line this draws: the mappers handle *deserialization*, which is not val
 still has no exception mapper; the `switch` handles it.
 
 > **Detour: `String` fields in the request record.** Reading `quantity` as a `String` would avoid
-> every Jackson error, and the domain could report "must be a number" itself. We rejected it for
+> every Jackson error, and the domain could report "must be a number" itself. It was rejected for
 > the JSON API: it would make the API contract say `quantity` is a string, and clients would start
 > sending `"5"`. A JSON number should be a JSON number. (For HTML forms, where everything *is*
 > text, the next step does exactly this.)
 
-## What we gained
+## What you gained
 
 Every bad body now gets a precise message in the same format, and the layers are clearly apart:
 

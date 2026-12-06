@@ -1,6 +1,6 @@
 # Step 10: The same `parse()`
 
-## Where we are
+## Where you are
 
 The JSON endpoint validates its request record with `@Valid`, and the domain record `FruitOrder`
 declares the same constraints again ([step 9](09-http-declarative-valid.md)).
@@ -123,7 +123,7 @@ module.
 > handling. It also ties the domain record to the JSON format. See
 > [Validation, "Rejected alternatives"](../README.md#rejected-alternatives).
 
-## What we gained
+## What you gained
 
 - **One mechanism for both boundaries.** Kafka and HTTP use the same `parse()` and the same sealed
   result. What differs is one decision, in the Receiver:
@@ -153,7 +153,7 @@ Kafka anyway: [Validation, "Rejected alternatives"](../README.md#rejected-altern
 The first two give `quantity = 0`, because a missing JSON field becomes the `int` default: the
 client gets "must be greater than or equal to 1" for a field it never sent. The third fails in
 Jackson before the method runs, and the client gets Quarkus's default error body, which looks
-nothing like our `["..."]` array. The next step handles this layer.
+nothing like your `["..."]` array. The next step handles this layer.
 
 ---
 

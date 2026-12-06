@@ -1,6 +1,6 @@
 # Step 16: The registry is down
 
-## Where we are
+## Where you are
 
 The bakery channel carries Avro, and the schema is in a registry
 ([step 15](15-avro-schema.md)). The deserializer fetches the writer schema by the id in each
@@ -10,7 +10,7 @@ message. Records it can't decode go to the dead-letter topic, as on the JSON cha
 
 ## The problem
 
-We pointed the consumer at a registry that isn't there and sent a perfectly valid delivery. It went
+Point the consumer at a registry that isn't there and send a perfectly valid delivery. It goes
 to the dead-letter topic, with the reason `Connection refused`.
 
 On a JSON channel, "can't deserialize" always means "the record is broken": a retry gives the same
@@ -27,13 +27,13 @@ again: every delivery of the outage lands in the DLQ, and all of them need repla
 
 The obvious place to tell them apart is `DeadLetterOrFailStop`. It doesn't work there: SmallRye
 catches the deserializer's exception and later hands the failure strategy a new
-`RecordDeserializationException` that carries only the **message** of the original one. We would be
+`RecordDeserializationException` that carries only the **message** of the original one. You would be
 matching strings like `"Connection refused"`.
 
 ## The change
 
 SmallRye has a hook that runs around the deserializer and sees the real exception: a
-`DeserializationFailureHandler`. Ours retries a registry failure a few times, and if it persists,
+`DeserializationFailureHandler`. This one retries a registry failure a few times, and if it persists,
 throws it on. SmallRye then reports a fatal failure and the channel stops without committing, which
 is exactly the fail-stop of step 8. Anything else gets SmallRye's default handling, so the record
 goes to the DLQ as before:
@@ -99,7 +99,7 @@ like the Receivers' `@Retry` delay.
 
 `DeadLetterOrFailStop` stays as it is: a registry outage never reaches it.
 
-## What we gained
+## What you gained
 
 - **A registry outage is a transient failure again.** The valid delivery stays in the topic, the
   channel stops, and after a restart (with the registry back) the consumer starts at that record.

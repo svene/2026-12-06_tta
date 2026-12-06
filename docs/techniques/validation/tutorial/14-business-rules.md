@@ -1,6 +1,6 @@
 # Step 14: Business rules
 
-## Where we are
+## Where you are
 
 A purchase is parsed all-or-nothing into a `Purchase` whose items are all valid
 ([step 13](13-multi-item-purchase.md)).
@@ -108,7 +108,7 @@ public StockDeduction deductAll(SortedMap<String, Integer> quantitiesByName, OnS
 }
 ```
 
-(The snippet leaves out that our real method also returns the updated products.)
+(The snippet leaves out that the demo's real method also returns the updated products.)
 
 The JSON Receiver now has two nested `switch`es, one per question:
 
@@ -125,7 +125,7 @@ return switch (Purchase.parse(parsedItems)) {
 What about upper limits like `@Max(50)` per item? They *are* validation: they depend only on the
 input. The line is not "simple vs. complicated", it is "input only vs. input plus state".
 
-## What we gained
+## What you gained
 
 - **Validation stays pure.** `parse()` depends on nothing but its arguments, so it can run anywhere,
   in any order, and is trivial to test.
@@ -141,7 +141,7 @@ shouldn't), is discussed in
 ## What is still wrong
 
 Nothing at the HTTP boundary. Back on the Kafka side, one thing is still informal: the contract with
-the suppliers exists only as a Java record on our side. Part 3 tries a schema registry on one
+the suppliers exists only as a Java record on your side. Part 3 tries a schema registry on one
 channel.
 
 ---

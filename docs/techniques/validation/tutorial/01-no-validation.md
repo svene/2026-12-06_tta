@@ -1,6 +1,6 @@
 # Step 1: No validation
 
-## Where we are
+## Where you are
 
 A supplier announces a fruit delivery on the Kafka topic `fruit-deliveries`:
 
@@ -77,7 +77,7 @@ That fixes this one method. But the core has many methods that take a `String pr
 quantity`, and each of them would need the same check, and nothing reminds the next developer to
 add it. The signature `(String, int)` says nothing about what is allowed.
 
-## What we gain by looking closer
+## What you gain by looking closer
 
 The real problem is the type. `int quantity` accepts four billion values, and only ten thousand of
 them make sense for a delivery. As long as the core takes primitives, every method has to distrust

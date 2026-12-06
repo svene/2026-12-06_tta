@@ -1,6 +1,6 @@
 # Step 12: HTML form text
 
-## Where we are
+## Where you are
 
 The JSON endpoint checks deserialization, structure and domain constraints, each in its own layer,
 and the domain layer is `FruitOrder.parse(String, int)` ([step 11](11-json-structure-errors.md)).
@@ -34,7 +34,7 @@ If the Receiver does it with `Integer.parseInt` and a `try`/`catch`, validation 
 adapter, and "not a number" is a hand-made string while "must not be blank" for the product name
 comes from `parse()`. The user would see them in two different ways, or not together.
 
-What we want is one more overload, `parse(String productName, String quantity)`, that reports "must
+What you want is one more overload, `parse(String productName, String quantity)`, that reports "must
 be a number" through the **same** `ParsedFruitOrder.Invalid`. But `Invalid` holds
 `ConstraintViolation`s, and a failed `parseInt` isn't one. You can't reasonably build a
 `ConstraintViolation` by hand.
@@ -132,7 +132,7 @@ invalid value. A third sealed case such as `Unparseable` would have to be handle
 including the Kafka and JSON Receivers that can never produce it. See
 [Validation, "Text input"](../README.md#text-input).
 
-## What we gained
+## What you gained
 
 - **Text input fits the same mechanism.** "must be a number" is an ordinary `ConstraintViolation`
   in the same `Invalid`, so a blank name and a non-numeric quantity are reported together.

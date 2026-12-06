@@ -1,6 +1,6 @@
 # Step 3: `Optional` parse
 
-## Where we are
+## Where you are
 
 `FruitDelivery` is a record whose compact constructor throws on invalid input, and the core only
 takes `FruitDelivery` ([step 2](02-throwing-constructor.md)). The Kafka Receiver calls the
@@ -63,7 +63,7 @@ The constructor still throws, so the guarantee from step 2 holds: there is still
 `@Deprecated` is a signal to other developers: "don't call the constructor with untrusted input,
 call `parse()`". Nothing about the constructor is really deprecated; it is misused as a warning.
 
-> **Detour: hiding the constructor behind an interface.** Our first attempt tried to make the
+> **Detour: hiding the constructor behind an interface.** A first attempt tried to make the
 > constructor unreachable instead of deprecated. `FruitDelivery` became an interface with a static
 > `parse()`, and the record implementing it, `FruitDeliveryImpl`, was package-private:
 >
@@ -85,10 +85,10 @@ call `parse()`". Nothing about the constructor is really deprecated; it is misus
 >
 > It works, but it doubles the number of types for every domain value, and the core suddenly needs
 > a Jackson annotation so that the interface can still be deserialized. Java doesn't let a public
-> record have a private canonical constructor, so there is no cheaper way to hide it. We went back
+> record have a private canonical constructor, so there is no cheaper way to hide it. It went back
 > to the plain record the same day.
 
-## What we gained
+## What you gained
 
 - **The Receiver no longer throws on invalid input.** An invalid delivery is skipped, and the next
   message is processed.

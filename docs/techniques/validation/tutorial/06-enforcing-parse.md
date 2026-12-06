@@ -1,6 +1,6 @@
 # Step 6: Enforcing `parse()`
 
-## Where we are
+## Where you are
 
 `FruitDelivery` declares its constraints as annotations, and both its throwing constructor and
 `parse()` check them through `validateConstructorParameters` ([step 5](05-bean-validation.md)). The
@@ -12,7 +12,7 @@ Two problems, really.
 
 `@Deprecated` doesn't stop anyone. A Receiver that calls `new FruitDelivery(...)` compiles with a
 warning, and in a build with dozens of warnings nobody sees one more. The Receiver then throws on
-the first invalid message, which is exactly what [step 2](02-throwing-constructor.md) taught us to
+the first invalid message, which is exactly what [step 2](02-throwing-constructor.md) taught you to
 avoid.
 
 And `@Deprecated` says the wrong thing. Nothing about the constructor is going away. Tests use it,
@@ -73,9 +73,9 @@ private static boolean implementsParsedInterface(JavaClass javaClass) {
 `parse()` itself calls the constructor too, but `parse()` lives in the core, so the rule doesn't
 apply to it.
 
-How do you select "the inbound adapters"? Our first version of the rule used class names:
+How do you select "the inbound adapters"? A first version of the rule used class names:
 `noClasses().that().haveSimpleNameEndingWith("Receiver")`. That misses a helper class the Receiver
-delegates to, which can call the constructor just as well. So we switched to the module the class
+delegates to, which can call the constructor just as well. So match on the module the class
 comes from. In a multi-module build where every module has its own `inbound-*` directory, the class
 file's location tells you:
 
@@ -91,9 +91,9 @@ private static final DescribedPredicate<JavaClass> RESIDE_IN_INBOUND_MODULE = De
 ```
 
 If your adapters have their own package (`...adapter.inbound`), `resideInAPackage("..adapter.inbound..")`
-is simpler. Ours share their packages with the core, which is why we match on the location.
+is simpler. In the demo they share their packages with the core, which is why it matches on the location.
 
-## What we gained
+## What you gained
 
 - **The rule fails the build.** A Receiver calling `new FruitDelivery(...)` is a red test, with
   the reason in the message.

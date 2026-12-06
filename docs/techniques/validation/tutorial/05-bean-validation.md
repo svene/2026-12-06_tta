@@ -1,6 +1,6 @@
 # Step 5: Bean Validation
 
-## Where we are
+## Where you are
 
 `FruitDelivery.parse()` returns a sealed `ParsedFruitDelivery`: either the valid `FruitDelivery` or
 an `Invalid` with a list of error strings. A hand-written `validate()` produces them
@@ -150,7 +150,7 @@ Two details that are easy to miss:
 - **Compile with `-parameters`.** Without it, the property path of a violation is `arg0`/`arg1`
   instead of `productName`/`quantity`. In Maven, that is `<parameters>true</parameters>` in the
   `maven-compiler-plugin` configuration (Quarkus project templates have it already).
-- **Look up the constructor by its parameter types.** Our first version used
+- **Look up the constructor by its parameter types.** A first version used
   `getDeclaredConstructors()[0]`. That works while the record has one constructor, but the order of
   that array isn't guaranteed, and [step 12](12-html-form-text.md) adds a second one.
 
@@ -161,7 +161,7 @@ Two details that are easy to miss:
 > of the domain record, which is the duplication [step 9](09-http-declarative-valid.md) runs into.
 > See [Validation, "Rejected alternatives"](../README.md#rejected-alternatives).
 
-## What we gained
+## What you gained
 
 - **The rules are declared once, where they are read.** `@NotBlank String productName, @Min(1)
   @Max(10_000) int quantity` is the whole specification.

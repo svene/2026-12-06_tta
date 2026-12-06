@@ -1,6 +1,6 @@
 # Step 2: A throwing constructor
 
-## Where we are
+## Where you are
 
 The Receiver passes `productName` and `quantity` as primitives into the core, and nothing checks
 them ([step 1](01-no-validation.md)).
@@ -56,7 +56,7 @@ Note that `RawFruitDelivery` stays. It describes the *wire format*: whatever the
 `FruitDelivery` describes the *domain*: what the core accepts. Keeping them apart is what makes the
 next steps possible.
 
-## What we gained
+## What you gained
 
 - **No invalid `FruitDelivery` can exist.** Every instance went through the constructor, so every
   instance is valid. This holds everywhere: in the Handler, in the Service, in a test.
@@ -72,7 +72,7 @@ messaging framework, and what happens next depends on its failure strategy. With
 channel stops: no further deliveries are processed until the application is restarted, and after
 the restart the same message fails again.
 
-An invalid delivery is not an error in our code. It is a normal event that the Receiver should
+An invalid delivery is not an error in your code. It is a normal event that the Receiver should
 handle: log it and carry on with the next message. An exception is the wrong way to report it. The
 next step gives the Receiver a way in that doesn't throw.
 

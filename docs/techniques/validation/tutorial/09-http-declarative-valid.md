@@ -1,6 +1,6 @@
 # Step 9: Declarative `@Valid`
 
-## Where we are
+## Where you are
 
 Part 1 is done: the Kafka Receivers parse every message into a sealed result, the core takes only
 valid domain records, and broken messages and outages each have their own reaction
@@ -62,7 +62,7 @@ With `quarkus-hibernate-validator` on the classpath, Quarkus validates the body 
 runs and answers an invalid one with `400 Bad Request` and a violation report. No other code is
 needed.
 
-## What we gained
+## What you gained
 
 - **Invalid orders are rejected,** with a useful `400`, for one annotation per rule.
 - **The caller gets the answer.** This is the important difference from Kafka: an HTTP client is
@@ -73,9 +73,9 @@ often the best one.
 
 ## What is still wrong
 
-Our endpoint's data *does* become a domain type. Part 1 taught the core to take `FruitDelivery`
+This endpoint's data *does* become a domain type. Part 1 taught the core to take `FruitDelivery`
 instead of `(String, int)`, and the same reasoning applies to orders: `FruitsHandler.order` should
-take a `FruitOrder` that can't be invalid. So we write it, the same way as `FruitDelivery`:
+take a `FruitOrder` that can't be invalid. So write it, the same way as `FruitDelivery`:
 
 ```java
 public record FruitOrder(@NotBlank String productName, @Min(1) @Max(2000) int quantity)

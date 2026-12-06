@@ -1,6 +1,6 @@
 # Step 4: A sealed parse result
 
-## Where we are
+## Where you are
 
 `FruitDelivery.parse()` returns an `Optional<FruitDelivery>`, and the Receiver passes a present
 value to the core ([step 3](03-optional-parse.md)).
@@ -10,7 +10,7 @@ value to the core ([step 3](03-optional-parse.md)).
 The supplier sends `{"productName": "Apple", "quantity": -5}`. The Receiver gets `Optional.empty()`
 and does nothing. Nobody learns that a message was dropped, or why.
 
-What we need is a result with two cases: *the valid delivery* or *the reasons it is invalid*. Java
+What you need is a result with two cases: *the valid delivery* or *the reasons it is invalid*. Java
 has a type for "one of a fixed set of cases": a **sealed interface**, together with a `switch`
 that the compiler checks for completeness.
 
@@ -91,10 +91,10 @@ This is the idea behind the phrase **"parse, don't validate"**: instead of a `bo
 whose answer the caller can ignore, the check *returns a different type* depending on the outcome.
 The only way to get a `FruitDelivery` out of the result is the branch where it is valid.
 
-> **Detour: a `Valid` wrapper.** Our first version had a record for each case:
+> **Detour: a `Valid` wrapper.** A first version had a record for each case:
 > `ValidFruitDelivery(FruitDelivery fruitDelivery)` and `InvalidFruitDelivery(...)`. The wrapper
 > promised "this delivery is valid", which the record already guarantees through its constructor.
-> We dropped it the same day and let `FruitDelivery` itself be the valid case. A generic
+> It was dropped the same day, and `FruitDelivery` itself be the valid case. A generic
 > `Parsed<T>` with `Valid<T>`/`Invalid<T>`, shared by all commodities, didn't work either: anyone
 > could call `new Parsed.Valid<>(somethingUnchecked)`. Details:
 > [Validation, "Trade-offs"](../README.md#trade-offs)
@@ -106,7 +106,7 @@ The only way to get a `FruitDelivery` out of the result is the branch where it i
 > top-level sibling, and `Invalid` is nested in it (which is fine the other way round). See
 > [Validation, "Rejected alternatives"](../README.md#rejected-alternatives).
 
-## What we gained
+## What you gained
 
 - **The reasons travel with the result.** The audit log now shows
   `FruitDeliveryReceiver: INVALID — Apple, -5: quantity -5 out of range [1, 10000]`.
