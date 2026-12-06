@@ -1,0 +1,113 @@
+# Reference realisation: Quarkus + Maven
+
+How the [Triptych architecture](README.md) is realised in a Quarkus multi-module Maven project. The [tta Scaffolder](https://github.com/svene/2026-11-29_tta-scaffolder) generates this setup, and the [supermarket demo](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech) is a full example of it.
+
+## Modules
+
+Each [Module kind](../../GLOSSARY.md#structure) is a Maven module:
+
+| Module | Maven | Notes |
+|---|---|---|
+| `core` | plain Java + CDI | No Quarkus extensions, no framework annotations beyond `@ApplicationScoped` and `@Inject`. Testable without a container. |
+| `inbound-<technology>` | depends on `core` plus the Technology's Quarkus extensions | e.g. `inbound-kafka`, `inbound-http-jsonapi`, `inbound-http-html`, `inbound-event` |
+| `outbound-<technology>` | depends on `core` plus the Technology's Quarkus extensions | e.g. `outbound-postgres`, `outbound-kafka`, `outbound-httpclient`, `outbound-webservice` |
+| `app-server` | the deployable Quarkus runner; depends on `core`, every Technology module and, for development and test, every External surrogate module | No main sources. Holds `application.properties`, the boot test, the adapters' `@QuarkusTest`s and the architecture tests. |
+| `external-<direction>-<technology>` | depends on nothing in the system | Runs in the same Quarkus process in dev and test. |
+| `e2e-<tool>` | not a Maven module of the reactor (e.g. a Node project for Playwright) | See [end-to-end testing](../techniques/e2e-testing/). |
+
+The supermarket demo's modules, as an example of how a real project fills the kinds:
+
+| Module | Technology | Library |
+|---|---|---|
+| `inbound-http-html` | HTTP with HTML | JAX-RS; pages rendered in the browser with hono/html |
+| `inbound-http-jsonapi` | HTTP with a JSON API | JAX-RS |
+| `inbound-kafka` | Kafka | SmallRye Reactive Messaging |
+| `inbound-event` | in-process async events fired by `core` | CDI `@ObservesAsync` |
+| `outbound-postgres` | Postgres | plain SQL over JDBC (Agroal), Flyway |
+| `outbound-mongodb` | MongoDB | MongoDB with Panache |
+| `outbound-httpclient` | HTTP client calls to REST APIs | MicroProfile REST Client |
+| `outbound-webservice` | SOAP | Apache CXF client |
+| `outbound-kafka` | Kafka | SmallRye Reactive Messaging `Emitter` |
+| `external-outbound-rest` / `-soap` / `-kafka` | surrogates of suppliers | JAX-RS / CXF server / Kafka, each echoing deliveries onto Kafka |
+| `external-inbound-kafka` | surrogate of the store checkout systems | Quarkus Scheduler + Kafka producer |
+
+External surrogates can share Kafka topics with the application in dev and test because Quarkus Dev Services starts one broker for all of them.
+
+## Packages
+
+Every module shares one package tree under the root package (in a scaffolded project, `package` in `.tta-scaffolder.properties`): `<root>.feature.<x>` and `<root>.cross.<y>`, and `<root>.external.<system>` for surrogates. Because one package spans several modules, Quarkus logs a *split package* warning at build time. It is expected; leave it.
+
+## Bean discovery
+
+Every module except `app-server` has `src/main/resources/META-INF/beans.xml`, so Quarkus discovers its CDI beans whether Maven or an IDE compiled the module. Do not use the `jandex-maven-plugin` instead: an index written by a Maven build goes stale after an IDE rebuild.
+
+## Architecture tests
+
+`app-server/src/test/java/<root>/devsupport/` holds the tests. A scaffolded project owns them from then on.
+
+- **`TriptychArchitecture`**: an ArchUnit `ArchRule` in the style of `Architectures.onionArchitecture()`, used as `triptychArchitecture("org.acme.app").check(classes)`. It checks that:
+  - `*SPI` classes are interfaces and public. These two rules allow an empty match, since a project without any outbound port is valid.
+  - every `*SPI`, `*Handler`, `*Receiver` and `*Service` resides under `<root>.feature..` or `<root>.cross..`;
+  - no two `<root>.feature.(*)` slices depend on each other. Cross classes never match the slice pattern, so they are exempt.
+
+  The root package, the `feature` and `cross` segment names and the four suffixes come from `TriptychArchitectureConfig`, which defaults to the Triptych convention.
+- **`ArchitectureTest`** runs `TriptychArchitecture`, and `inbound_adapters_do_not_use_spis`: no class of an `inbound-*` module may depend on a class whose name ends in `SPI`. The rule covers every class of the module, not just Receivers, so a helper a Receiver delegates to cannot slip through.
+- **`archunit.properties`** sets `archRule.failOnEmptyShould=true`, so a scan that finds nothing fails.
+- **`QuarkusConventionsTest`** checks Quarkus setup rather than architecture: every module the parent pom lists, except `app-server`, has its `beans.xml`. Further Quarkus checks go here, not into `ArchitectureTest`.
+
+Two details make the scan see what it must:
+
+- Every module reaches `app-server` as a JAR dependency. ArchUnit's predefined `DO_NOT_INCLUDE_JARS` would leave only `app-server`'s own classes and make every rule pass vacuously. Use a custom import option instead that skips only third-party JARs: keep a JAR if its path contains the project's package or groupId path.
+- Packages cannot tell modules apart. The inbound predicate therefore matches the class file's location against `/inbound-[^/]+/`, which covers `…/inbound-x/target/classes/…`, `…/inbound-x/target/inbound-x-<v>.jar!/…` and the local repository's `…/inbound-x/<v>/inbound-x-<v>.jar!/…`.
+
+Where External surrogates live in the same build, exclude `<root>.external` from the import entirely, rather than exempting it rule by rule. Setting ArchUnit's `import.dependencyResolutionProcess.maxIterationsFor*` properties to `0` keeps the scan fast, because only the project's classes matter.
+
+Techniques add their own rules to `ArchitectureTest`; see [validation](../techniques/validation/) and [virtual threads](../techniques/virtual-threads/).
+
+## Tests
+
+| Code | Test | Module |
+|---|---|---|
+| domain, Handlers | plain JUnit + AssertJ | `core` |
+| Receivers and Services | `@QuarkusTest` against the booted app: RestAssured for HTTP, Dev Services for Kafka or a database | `app-server` |
+| logic in an adapter module beyond translating a call | plain JUnit + AssertJ, no Quarkus boot; add `junit-jupiter` and `assertj-core` in test scope (the Quarkus BOM manages the versions) | that module |
+
+Only `app-server` boots Quarkus, because only it has the SPI implementations and the configuration together. `@InjectMock` and `@InjectSpy` work on classes, so a Handler can be mocked without an interface. Flow tests wait for messages to travel through Kafka with Awaitility.
+
+Run only what a change touches while working, and the full suite before committing. In the demo (2026-10):
+
+| Scope | Command | Time |
+|---|---|---|
+| domain only | `mvn test -pl core` | ≈ 2 s |
+| single test classes | `mvn test -pl app-server -am -Dtest='ShopReceiverTest,Cashpoint*' -Dsurefire.failIfNoSpecifiedTests=false` | ≈ 25 s |
+| quick suite, without classes tagged `slow` | `mvn test -pl app-server -am -DexcludedGroups=slow` | ≈ 65 s |
+| full suite | `mvn test -pl app-server -am` | ≈ 1:35 |
+
+Tag a test class `slow` when it needs a Quarkus instance of its own (a test profile). `mvn -pl app-server quarkus:test` (continuous testing) reruns only the tests affected by each saved change.
+
+## Adding a Technology module
+
+1. **Pom.** Like `core/pom.xml`: the same parent, `<artifactId><direction>-<technology></artifactId>`, a dependency on `core` (`${project.groupId}`, version from dependency management) and the Technology's Quarkus extensions. Copy `core`'s `META-INF/beans.xml`.
+2. **Wire it** in the parent pom, next to its siblings: a `<module>` entry before `app-server`, a dependency-management entry with `${project.groupId}` / `${project.version}`, and any version property. Add the module as a dependency of `app-server`.
+3. **Adapter** under `<root>.feature.<x>` or `<root>.cross.<y>`.
+   - Inbound: a `*Receiver` that injects the Handler. The Technology's own message and DTO types stay in the module, and the Receiver maps them to domain values before it calls the Handler.
+   - Outbound: first the `*SPI` in `core` (reuse an existing one where it fits), then a `*Service` implementing it, then the Handler method that uses it.
+4. **Config** in `app-server/src/main/resources/application.properties`. Where Dev Services provides the backing service, leave its URL unset and say so in a comment.
+5. **Test**: a `@QuarkusTest` in `app-server` that drives the adapter through the Technology itself. Technologies backed by Dev Services need Docker (or Podman).
+6. **Verify**: `./mvnw verify` is green, including `ArchitectureTest` and `QuarkusConventionsTest`.
+
+## Adding a feature
+
+A feature `<x>` gets the package `<root>.feature.<x>` in every module that has code for it:
+
+1. `core`: the `<X>Handler`, the domain types, an `<Name>SPI` per outbound need, and plain JUnit tests.
+2. Each inbound module that drives the feature: a `<Name>Receiver` injecting the Handler.
+3. Each outbound module that serves an SPI: a `<Name>Service` implementing it.
+4. `app-server`: a `@QuarkusTest` per Receiver and Service, and the channel names and client keys in `application.properties`.
+5. `./mvnw verify`.
+
+## Sources
+
+- the supermarket demo: [concepts.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/concepts.md), [README](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/README.md#developer-guide), [ArchitectureTest](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/app-server/src/test/java/org/svenehrke/triptychdemo/devsupport/ArchitectureTest.java)
+- the [triptych skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/triptych), with `references/technology-module.md` and `references/conformance-check.md`
+- the [tta Scaffolder's triptych templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/triptych)

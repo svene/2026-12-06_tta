@@ -1,0 +1,213 @@
+# The Triptych architecture
+
+The Triptych architecture (TTA) is a variant of hexagonal architecture. It draws a system as three panels and names each part by its role. This page defines it without assuming any language or framework. [Quarkus + Maven](quarkus-maven.md) shows the reference realisation, and [Coming from hexagonal](coming-from-hexagonal.md) maps the classic names onto TTA's.
+
+## The three panels
+
+```mermaid
+flowchart LR
+    subgraph inbound["Inbound adapters"]
+        R1[Receiver<br/>HTTP]
+        R2[Receiver<br/>Kafka]
+    end
+    subgraph core["Core"]
+        H[Handler]
+        D[(domain)]
+        S1[[SPI]]
+        H --> D
+        H --> S1
+    end
+    subgraph outbound["Outbound adapters"]
+        V1[Service<br/>Postgres]
+        V2[Service<br/>REST client]
+    end
+    R1 --> H
+    R2 --> H
+    V1 -. implements .-> S1
+    V2 -. implements .-> S1
+```
+
+- **Core** (the middle panel) holds the domain model, the use cases and the contracts the use cases need from outside. It depends on no adapter, so it does not depend on any infrastructure choice and can be tested without a container.
+- **Inbound adapters** (left) turn an outside event, such as an HTTP request, a message or a timer tick, into a call on a use case.
+- **Outbound adapters** (right) implement the core's contracts with one concrete technology, such as a database, a broker or a remote API.
+
+The core never refers to an adapter. Adapters know the core, but they never know each other.
+
+## Roles
+
+A class's role is given by its name suffix, and the role fixes which panel the class belongs to.
+
+| Role | Panel | What it is |
+|---|---|---|
+| **Handler** | core | A use case. Its public methods are exactly the inbound port; everything else is private. |
+| **SPI** | core | An outbound port: a public interface for something the core needs from outside. |
+| **Receiver** | inbound | An inbound adapter. It translates an outside event into a call on a Handler. |
+| **Service** | outbound | An outbound adapter. It implements one SPI with one technology. |
+
+There is no inbound-port interface. An outbound port earns its interface because it inverts the dependency: the core calls a database without depending on it. An inbound port inverts nothing, because a Receiver depends on the core either way. So a Receiver calls the Handler directly ([ADR 0001](../adr/0001-no-inbound-port-interfaces.md)).
+
+### Who may call whom
+
+- A Receiver calls a Handler. It never touches an SPI: going straight to an SPI would bypass the use case, and with it the decisions the use case makes.
+- A Handler calls the domain, SPIs and cross-slice code. It may call a Handler in a cross slice, never one in a feature slice (see [Slices](#slices)).
+- A Service implements an SPI and may use the domain types that the SPI's signature names.
+
+Decisions that must be recorded belong in the core. An audit log, for example, is written only by Handlers: a Receiver calls a Handler method and the Handler logs inside its own boundary. The audit trail then shows what the application decided to do, not the raw events it received.
+
+### One Handler, many Receivers
+
+A single Handler can be driven by several Receivers, each over a different Technology, without any change to the core. In the supermarket demo one purchase use case is reached from three channels:
+
+| Receiver | Technology | Caller |
+|---|---|---|
+| a cashpoint Receiver | Kafka | the checkout systems of the physical stores |
+| a shop Receiver | HTTP with HTML | customers buying in the browser |
+| a product API Receiver | HTTP with a JSON API | scripts, tests and other frontends |
+
+The core does not know how a purchase arrived. A fourth channel, such as a voice assistant, is one more Receiver and no change to the Handler. The core defines *what* can happen, and the adapters decide *how* it is triggered.
+
+### Synchronous and asynchronous SPIs look the same
+
+An SPI hides whether its Service answers at once or later. In the demo some suppliers take an order over synchronous REST or SOAP, and one takes it over a Kafka topic. Every supplier delivers later on Kafka, and an inbound Receiver picks the delivery up. The SPI for the Kafka supplier has the same shape as the one for a REST supplier: the asynchrony lives entirely inside the Service.
+
+## Modules
+
+A TTA project has a fixed set of [Module kinds](../../GLOSSARY.md#structure). The cut is one module per direction and Technology, not one per feature ([ADR 0002](../adr/0002-module-per-technology.md)).
+
+| Module | Holds | Depends on | Part of the system |
+|---|---|---|---|
+| `core` | domain, Handlers, SPIs | nothing in the project | yes |
+| `inbound-<technology>` | the Receivers for one inbound Technology | `core` | yes |
+| `outbound-<technology>` | the Services for one outbound Technology | `core` | yes |
+| assembly (`app-server`) | no code of its own: wiring, configuration, the tests that need the whole system | `core` and every Technology module | yes |
+| `external-<direction>-<technology>` | [External surrogates](#external-surrogates) | nothing in the system | no |
+| `e2e-<tool>` | end-to-end tests that drive the running system from outside | nothing in the system | no |
+
+```mermaid
+flowchart BT
+    core
+    in1[inbound-http-html] --> core
+    in2[inbound-kafka] --> core
+    out1[outbound-postgres] --> core
+    out2[outbound-kafka] --> core
+    app[app-server] --> in1 & in2 & out1 & out2 & core
+```
+
+A Technology module is added when a Technology is added, never when a feature is added. Adding a tenth feature adds at most a few classes to existing modules: a Handler, a Receiver, an SPI implementation. Adding a new Technology adds exactly one module. A [Technology](../../GLOSSARY.md#the-architecture) is the wire, not the library behind it: an HTML module stays `inbound-http-html` whichever template engine renders the pages, even if it uses two.
+
+Why one module per Technology:
+
+- **Coherence.** Everything about "how to call a REST API" lives together. A change to the REST client setup has exactly one place to go.
+- **Bounded blast radius.** Upgrading the SOAP library touches only `outbound-webservice`.
+- **Configuration once.** Entity scanning, the SOAP bus, the Kafka serializer: each is set up once and used by every feature.
+- **Compile-time enforcement.** The module graph makes the panel rules a compile error: `core` cannot see an adapter, and adapters cannot see each other.
+
+The price: the module graph cannot keep feature slices apart, so feature independence needs an architecture test (see [Enforcement](#enforcement)). The approach suits projects from small to large, especially those that use many Technologies.
+
+## Slices
+
+Every module shares one package tree. Below the root package each class sits in one of two buckets:
+
+- **`feature.<x>`**: one [Feature slice](../../GLOSSARY.md#structure) per feature. The same slice spans every module that has code for the feature: the Handler and SPIs in `core`, the Receivers in the inbound modules, the Services in the outbound modules. Feature slices never depend on each other.
+- **`cross.<y>`**: a [Cross slice](../../GLOSSARY.md#structure) holds what several features build on: shared value types, mappers, and Handlers that several features use. Every feature may use a cross slice.
+
+```mermaid
+flowchart LR
+    subgraph features
+        F1[feature.fruit]
+        F2[feature.dairy]
+    end
+    subgraph cross
+        C1[cross.inventory]
+        C2[cross.purchase]
+    end
+    F1 --> C1
+    F2 --> C1
+    C1 --> C2
+    F1 -. never .-> F2
+```
+
+Code that two features share moves to a cross slice; neither feature imports the other. In the demo the cart Handler (`cross.cart`) hands a checked-out cart to the purchase Handler (`cross.purchase`), which is allowed because both are cross slices.
+
+Every role class (Handler, SPI, Receiver, Service) sits under `feature` or `cross`, never directly below the root.
+
+## External surrogates
+
+An [External surrogate](../../GLOSSARY.md#boundary) stands in for an external system during development and test: a supplier the application orders from, or a checkout system that drives it. It can be anything from a canned answer to a full simulation. It is not part of the system, and it is not an adapter: it neither implements nor consumes a port.
+
+- **Modules** are cut by direction and Technology like the system's own: `external-outbound-<technology>` for systems the application calls, `external-inbound-<technology>` for systems that call the application.
+- **Packages**: one sub-package per external system, under `<root>.external.*`, not under an adapter package.
+- **No shared types.** A surrogate shares no class with the adapter that talks to it. The contract is the wire: the same HTTP path and JSON shape, the same WSDL namespace and operation, the same topic and message shape. Where a SOAP endpoint interface is needed on both sides, it is duplicated on purpose, because in production the surrogate would not be in the same process. For the same reason, two surrogates do not share a type even when their messages have the same shape: each external system is independent, and a change to one must not affect another.
+- **Runtime.** In development and test the surrogates run inside the application's process; in production they do not exist.
+- **Architecture tests** exclude surrogates from the scan altogether, rather than exempting them rule by rule.
+
+## Rules
+
+Every rule, and what enforces it:
+
+| Rule | Enforced by |
+|---|---|
+| `core` depends on no adapter module | module graph |
+| adapter modules do not depend on each other | module graph |
+| a Receiver never uses an SPI (nor does any other class of an inbound module) | architecture test |
+| SPIs are public interfaces | architecture test |
+| every role class sits under `feature` or `cross` | architecture test |
+| feature slices do not depend on each other | architecture test |
+| a Handler calls no Handler in a feature slice | review |
+| one Technology lives in exactly one module per direction | review |
+| the assembly module has no code of its own | review |
+| no inbound-port interfaces; each class name's suffix matches its role and module | review |
+
+## Enforcement
+
+The module graph covers what crosses panels. Everything that stays inside one module, or spans modules within one package tree, needs an architecture test that scans the compiled classes of every module. Such a test must also fail when it finds nothing to check: a rule that silently matches no class gives false confidence. Inbound modules cannot be told apart from others by package, because all modules share the package tree. The test therefore recognises them by where their class files come from.
+
+A Technique can add rules of its own to the same test. Validation, for example, forbids inbound code from constructing a domain value except through its parser, and virtual threads requires every blocking entry point to run on a virtual thread. Those rules are described with their [Techniques](../techniques/).
+
+## Testing
+
+Where a test goes depends on what it checks:
+
+| Code | Test | Module |
+|---|---|---|
+| domain, Handlers | plain unit tests, no container | `core` |
+| Receivers and Services | tests against the booted system, driving the adapter through its Technology (HTTP calls, real messages, a real database) | assembly |
+| logic in an adapter module beyond translating a call (a view model's calculation, error classification, a startup check) | plain unit tests | that adapter module |
+| whole flows across several adapters | tests against the booted system | assembly |
+| the user's view in a real browser | [end-to-end tests](../techniques/e2e-testing/) | `e2e-<tool>` |
+
+Do not unit-test a Receiver or Service by calling its methods. What can break in an adapter lives in the framework: paths, the wire format, status codes, headers, wiring. Only the booted system shows that. When a Receiver grows real logic, move the logic into a class of its own and unit-test that class.
+
+A JSON API pays off here even when no external client needs it. Driving a new Handler or flow through HTTP in a test is faster than through a browser, so flow tests in the demo use the JSON API only. The same API is the integration point for a separate frontend, which would be a project of its own.
+
+## Applying it to a new feature
+
+1. Pick the feature's name, and which Technologies drive it and which it needs.
+2. In `core`, under `feature.<x>`: the domain types, a Handler, and an SPI for each outbound need. Unit tests next to them.
+3. In each inbound module that drives the feature: a Receiver that calls the Handler.
+4. In each outbound module that serves an SPI: a Service that implements it.
+5. In the assembly module: a test per Receiver and Service against the booted system, and the configuration (channel names, client endpoints).
+6. Anything the new feature shares with an existing one moves to a cross slice.
+7. Run the build, including the architecture test.
+
+## Applying it to a new Technology
+
+1. Create the module `<direction>-<technology>`, depending on `core` only, and wire it into the build and the assembly module.
+2. Reuse the existing SPI for the concern rather than declaring a new one. For outbound: SPI first (if new), then the Service, then the Handler method that uses it. For inbound: the Receiver maps the Technology's own message types to domain values before it calls the Handler; those message types stay in the module.
+3. Configure it in the assembly module, and test it there through the Technology itself.
+
+## Trade-offs
+
+- **No inbound-port interfaces** trades the textbook symmetry of hexagonal architecture for less ceremony. Mocking still works, because test frameworks can mock classes ([ADR 0001](../adr/0001-no-inbound-port-interfaces.md)).
+- **Module per Technology** gives compile-time panel rules and few modules, but leaves feature independence to an architecture test ([ADR 0002](../adr/0002-module-per-technology.md)).
+- **Shared package tree across modules** keeps a feature's code findable under one name. Some frameworks warn about split packages; the warning is expected.
+- **Duplicated wire types in External surrogates** cost a little duplication and buy honest contracts.
+
+## Sources
+
+- [concepts.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/concepts.md) and the [README developer guide](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/README.md#developer-guide) of the supermarket demo
+- [readme.md](https://github.com/svene/2026-07-03_quarkus_triptych-architecture-demo-sm/blob/bab5536/readme.md) of the single-module naming demo
+- the [triptych skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/triptych) and its references
+- Herberto Graça, [Explicit Architecture](https://herbertograca.com/2017/11/16/explicit-architecture-01-ddd-hexagonal-onion-clean-cqrs-how-i-put-it-all-together/)
+
+Coverage of each source: [provenance](../provenance/).
