@@ -1,6 +1,6 @@
 # Validation: parse, don't validate
 
-A Technique for checking untrusted input in a TTA project. This page is the concept and how to apply it. The [tutorial](tutorial.md) walks through one new feature, step by step. The [history](history/README.md) tells how the Technique was arrived at, and why each alternative was dropped. The realisation with Quarkus and Maven is in [Validation with Quarkus](quarkus.md).
+A Technique for checking untrusted input in a TTA project. This page is the concept and how to apply it. The [tutorial](tutorial/README.md) takes a developer from no validation to this Technique in 17 steps, and says why each alternative was dropped. [Validation for a new feature](new-feature.md) applies it to one new feature, step by step. The realisation with Quarkus and Maven is in [Validation with Quarkus](quarkus.md).
 
 ## What it is
 
@@ -156,7 +156,7 @@ A domain value is recognised by implementing an interface whose name starts with
 
 ## Applying it to a new feature
 
-The [tutorial](tutorial.md) does this step by step. In short:
+[Validation for a new feature](new-feature.md) does this step by step. In short:
 
 1. **In core**, write the domain value with its constraints and the sealed `ParsedXxx` beside it (two files). Add `parse()`, the throwing constructor, and, where input is text, the text overload. For a list, one domain value per item and one for the list.
 2. **The Handler and the SPI take the domain value.** A check that needs state is a sealed outcome of the Handler.
@@ -201,23 +201,23 @@ A project that validates with annotations on DTOs (`@Valid`) converts one endpoi
 
 | Alternative | Why not | See |
 |---|---|---|
-| a check in each Handler | forgotten in one; the type does not prove it ran | [history 1](history/01-no-validation.md) |
-| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [history 2](history/02-throwing-constructor.md) |
-| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [history 3](history/03-optional-parse.md) |
-| `parse()` returning an optional | loses the reason | [history 3](history/03-optional-parse.md) |
-| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [history 4](history/04-sealed-parse-result.md) |
-| `ParsedXxx` nested in the record | cyclic inheritance | [history 4](history/04-sealed-parse-result.md) |
-| validating each value by property name | names as strings drift from the record | [history 5](history/05-bean-validation.md) |
-| the framework's `@Valid` on a message consumer | not supported, and not built for it | [history 5](history/05-bean-validation.md) |
-| deprecating the constructor | a warning does not fail the build | [history 6](history/06-enforcing-parse.md) |
-| a dead-letter topic alone | retries a transient failure into the topic | [history 8](history/08-transient-failures.md) |
-| `@Valid` on the DTO | a second copy of the rules | [history 9](history/09-http-declarative-valid.md) |
-| deserializing into the domain type | a violation becomes a `500` | [history 10](history/10-http-same-parse.md) |
-| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [history 11](history/11-json-structure-errors.md) |
-| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [history 12](history/12-html-form-text.md) |
-| missing stock as a violation | depends on state, so `parse()` would not be pure | [history 14](history/14-business-rules.md) |
-| constraints in the message schema | a second copy, in another language | [history 15](history/15-avro-schema.md) |
-| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [history 16](history/16-registry-outage.md) |
+| a check in each Handler | forgotten in one; the type does not prove it ran | [tutorial 1](tutorial/01-no-validation.md) |
+| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [tutorial 2](tutorial/02-throwing-constructor.md) |
+| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [tutorial 3](tutorial/03-optional-parse.md) |
+| `parse()` returning an optional | loses the reason | [tutorial 3](tutorial/03-optional-parse.md) |
+| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [tutorial 4](tutorial/04-sealed-parse-result.md) |
+| `ParsedXxx` nested in the record | cyclic inheritance | [tutorial 4](tutorial/04-sealed-parse-result.md) |
+| validating each value by property name | names as strings drift from the record | [tutorial 5](tutorial/05-bean-validation.md) |
+| the framework's `@Valid` on a message consumer | not supported, and not built for it | [tutorial 5](tutorial/05-bean-validation.md) |
+| deprecating the constructor | a warning does not fail the build | [tutorial 6](tutorial/06-enforcing-parse.md) |
+| a dead-letter topic alone | retries a transient failure into the topic | [tutorial 8](tutorial/08-transient-failures.md) |
+| `@Valid` on the DTO | a second copy of the rules | [tutorial 9](tutorial/09-http-declarative-valid.md) |
+| deserializing into the domain type | a violation becomes a `500` | [tutorial 10](tutorial/10-http-same-parse.md) |
+| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [tutorial 11](tutorial/11-json-structure-errors.md) |
+| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [tutorial 12](tutorial/12-html-form-text.md) |
+| missing stock as a violation | depends on state, so `parse()` would not be pure | [tutorial 14](tutorial/14-business-rules.md) |
+| constraints in the message schema | a second copy, in another language | [tutorial 15](tutorial/15-avro-schema.md) |
+| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [tutorial 16](tutorial/16-registry-outage.md) |
 
 ## Sources
 

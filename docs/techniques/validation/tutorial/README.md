@@ -1,8 +1,10 @@
 # From no validation to "parse, don't validate"
 
-How the [validation Technique](../README.md) came about, as a tutorial in 17 steps. It retells how
-input validation grew in a TTA application built with Quarkus: from Receivers that passed raw input straight into the core, to one pattern
-used at every inbound boundary, Kafka and HTTP alike, and what a schema registry changes about it.
+A tutorial in 17 steps that takes you from no validation to the [validation Technique](../README.md),
+in a TTA application built with Quarkus: from Receivers that pass raw input straight into the core,
+to one pattern used at every inbound boundary, Kafka and HTTP alike, and what a schema registry
+changes about it. Each step fixes the problem the previous one left, and says why the alternatives
+were dropped.
 
 Each step is a small Markdown file that builds on the previous one and takes about five minutes to
 read. The code is given as snippets, not as a runnable project. They are written to be copied and
@@ -77,8 +79,8 @@ layer:
 17. [Recap](17-recap.md): the final picture
 
 The finished Technique is on the [concept page](../README.md), and how to apply it to a new
-feature is in the [tutorial](../tutorial.md). This history tells how we got there; the concept page
-explains the result. Steps link to it instead of repeating it.
+feature, without the way there, is in [Validation for a new feature](../new-feature.md). This
+tutorial walks the way there; the concept page explains the result. Steps link to it instead of repeating it.
 
 ## Sources
 
