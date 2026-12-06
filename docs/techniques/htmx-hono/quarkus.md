@@ -1,0 +1,76 @@
+# htmx + Hono with Quarkus
+
+How the [htmx + Hono Technique](README.md) is realised with Quarkus and Maven. A project the tta Scaffolder made with `htmx-hono=true` has all of this in its module `inbound-http-json-vm`; the Java side of that module is on [HTTP JSON view models with Quarkus](../../technologies/http-json-vm/quarkus.md).
+
+## Where the files are
+
+The TypeScript lives in `src/main/java`, next to the Java of its slice:
+
+| Path (under `src/main/java/<pkg>/`) | Holds |
+|---|---|
+| `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`) |
+| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `UiRouteName`, `UiEventName` |
+| `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`; generated, git-ignored |
+| `feature/<x>/` | `<x>-<component>.ts` templates beside the `*VM` records and Receivers |
+| `cross/devreload/` | `DevReloadSSE`, `JsBundleWatcher` |
+
+Static resources, under `src/main/resources/META-INF/resources/`: `index.html`, `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/dev-reload.js`, and with Kafka `js/ui-events.js`.
+
+The types the helpers rest on:
+
+```ts
+// route-types.ts
+export type HtmlResult = ReturnType<typeof html>;
+export type RouteDefinition = {url: (...args: any[]) => string; render: (vm: any) => HtmlResult};
+
+// main.ts
+registerHonoExtension(routes);
+```
+
+`routeHelpers<RouteName, EventName>()` returns `nameUrl(name)` (`${basePath}uiroute/${name}`), `nameIdUrl(name, id)` (adds `?id=` with the id URI-encoded) and `eventName(name)`, which returns its argument and exists for the type check.
+
+## The bundle
+
+`package.json` of the module:
+
+| Script | Command |
+|---|---|
+| `typecheck` | `tsc --noEmit` |
+| `build` | `esbuild …/cross/htmlrender/app/main.ts --bundle --platform=browser --format=iife --minify --sourcemap --outfile=target/classes/META-INF/resources/js/hono/hx-hono.js` |
+| `watch` | the same without `--minify`, plus `--watch=forever` |
+
+Dependencies: `hono` 4.13.19; dev: `esbuild` 0.28.2, `typescript` 7.0.2. `tsconfig.json`: `strict`, target `es2022`, module `esnext`, `moduleResolution: bundler`, `noEmit`, `skipLibCheck`, include `src/main/java/**/*.ts`.
+
+The bundle is written into `target/classes`, so it is a build output, never committed, and lands in the jar like any resource. Maven runs `typecheck` and then `build` in `process-classes`, after the TypeScript generation ([Node in the Maven build](../../technologies/http-json-vm/quarkus.md#node-in-the-maven-build)). Set `quarkus.http.enable-compression=true` to serve it gzipped.
+
+`.gitignore` holds `generated/`, `node/` and `node_modules/` (row 15).
+
+## Dev reload
+
+`./mvnw quarkus:dev -pl app-server -am` in one terminal, `npm run watch` in `inbound-http-json-vm` in another. Java changes need nothing more: Quarkus dev mode restarts on the next request. For the bundle, `cross.devreload`:
+
+- **`JsBundleWatcher`** (`@IfBuildProfile("dev") @ApplicationScoped @Startup`): `@Scheduled(every = "1s")` reads the bundle's modification time and calls `broadcastReload()` when it changed. The path is `dev-reload.bundle`, by default `../inbound-http-json-vm/target/classes/META-INF/resources/js/hono/hx-hono.js`, relative to the dev-mode working directory `app-server`.
+- **`DevReloadSSE`** (`@IfBuildProfile("dev") @ApplicationScoped`): a Vert.x `@Route(path = "/dev-reload", methods = GET)` that answers `text/event-stream`, `Cache-Control: no-cache`, keeps each response in a set, sends `event: connected`, and on a broadcast `event: reload` to every open page.
+- **`js/dev-reload.js`**: `new EventSource("/dev-reload").addEventListener("reload", () => location.reload())`.
+
+Both beans must be dev-only (row 13). They need `quarkus-scheduler` and `quarkus-reactive-routes` in the module.
+
+## Testing
+
+`HtmxHonoConventionsTest` in `app-server` (from tta 0.7) checks the build rows of [What enforces them](README.md#what-enforces-them) by reading the module's files. The type check fails `mvn verify`. Browser tests: pending: techniques/e2e-testing.
+
+## The hono repo's variant
+
+The hono repo (Quarkus 3.32.4, htmx 4.0.0, hyperscript 0.9.93, `hono` ^4.13.5, esbuild 0.28.2) built the browser side outside Maven:
+
+- **Files.** All TypeScript in one package, `dev/svenehrke/demo/inbound/web/`: `hx-hono.ts` (the extension and the bundle's entry in one), `render.ts`, `route-types.ts`, `routes.ts`, `jtsperson.ts` and one file per person template (`personpage.ts`, `persontable.ts`, `personrow.ts`, `persondetailrow.ts`, `persondetails.ts`, `persondetailscard.ts`, `personedit.ts`). `tsconfig.json` set only `strict`.
+- **Build.** `npm run build`: esbuild, IIFE, into `src/main/resources/META-INF/resources/js/hono/hx-hono.js`, git-ignored. `npm run build:prod` added `--minify` and had to run before `mvn package`. esbuild does no type check, so nothing in the build caught a missing route.
+- **Watch.** `npm run watch` ran `watch.ts` with Bun: a recursive `fs.watch` on `src/main/java` that rebuilt on a `.ts` change, debounced 200 ms.
+- **Reload.** The same `JsBundleWatcher` and `DevReloadSSE`; its `js/dev.js` reloaded on the event and logged to the console. The browser cached `hx-hono.js` hard, so a change sometimes needed Ctrl+Shift+R.
+- **Shell.** `index.html` loaded Bulma 1.0.4, `htmx.org/4.0.0`, `hx-hono.js`, hyperscript, then, deferred, `main.js` (an Alpine store for dark mode), `dev.js` and Alpine 3.16.3, plus Google Material Icons. A Bulma hero `is-link` header carried a dark-mode toggle; `#app` had `hx-target="#app" hx-swap="innerHTML"`.
+
+The tta Scaffolder replaced each of these; why is in the Technique's [How it got here](README.md#how-it-got-here).
+
+## Sources
+
+See the [Technique](README.md#sources). Files: the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702 (`package.json`, `tsconfig.json`, `cross/devreload`, `dev-reload.js`, `index.html`); the hono repo @5b8da7f: [package.json](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/package.json), [watch.ts](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/watch.ts), [static resources](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/tree/5b8da7f/src/main/resources/META-INF/resources).

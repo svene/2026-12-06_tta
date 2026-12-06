@@ -1,0 +1,204 @@
+# htmx + Hono
+
+A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP with JSON view models](../../technologies/http-json-vm/README.md). htmx makes the requests and swaps the HTML; a small htmx extension turns each [Envelope](../../../GLOSSARY.md#ui) into HTML first, by running a Hono `html` template in the browser. No HTML is rendered on the server.
+
+The wire (Component routes, Actions, `204` + `HX-Trigger`, the `400` form envelope) and the names generated from Java (`vm-types.d.ts`, `web-api.ts`, `nameUrl`, `eventName`, the `satisfies` check) belong to the Technology. This page covers what runs in the browser: the extension, the templates, the bundle, styling and the dev loop. How Quarkus and Maven realise it: [htmx + Hono with Quarkus](quarkus.md).
+
+## What it is
+
+Four pieces, all TypeScript, built into one browser bundle:
+
+| Piece | What it does |
+|---|---|
+| the `hono` extension | an htmx 4 extension; after each request it replaces a JSON envelope's text with the HTML of its template |
+| `render` | looks up the template for `route`, runs it on `vm`, and turns the result into a string; the only place that stringifies |
+| the route table | `routes`: one entry per [Component route](../../../GLOSSARY.md#ui), its URL and its template; checked against the generated route names |
+| the templates | one function per route, `(vm: XVM) => html\`…\``, in the feature next to its View model |
+
+The extension hooks into a request at three points:
+
+```mermaid
+sequenceDiagram
+    participant E as element (hx-get / hx-post)
+    participant X as hono extension
+    participant S as server
+    E->>X: htmx_config_request
+    Note over X: Accept: application/json, text/html;q=0.9
+    X->>S: request
+    S-->>X: response
+    Note over X: htmx_after_request
+    alt status ≥ 500
+        X-->>E: no swap; show #error-banner
+    else JSON with a string "route"
+        Note over X: ctx.text = render(routes, route, vm)
+        X-->>E: htmx swaps the HTML
+    else anything else (204, HTML, other JSON)
+        X-->>E: left to htmx as it is
+    end
+    Note over X: htmx_error (server unreachable, a hook threw): show #error-banner
+```
+
+1. **`init`** adds `"5xx"` to `htmx.config.noSwap`. A `5xx` body is an error page, not a fragment.
+2. **`htmx_config_request`** sets `Accept: application/json, text/html;q=0.9`. htmx 4 asks for `text/html` by itself; the envelopes are JSON, and HTML stays acceptable for error pages and redirects.
+3. **`htmx_after_request`**, in this order:
+   - status ≥ 500: mark the element failed ("Server error (status). Please try again.") and stop;
+   - otherwise mark the element succeeded;
+   - no body, or a content type other than `application/json`: leave it alone;
+   - parse the JSON; if `route` is not a string, it is JSON but not an envelope: leave it alone;
+   - replace `ctx.text` with `render(routes, route, vm)`. htmx then swaps it as if the server had sent the HTML.
+4. **`htmx_error`** marks the element failed ("Something went wrong. Please try again."): the server is unreachable, or a hook threw (a template on an unexpected view model, say).
+
+**The error banner.** `#error-banner` in the static shell is shown while the last request of some element still in the page failed. Failures are tracked per element, in a set, not per request: one event can start several requests (an `HX-Trigger` re-fetches several components) in any order, and one succeeding must not hide another's failure. A success removes its element, and elements no longer in the page are dropped; the banner hides only when the set is empty.
+
+**`render`.** A template returns Hono's `HtmlResult`: a boxed `HtmlEscapedString`, possibly a Promise. `String(…)` runs Hono's stringify phase and yields the primitive string htmx needs. An unknown route renders `<div class="route-not-found">Route '<name>' not found</div>`; with the route names checked against Java, it should not happen.
+
+**The route table** maps each route name to `{url, render}`: `url` builds the route's URL (`nameUrl("ReservationForm")`, or `nameIdUrl` with an `?id=` parameter); `render` is the template. The bundle's entry registers the extension with it: `registerHonoExtension(routes)`.
+
+## Where it sits in TTA
+
+All of it lives in the inbound module of the HTTP with JSON view models Technology (`inbound-http-json-vm`), next to the Java of the same slice. It never reaches the core.
+
+- **Cross slice** (`cross/htmlrender`): the extension, `render`, the route types and helpers, the URL-only HTTP client, the route table, the API clients, the bundle's entry.
+- **Feature slice**: the templates, one file per route, beside the `*VM` records and Receivers of the feature.
+- **Static resources**: the shell `index.html`, htmx and Bulma, vendored; the built bundle.
+
+A template knows its View model's type, the generated route and event names and the generated Action clients, nothing else. The page's state lives in the DOM and on the server; there is no client-side store.
+
+## Rules
+
+### Templates
+
+- **One template per route**, exported as `export const <RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, in the feature next to its VM. `hono/html` tagged templates, no JSX.
+- **URLs and event names come from the generated helpers**, never literals: component URLs from `nameUrl`/`nameIdUrl`, event names from `eventName`, Action URLs from the API client (`hx-post="${reservationApi.accept()}"`). A literal slips past the type check.
+- **A page composes its components** by calling their templates with its VM's parts: `${ReservationForm(vm.form)}`.
+- **A component that shows changed data re-fetches itself** on a [UI event](../../../GLOSSARY.md#ui):
+
+  ```html
+  <div class="box" hx-get="${nameUrl("ReservationForm")}"
+       hx-trigger="${eventName("ReservationAccepted")} from:body" hx-swap="outerHTML">
+    <form hx-post="${reservationApi.accept()}" hx-target="closest div.box" hx-swap="outerHTML">…</form>
+  </div>
+  ```
+
+  The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches. A `400` answers the form's own envelope, so the form re-renders with its errors into the same target.
+- **Form errors are typed** `Partial<Record<keyof <X>FormVM, string>>`. A field with an error gets `is-danger` on its input and a `<p class="help is-danger">` under it.
+- **Navigation** swaps the main area and pushes the URL: `hx-get="${nameUrl("<X>Page")}" hx-target="#app" hx-push-url="true"`.
+- **Stringify only in `render`.** A template returns its `HtmlResult`; calling `String(…)` on one elsewhere breaks nesting and escaping.
+
+**A row that re-fetches on its own event.** The hono repo uses an invisible listener inside a table row, so only the changed row re-fetches:
+
+```html
+<template hx-get="…" hx-trigger="PERSON_UPDATED[detail.id == 5] from:'closest tr'"
+          hx-target="closest tr" hx-swap="outerHTML"></template>
+```
+
+It also used three small devices the scaffolder does not carry:
+
+- hyperscript for purely local behaviour: `_="on click halt the event then send PersonDetailsRow_CloseCmd(id:5)"`;
+- `hx-on:click="event.stopPropagation()"` instead of `hx-trigger` on an element without a request attribute, because htmx 4 only wires `hx-trigger` on an element that also carries one;
+- `hx-trigger="click consume" hx-put=… hx-swap="none"` on a Save button inside a clickable row, so the row does not see the click and the `PUT`'s `204` swaps nothing.
+
+### The extension
+
+- **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently.
+- **It never swaps a `5xx`**, and the shell has an `#error-banner` to show it.
+- **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
+
+Three properties of htmx 4 shape it:
+
+- **Extensions are global.** The hooks run for every request on the page, whatever `hx-ext` says; `<body hx-ext="hono">` only documents it. Hence the checks before rendering.
+- **Hooks are synchronous.** htmx never awaits them, so every template must already be in the bundle when the response arrives. Lazy loading would need a `ctx.fetch` override in `htmx_config_request`: fetch the JSON, `await import()` the template's chunk, and return `new Response(html, {headers: {"content-type": "text/html"}})`.
+- **Load order matters.** `registerExtension` runs when the bundle is parsed and must happen before htmx processes the page. So the shell loads htmx, then the bundle, both plain `<script>`s: neither `defer`, `async` nor a module.
+
+### The shell and its libraries
+
+The static shell `index.html` (its content: [with Quarkus: The static shell](../../technologies/http-json-vm/quarkus.md#the-static-shell)) loads, in this order:
+
+1. the vendored Bulma stylesheet, at a versioned path (`/css/bulma/1.0.4/bulma.min.css`);
+2. htmx, vendored at a versioned path (`/js/htmx/4.0.2/htmx.js`);
+3. the bundle (`/js/hono/hx-hono.js`);
+4. the dev-reload script;
+5. with Kafka, `/js/ui-events.js`, `defer` (it only listens; see [Kafka with Quarkus: With htmx-hono](../../technologies/kafka/quarkus.md#with-htmx-hono)).
+
+**Libraries are vendored**, byte for byte, at a path that names their version: no CDN, no npm package for them, no Sass. Upgrading is a new version directory and a changed link.
+
+**Styling is Bulma 1**, as it comes. Its classes carry the markup: `title`, `box`, `columns`/`column`, `field`/`control`/`label`/`input`, `button is-primary`, `help is-danger`, `notification is-danger`. Bulma 1 follows the OS dark mode; `data-theme="light"` on `<html>` opts out. A project may deliberately use another CSS framework instead.
+
+### The bundle
+
+**One file.** All templates, the extension and `hono/html` are bundled into one IIFE script. `hono/html` is inlined by the bundler, not loaded as its own runtime file. The hono repo measured its bundle at about 12 KB readable, 7.5 KB minified and 2.5 KB gzipped, of which `hono/html` is about 1.5 KB gzipped. The server compresses it.
+
+Minifying is safe: it keeps object keys and strings, so `registerExtension("hono")` and the hook names survive. A source map is optional.
+
+If the bundle ever has to split:
+
+- **split by route, not by component**: per-component chunks make a page wait for one fetch after another;
+- middle grounds: coarse bundles per feature, preloading a route's chunk on `mouseenter`/`focus`, and keeping the shell's start routes in the first bundle;
+- every split needs the `ctx.fetch` override above, because the hooks cannot wait;
+- if the runtime should ever be separate after all: a `hono-runtime.ts` entry that exposes `hono/html` on `window`, and the template bundle built with `hono/html` external.
+
+### The dev loop
+
+Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the bundle file; when it changes, it pushes a `reload` event over server-sent events, and a small script in the shell reloads the page. The endpoint exists only in the dev profile: elsewhere the script gets a `404`, and `EventSource` does not retry a non-200 answer, so it makes one request and goes quiet.
+
+### What enforces them
+
+The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the browser-side rows, with their numbers there. The rest are in [HTTP with JSON view models: What enforces them](../../technologies/http-json-vm/README.md#what-enforces-them). "build" rows are checked by `HtmxHonoConventionsTest` from tta 0.7.
+
+| # | Finding | Severity | Checked by |
+|---|---|---|---|
+| 8 | `String(` on a template result outside `render.ts` | minor | build |
+| 9 | the extension no longer sets `Accept` in `htmx_config_request` | major | build |
+| 10 | `5xx` missing from `htmx.config.noSwap`, or no `#error-banner` in `index.html` | major | build |
+| 11 | `index.html` does not link the vendored Bulma at its versioned path, or loads it from a CDN, unless the project deliberately uses another CSS framework | minor | build: a Bulma link that is not the vendored path; review: no Bulma and no deliberate other framework |
+| 12 | `index.html` loads the bundle before htmx, or either `<script>` is `defer`, `async` or a module | major | build |
+| 13 | a dev-reload bean not limited to the dev profile | major | build |
+| 15 | `generated/`, `node/` or `node_modules/` not git-ignored, or committed | minor | build: not ignored; review: committed |
+| 17 | the project README's `## Architecture` section lacks the htmx + Hono link, or it was changed from its generated version | minor | build: the link; review: the rest |
+
+Row 17's link pointed at the hono repo's `architecture.md`; it should point at this page (see [FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+
+## Applying it to a new feature
+
+The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature), steps 1–6). Build once, so the TypeScript names are generated. Then:
+
+1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates).
+2. **Route table.** One entry per route in `routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. The `satisfies` check fails until every route has one.
+3. **API client.** One line in `api.ts` per Action Receiver: `export const <x>Api = new <X>ActionReceiverClient(urlOnly);`.
+4. **Navigation.** A link in an existing template (`hx-get="${nameUrl("<X>Page")}" hx-target="#app" hx-push-url="true"`), or make the page the start page in the shell's `<main id="app" hx-get=…>`.
+5. **Build.** The type check runs before the bundle; a missing route, a renamed field or a changed Action breaks it.
+
+## Testing
+
+- **The type check** is the first test: `tsc --noEmit` runs in the build, before bundling. The bundler does no type check of its own; the hono repo, which built with the bundler alone, caught a missing route only in the editor.
+- **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400`.
+- **Templates and the extension** run only in a browser. They are covered by end-to-end tests (pending: techniques/e2e-testing). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
+
+## Trade-offs
+
+- **Templates in the browser, not on the server.** The server stays a plain JSON service and a template is TypeScript, typed by the Java VM. The price: a bundle to build, a first paint that waits for one fetch, and templates testable only in a browser. The comparison with server rendering is in [HTTP with JSON view models: Trade-offs](../../technologies/http-json-vm/README.md#trade-offs).
+- **One bundle, not lazy chunks.** At about 2.5 KB gzipped there is nothing to save, and synchronous hooks make splitting cost a `ctx.fetch` override. Revisit when the bundle grows past what a first load should carry.
+- **`hono/html` inlined, not a separate runtime.** One request, one cache entry, and no global to agree on.
+- **Vendored libraries, not npm or a CDN.** No network at runtime, no Sass build, and the version is in the URL, so a cached old copy cannot linger. The price: upgrading is by hand.
+- **Bulma unchanged, no extra client libraries.** The scaffolder took Bulma byte for byte from the hono repo but dropped the hono repo's hero header, its Alpine.js dark-mode toggle and Google Material Icons; Bulma follows the OS dark mode instead. It also dropped hyperscript: local behaviour is rare and htmx's `hx-on` covers it. A project that needs more client-side behaviour may add hyperscript or Alpine; the extension does not care.
+- **A banner for server errors, not a swapped error page.** A `5xx` page swapped into a component breaks the layout and hides where the failure was. The banner is page-wide and per element.
+- **An envelope check, not "every JSON is an envelope".** Extensions are global, so the hook sees every JSON response; checking for a string `route` leaves other JSON alone.
+
+### How it got here
+
+The hono repo (2026) first ran Hono templates in the browser. The tta Scaffolder's htmx-hono option and the htmx-hono skill took it over, changing (decided in the skills repo's issue #13, amended by #14, #15 and #18):
+
+- the layout and names: the TypeScript next to the Java of its slice, `cross/htmlrender/{app,infra,generated}`;
+- the build: Node inside the Maven build instead of a system Node, and the bundler's own watch mode instead of the hono repo's Bun watcher;
+- htmx 4.0.2 vendored at `/js/htmx/4.0.2/` (the hono repo had 4.0.0 under `/js/htmx.org/`, beside leftovers: htmx 2.0.8 with its `path-params` extension, hyperscript 0.9.14 and Alpine 3.15.4);
+- Bulma byte for byte; the hero, the Alpine dark-mode toggle and the icons dropped;
+- errors: the `400` form envelope, `5xx` never swapped, the banner tracked per element;
+- the envelope check in the extension;
+- the reservation example instead of the person editor;
+- browser tests left to their own Technique.
+
+## Sources
+
+- the hono repo @5b8da7f: [architecture.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/architecture.md) (the extension, `render.ts`, the TypeScript layer, bundle shape, the htmx/hyperscript choreography, dev live-reload), [development.md](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/development.md) (browser bundle, dev vs production build, live reload), and its [web package](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/tree/5b8da7f/src/main/java/dev/svenehrke/demo/inbound/web) (the templates);
+- the [htmx-hono skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/htmx-hono) @544d9fe: SKILL.md "The technique" (the browser side), step 4's checklist rows 8–13, 15, 17, `references/add-page.md` steps 8–9, PROVENANCE.md;
+- the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702: `hx-hono.ts`, `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts`, `main.ts`, the reservation and order templates, `index.html`, `dev-reload.js`.
