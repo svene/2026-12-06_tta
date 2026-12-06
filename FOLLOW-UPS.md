@@ -1,6 +1,6 @@
 # Follow-ups in other repos
 
-Changes the other repos need now that this repo holds the definition of TTA. This file holds the detail; the tracking issue of this repo holds one checkbox per item, ticked by the session that does it, which may be a session working in that repo.
+Changes the other repos need now that this repo holds the definition of TTA. This file holds the detail; the tracking issue [#1](https://github.com/svene/2026-12-06_tta/issues/1) holds one checkbox per item, ticked by the session that does it, which may be a session working in that repo.
 
 ## svene/2026-11-17_ai-skills
 
