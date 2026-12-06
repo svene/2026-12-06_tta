@@ -1,0 +1,12 @@
+# Techniques
+
+A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something that fits into TTA. Each one has a concept page (`README.md`) and a page on how Quarkus and Maven realise it (`quarkus.md`).
+
+| Technique | What it does |
+|---|---|
+| [Validation: parse, don't validate](validation/README.md) | untrusted input becomes a domain value only through its parser |
+| [Virtual threads](virtual-threads/README.md) | request/response code is plain blocking code on a virtual thread |
+| [htmx + Hono](htmx-hono/README.md) | the browser side of [HTTP with JSON view models](../technologies/http-json-vm/README.md): Hono templates render View models in the browser |
+| [End-to-end testing](e2e-testing/README.md) | tests that drive the running system through a real browser |
+
+The [Technologies](../technologies/README.md) are the wires a Technique may work with.

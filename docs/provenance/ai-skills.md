@@ -50,8 +50,19 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 | SKILL.md: Step 4, the 17-row checklist | rows 1–7, 14, 16: [What enforces them](../technologies/http-json-vm/README.md#what-enforces-them); rows 8–13, 15, 17: [htmx + Hono: What enforces them](../techniques/htmx-hono/README.md#what-enforces-them) |
 | references/add-page.md | [Applying it to a new feature](../technologies/http-json-vm/README.md#applying-it-to-a-new-feature); its browser steps (8, 9): [htmx + Hono: Applying it to a new feature](../techniques/htmx-hono/README.md#applying-it-to-a-new-feature) |
 | references/conformance-check.md | its checks: as step 4; the procedure stays in the skill |
-| PROVENANCE.md (changes made when copying from the hono repo) | layout, names, dispatch, mutation URLs, errors: [with Quarkus](../technologies/http-json-vm/quarkus.md) (The hono repo's variant, Java to TypeScript), [Trade-offs](../technologies/http-json-vm/README.md#trade-offs); Node build: [Node in the Maven build](../technologies/http-json-vm/quarkus.md#node-in-the-maven-build); htmx and Bulma vendoring, `hx-hono.ts` envelope check, dropped hero/Alpine/icons, the issues it was decided in: [htmx + Hono: How it got here](../techniques/htmx-hono/README.md#how-it-got-here), [Trade-offs](../techniques/htmx-hono/README.md#trade-offs); the Playwright specs: pending: techniques/e2e-testing |
+| PROVENANCE.md (changes made when copying from the hono repo) | layout, names, dispatch, mutation URLs, errors: [with Quarkus](../technologies/http-json-vm/quarkus.md) (The hono repo's variant, Java to TypeScript), [Trade-offs](../technologies/http-json-vm/README.md#trade-offs); Node build: [Node in the Maven build](../technologies/http-json-vm/quarkus.md#node-in-the-maven-build); htmx and Bulma vendoring, `hx-hono.ts` envelope check, dropped hero/Alpine/icons, the issues it was decided in: [htmx + Hono: How it got here](../techniques/htmx-hono/README.md#how-it-got-here), [Trade-offs](../techniques/htmx-hono/README.md#trade-offs); the Playwright specs: [End-to-end testing: How it got here](../techniques/e2e-testing/README.md#how-it-got-here) |
+
+## plugins/tta/skills/playwright/
+
+| Section | Destination |
+|---|---|
+| SKILL.md: The technique (the two modes, `server.ts`, the config, the warm-up, spec rules, htmx patterns) | [End-to-end testing](../techniques/e2e-testing/README.md) (What it is, Rules), [with Quarkus](../techniques/e2e-testing/quarkus.md) |
+| SKILL.md: the checklist | [What enforces them](../techniques/e2e-testing/README.md#what-enforces-them), [with Quarkus: Enforcement](../techniques/e2e-testing/quarkus.md#enforcement) |
+| SKILL.md: Inputs, Steps (precondition, patch, apply, verify, report) | stay in the skill (scaffolder workflow); its judgment calls: [with Quarkus: The tta Scaffolder](../techniques/e2e-testing/quarkus.md#the-tta-scaffolder) |
+| references/writing-specs.md (Add a spec, Rules, htmx) | [Applying it to a new feature](../techniques/e2e-testing/README.md#applying-it-to-a-new-feature), [Rules: Specs](../techniques/e2e-testing/README.md#specs), [Rules: htmx](../techniques/e2e-testing/README.md#htmx) |
+| references/conformance-check.md | its checks: [What enforces them](../techniques/e2e-testing/README.md#what-enforces-them); the procedure stays in the skill |
+| PROVENANCE.md (changes made when copying from the demo and the hono repo) | [End-to-end testing: How it got here](../techniques/e2e-testing/README.md#how-it-got-here) |
 
 ## Not yet covered
 
-GLOSSARY.md, playwright/: pending, with their Technologies and Techniques. The UI terms of GLOSSARY.md are in this repo's [glossary](../../GLOSSARY.md#ui).
+GLOSSARY.md: pending, with its Technologies and Techniques. The UI terms of GLOSSARY.md are in this repo's [glossary](../../GLOSSARY.md#ui).

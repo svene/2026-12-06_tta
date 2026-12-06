@@ -172,7 +172,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 
 - **The type check** is the first test: `tsc --noEmit` runs in the build, before bundling. The bundler does no type check of its own; the hono repo, which built with the bundler alone, caught a missing route only in the editor.
 - **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400`.
-- **Templates and the extension** run only in a browser. They are covered by end-to-end tests (pending: techniques/e2e-testing). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
+- **Templates and the extension** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
 
 ## Trade-offs
 

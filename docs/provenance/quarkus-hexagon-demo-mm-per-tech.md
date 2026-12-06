@@ -36,7 +36,7 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | Dependency rules | [architecture: Modules](../architecture/README.md#modules), [Rules](../architecture/README.md#rules) |
 | Running tests (commands, timings, `slow` tag, continuous testing, Awaitility) | [Quarkus + Maven: Tests](../architecture/quarkus-maven.md#tests) |
 | Which tests cover what | dropped: a map of the demo's test classes |
-| Running the Playwright end-to-end tests | pending: techniques/e2e-testing |
+| Running the Playwright end-to-end tests | [End-to-end testing with Quarkus: The files](../techniques/e2e-testing/quarkus.md#the-files) (`npm ci`, install, `npm test`; Docker or Podman for Dev Services) |
 | Adding a new product category | generalised: [architecture: Applying it to a new feature](../architecture/README.md#applying-it-to-a-new-feature), [Quarkus + Maven: Adding a feature](../architecture/quarkus-maven.md#adding-a-feature); the demo's product enums and `SUPPLIER_BOXES`: dropped, demo-specific |
 | Adding a new adapter technology | [architecture: Applying it to a new Technology](../architecture/README.md#applying-it-to-a-new-technology), [Quarkus + Maven: Adding a Technology module](../architecture/quarkus-maven.md#adding-a-technology-module) |
 
@@ -100,8 +100,15 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | app-server `application.properties`: `smallrye.messaging.worker.<virtual-thread>.max-concurrency=1` and its comment | [Virtual threads with Quarkus: Kafka](../techniques/virtual-threads/quarkus.md#kafka) |
 | app-server tests `AsyncEventsTest`, `TestEventThreadRecorder`; `KafkaTransientFailureTest.messages_are_processed_one_at_a_time_in_order` | [Virtual threads with Quarkus: Testing](../techniques/virtual-threads/quarkus.md#testing) |
 
-## Not yet covered
+## e2e-playwright/
 
-e2e-playwright/: pending, with its Technique.
+| Source | Destination |
+|---|---|
+| `playwright.config.ts` (build before `quarkus:dev`, console and analytics flags, `reuseExistingServer: !CI`, the `-D` flags with their comments, `retries: 0`, `actionTimeout`, timeout above the polls) | [End-to-end testing with Quarkus: The config](../techniques/e2e-testing/quarkus.md#the-config), [End-to-end testing: Rules](../techniques/e2e-testing/README.md#rules) (4–6, 9), [How it got here](../techniques/e2e-testing/README.md#how-it-got-here) |
+| `global-setup.ts` | [End-to-end testing with Quarkus: The dev-mode warm-up](../techniques/e2e-testing/quarkus.md#the-dev-mode-warm-up) |
+| `package.json` (`^` ranges) | [How it got here](../techniques/e2e-testing/README.md#how-it-got-here) (pinned exactly instead) |
+| tests: `RUN_ID`, `expect.poll` for Kafka-driven updates, the reset answered by `page.route` | [Rules](../techniques/e2e-testing/README.md#rules) 9–11; the specs themselves (admin, audit-log, location, shop): dropped: demo-specific pages |
+
+## Not yet covered
 
 Out of scope, demo-specific: docs/architecture/architecture-flow*.md, architecture-module-participants.md, flows/, split-inventory_wip, two-pods_wip, live-updates_wip, wip_validation, browser-templating_wip, docs/ai/, PLAN.md.

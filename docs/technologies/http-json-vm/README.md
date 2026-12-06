@@ -130,7 +130,7 @@ A page is a component route like any other, usually one that composes others. Fo
   - each action answers `204` with its event, or the redirect;
   - each invalid input answers `400` with the form's envelope and its `errors`.
 - **A view model that calculates** (totals, percentages, grouping) gets a plain JUnit test next to it in `inbound-http-json-vm`. So does the route table (`UiRouteReceiverUnitTest` hands in its own routes and stub sources). Receivers themselves are tested only through `<X>UiTest`.
-- **The browser side** is tested end to end ([e2e testing](../../techniques/e2e-testing/)).
+- **The browser side** is tested end to end ([e2e testing](../../techniques/e2e-testing/README.md)).
 
 ## Trade-offs
 

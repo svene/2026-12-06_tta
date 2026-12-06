@@ -16,7 +16,7 @@ The hono repo: a person-list demo that first ran Hono templates in the browser o
 | Java → TS generation | [Java is the source of truth](../technologies/http-json-vm/README.md#java-is-the-source-of-truth), [with Quarkus: Java to TypeScript](../technologies/http-json-vm/quarkus.md#java-to-typescript) (the Groovy variant); "add a route" steps: [Applying it to a new feature](../technologies/http-json-vm/README.md#applying-it-to-a-new-feature) |
 | htmx / hyperscript choreography | event names: [Java is the source of truth](../technologies/http-json-vm/README.md#java-is-the-source-of-truth); `HX-Trigger` with detail, `HX-Redirect: /` (not `/uiroute/Page`): [with Quarkus: Actions](../technologies/http-json-vm/quarkus.md#actions), [Rules: Actions](../technologies/http-json-vm/README.md#actions); `<template hx-trigger>` re-fetch, hyperscript, `hx-on:click`, `click consume`: [Rules: Templates](../techniques/htmx-hono/README.md#templates) |
 | Dev browser live-reload | [with Quarkus: Node in the Maven build](../technologies/http-json-vm/quarkus.md#node-in-the-maven-build) (the scheduler and reactive-routes dependencies); the mechanism: [The dev loop](../techniques/htmx-hono/README.md#the-dev-loop), [with Quarkus: Dev reload](../techniques/htmx-hono/quarkus.md#dev-reload); `dev.js`, hard reload: [The hono repo's variant](../techniques/htmx-hono/quarkus.md#the-hono-repos-variant) |
-| Persistence (H2, Flyway, Datafaker seed 0) | dropped: person-demo specific; the deterministic seed the browser tests rely on: pending: techniques/e2e-testing |
+| Persistence (H2, Flyway, Datafaker seed 0) | dropped: person-demo specific; the deterministic seed the browser tests rely on: [End-to-end testing with Quarkus: Seed data](../techniques/e2e-testing/quarkus.md#seed-data) |
 | Key design decisions | [Trade-offs](../technologies/http-json-vm/README.md#trade-offs) (browser rendering, plain JDK, route name in the body), [What it is](../technologies/http-json-vm/README.md#what-it-is) (no SSR); one esbuild entry: [Rules: The bundle](../techniques/htmx-hono/README.md#the-bundle), [Trade-offs](../techniques/htmx-hono/README.md#trade-offs) |
 
 ## development.md
@@ -27,7 +27,7 @@ The hono repo: a person-list demo that first ran Hono templates in the browser o
 | Component URLs (uiroute) vs REST-ish mutation endpoints | [Rules: Component routes](../technologies/http-json-vm/README.md#component-routes), [Actions](../technologies/http-json-vm/README.md#actions), [with Quarkus: The hono repo's variant](../technologies/http-json-vm/quarkus.md#the-hono-repos-variant) (the literal `PersonTable` path) |
 | Browser bundle, Dev vs. production build | [with Quarkus: The bundle](../techniques/htmx-hono/quarkus.md#the-bundle), [The hono repo's variant](../techniques/htmx-hono/quarkus.md#the-hono-repos-variant) (`build:prod` before `mvn package`, no type check) |
 | Live reload for the browser | as architecture.md, Dev browser live-reload |
-| End-to-end tests | pending: techniques/e2e-testing |
+| End-to-end tests | [End-to-end testing](../techniques/e2e-testing/README.md) (What it is, rule 14, How it got here: the jar mode, `gotoApp`, retries on CI), [with Quarkus](../techniques/e2e-testing/quarkus.md) (Seed data, The tta Scaffolder); `playwright/tests/main.spec.ts`: dropped: person-demo specific, not copied by the scaffolder |
 
 ## Other files
 

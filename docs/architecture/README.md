@@ -162,7 +162,7 @@ Every rule, and what enforces it:
 
 The module graph covers what crosses panels. Everything that stays inside one module, or spans modules within one package tree, needs an architecture test that scans the compiled classes of every module. Such a test must also fail when it finds nothing to check: a rule that silently matches no class gives false confidence. Inbound modules cannot be told apart from others by package, because all modules share the package tree. The test therefore recognises them by where their class files come from.
 
-A Technique can add rules of its own to the same test. Validation, for example, forbids inbound code from constructing a domain value except through its parser, and virtual threads requires every blocking entry point to run on a virtual thread. Those rules are described with their [Techniques](../techniques/).
+A Technique can add rules of its own to the same test. Validation, for example, forbids inbound code from constructing a domain value except through its parser, and virtual threads requires every blocking entry point to run on a virtual thread. Those rules are described with their [Techniques](../techniques/README.md).
 
 ## Testing
 
@@ -174,7 +174,7 @@ Where a test goes depends on what it checks:
 | Receivers and Services | tests against the booted system, driving the adapter through its Technology (HTTP calls, real messages, a real database) | assembly |
 | logic in an adapter module beyond translating a call (a view model's calculation, error classification, a startup check) | plain unit tests | that adapter module |
 | whole flows across several adapters | tests against the booted system | assembly |
-| the user's view in a real browser | [end-to-end tests](../techniques/e2e-testing/) | `e2e-<tool>` |
+| the user's view in a real browser | [end-to-end tests](../techniques/e2e-testing/README.md) | `e2e-<tool>` |
 
 Do not unit-test a Receiver or Service by calling its methods. What can break in an adapter lives in the framework: paths, the wire format, status codes, headers, wiring. Only the booted system shows that. When a Receiver grows real logic, move the logic into a class of its own and unit-test that class.
 

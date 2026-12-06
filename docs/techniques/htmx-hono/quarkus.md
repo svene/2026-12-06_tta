@@ -57,7 +57,7 @@ Both beans must be dev-only (row 13). They need `quarkus-scheduler` and `quarkus
 
 ## Testing
 
-`HtmxHonoConventionsTest` in `app-server` (from tta 0.7) checks the build rows of [What enforces them](README.md#what-enforces-them) by reading the module's files. The type check fails `mvn verify`. Browser tests: pending: techniques/e2e-testing.
+`HtmxHonoConventionsTest` in `app-server` (from tta 0.7) checks the build rows of [What enforces them](README.md#what-enforces-them) by reading the module's files. The type check fails `mvn verify`. Browser tests: [End-to-end testing with Quarkus](../e2e-testing/quarkus.md).
 
 ## The hono repo's variant
 

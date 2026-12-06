@@ -17,6 +17,8 @@
 | core `cross/validation/ConstructorValidation`, `FieldViolation`; `Reservation`, `ParsedReservation`, `ReservationTest`; `Order`, `ParsedOrder`, `OrderTest` | [Validation with Quarkus](../techniques/validation/quarkus.md) (The shared plumbing, The domain value, Testing) |
 | templates/validation/…/devsupport/`ValidationArchitectureTest`, `ValidationConventionsTest` | [Validation with Quarkus: Enforcement](../techniques/validation/quarkus.md#enforcement) |
 | templates/kafka (with validation)/`OrderMessage`, `OrderMessageReceiver`, `UnprocessableMessageException`, `OrderMessageReceiverTest` | [Kafka with validation](../technologies/kafka/validation.md), [Kafka with Quarkus: DLQ mechanics](../technologies/kafka/quarkus.md#the-dlq-mechanics) |
+| templates/playwright/e2e-playwright/`server.ts`, `playwright.config.ts`, `global-setup.ts`, package.json, tsconfig.json, .gitignore, `reservation.spec.ts`, `order.spec.ts` | [End-to-end testing with Quarkus](../techniques/e2e-testing/quarkus.md) (The files, The two modes, The config, The dev-mode warm-up), [End-to-end testing: Rules](../techniques/e2e-testing/README.md#rules) |
+| templates/playwright/…/devsupport/`PlaywrightConventionsTest`; the README's `## Architecture` link | [End-to-end testing with Quarkus: Enforcement](../techniques/e2e-testing/quarkus.md#enforcement), [The tta Scaffolder](../techniques/e2e-testing/quarkus.md#the-tta-scaffolder) |
 
 ## Not yet covered
 

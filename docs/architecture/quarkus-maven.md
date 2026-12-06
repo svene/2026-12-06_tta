@@ -13,7 +13,7 @@ Each [Module kind](../../GLOSSARY.md#structure) is a Maven module:
 | `outbound-<technology>` | depends on `core` plus the Technology's Quarkus extensions | e.g. `outbound-postgres`, `outbound-kafka`, `outbound-httpclient`, `outbound-webservice` |
 | `app-server` | the deployable Quarkus runner; depends on `core`, every Technology module and, for development and test, every External surrogate module | No main sources. Holds `application.properties`, the boot test, the adapters' `@QuarkusTest`s and the architecture tests. |
 | `external-<direction>-<technology>` | depends on nothing in the system | Runs in the same Quarkus process in dev and test. |
-| `e2e-<tool>` | not a Maven module of the reactor (e.g. a Node project for Playwright) | See [end-to-end testing](../techniques/e2e-testing/). |
+| `e2e-<tool>` | not a Maven module of the reactor (e.g. a Node project for Playwright) | See [end-to-end testing](../techniques/e2e-testing/README.md). |
 
 The supermarket demo's modules, as an example of how a real project fills the kinds:
 
