@@ -23,6 +23,13 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 | references/conformance-check.md | its checks: as step 4; the procedure stays in the skill |
 | PROVENANCE.md (changes made when copying from the demo) | [Kafka: Trade-offs](../technologies/kafka/README.md#trade-offs) (failure strategy), [Kafka with Quarkus: DLQ mechanics](../technologies/kafka/quarkus.md#the-dlq-mechanics) (`@Blocking`, package of `UnprocessableMessageException`), [Kafka with validation](../technologies/kafka/validation.md) (`<OP>_INVALID` and optional DLQ); the `order` example: [Kafka with Quarkus](../technologies/kafka/quarkus.md) |
 
+## plugins/tta/skills/validation/
+
+| Section | Destination |
+|---|---|
+| references/boundaries/http-jsonapi.md | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) (scaffolder realisation, shared mappers, test) |
+| the rest | pending: techniques/validation, technologies/http-json-vm |
+
 ## Not yet covered
 
-GLOSSARY.md, htmx-hono/, validation/, playwright/: pending, with their Technologies and Techniques.
+GLOSSARY.md, htmx-hono/, playwright/: pending, with their Technologies and Techniques.

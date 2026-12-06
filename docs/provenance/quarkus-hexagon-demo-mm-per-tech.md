@@ -54,10 +54,13 @@ The supermarket demo. Commit 07dadee is local and not yet pushed (origin is at b
 | Source | Destination |
 |---|---|
 | kafka-unprocessable-messages.md | [Handling unprocessable Kafka messages](../technologies/kafka/unprocessable-messages.md), copied whole; its links to validation.md repointed |
-| validation.md: The decision (invalid branch by boundary) | [Kafka with validation](../technologies/kafka/validation.md#the-invalid-branch-log-and-skip); the HTTP row: pending: techniques/validation |
+| validation.md: The decision (invalid branch by boundary) | [Kafka with validation](../technologies/kafka/validation.md#the-invalid-branch-log-and-skip); the HTTP row: [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md#the-invalid-branch-answer-400) |
 | validation.md: `…_RECEIVED` / `…_PROCESSING` logging | [Kafka: Unprocessable and invalid messages](../technologies/kafka/README.md#unprocessable-and-invalid-messages) |
 | validation.md: Reference example: Kafka boundary | [Kafka with validation](../technologies/kafka/validation.md), [Kafka: Unprocessable and invalid messages](../technologies/kafka/README.md#unprocessable-and-invalid-messages), [Kafka with Quarkus: DLQ mechanics](../technologies/kafka/quarkus.md#the-dlq-mechanics) (`DeadLetterOrFailStop`, `@Retry` 3 × 1 s), [Trade-offs](../technologies/kafka/README.md#trade-offs); class names `FruitDeliveryReceiver` etc. kept as an example only |
 | validation.md: One channel with Avro | [Kafka with validation: With a schema](../technologies/kafka/validation.md#with-a-schema-avro); the schema file path in `external-outbound-soap`: dropped, demo layout |
+| validation.md: Reference example: HTTP boundary, Verified behavior | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) (demo realisation, three layers, messages, tests); its admin-form paragraph: pending: technologies/http-json-vm |
+| validation.md: Why the `400` body is a plain array; Why not deserialize the JSON body directly into `FruitOrder` | [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md) |
+| tutorial/validation-history steps 9–11 | facts in [HTTP JSON API with validation](../technologies/http-jsonapi/validation.md); the chapters themselves: pending: techniques/validation tutorial |
 | validation.md: Why the invalid-branch decision hinges on "synchronous caller?" | [Kafka with validation](../technologies/kafka/validation.md#the-invalid-branch-log-and-skip) |
 | validation.md: Why an Avro schema doesn't replace `parse()` | [Kafka with validation: With a schema](../technologies/kafka/validation.md#with-a-schema-avro) |
 
