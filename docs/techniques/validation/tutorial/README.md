@@ -46,7 +46,7 @@ layer:
 | Layer | Example | Handled in |
 |---|---|---|
 | Transport | invalid JSON, a tombstone, the database or the schema registry is down | Kafka failure strategy and deserialization failure handler, JAX-RS exception mappers |
-| Structure | a missing field, `"quantity": "abc"` | the wire-format DTO, or the Avro schema |
+| Structure | a missing field, `"quantity": "abc"` | the [Wire type](../../../../GLOSSARY.md#validation) (or, read as text, the text `parse()`), or the Avro schema |
 | Domain constraints | a blank name, a quantity of `-5` | the domain record's `parse()` |
 | Business rules | not enough stock | the use case in the core |
 
@@ -67,7 +67,7 @@ layer:
 
 9. [Declarative `@Valid`](09-http-declarative-valid.md): the obvious first attempt
 10. [The same `parse()`](10-http-same-parse.md): one mechanism for both boundaries
-11. [JSON structure errors](11-json-structure-errors.md): the layer below the domain
+11. [JSON structure errors](11-json-structure-errors.md): the layer below the domain; use a text wire type
 12. [HTML form text](12-html-form-text.md): a quantity that arrives as text
 13. [Multi-item purchase](13-multi-item-purchase.md): all or nothing
 14. [Business rules](14-business-rules.md): where validation ends

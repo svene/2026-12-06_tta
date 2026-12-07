@@ -16,8 +16,8 @@ flowchart LR
     R --> H["*Handler<br/>core"]
 ```
 
-- **Receiver** (`inbound-http-jsonapi`): a JAX-RS resource with thin methods. It maps the request body (the module's own DTO record) to domain values, calls one Handler and maps the result to a response. It never calls an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
-- **DTOs belong to the module.** The request and response records are the wire format and stay in `inbound-http-jsonapi`. No JSON type appears in `core`.
+- **Receiver** (`inbound-http-jsonapi`): a JAX-RS resource with thin methods. It maps the request body (the module's own [Wire type](../../../GLOSSARY.md#validation), a record) to domain values, calls one Handler and maps the result to a response. It never calls an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
+- **Wire types belong to the module.** The request and response records are the wire format and stay in `inbound-http-jsonapi`. No JSON type appears in `core`.
 - **One Handler, many Receivers.** The same Handler usually serves an HTML Receiver too ([architecture: One Handler, many Receivers](../../architecture/README.md#one-handler-many-receivers)).
 
 ## Rules

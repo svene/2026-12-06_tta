@@ -138,9 +138,21 @@ _Avoid_: safe data, internal input
 A rule a Domain value's components must satisfy that depends on the values alone, such as "not blank" or "at most 2000". Declared once, on the Domain value.
 _Avoid_: validation rule (unqualified), business rule
 
+**Wire type**:
+The type an inbound adapter reads untrusted input into: a request record, a generated message class, form fields. It belongs to its Technology module and carries no constraints.
+_Avoid_: DTO, request model
+
+**Typed wire type**:
+A Wire type whose fields have the types the contract promises, such as a number for a number. The deserializer rejects a wrong type before parsing.
+_Avoid_: strict DTO
+
+**Text wire type**:
+A Wire type that reads every value field as text, whatever type the contract promises. The Domain value's text parse checks it, so a wrong type is reported like a Domain constraint. The contract stays typed: a caller who follows it cannot tell the two wire types apart.
+_Avoid_: all-text DTO, string API
+
 **Structure error**:
-Input that lacks a field or has one of the wrong type, found by the wire type before parsing.
-_Avoid_: validation error, Invalid
+Input that lacks a field or has one of the wrong type. A Typed wire type finds it before parsing; with a Text wire type, the text parse reports it in Invalid.
+_Avoid_: validation error
 
 **Business rule**:
 A rule that depends on the current state, such as enough stock. The Handler decides it after parsing and answers with an outcome; it is not validation.

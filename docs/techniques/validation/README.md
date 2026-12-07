@@ -12,7 +12,7 @@ A domain value exists only if its constraints hold. Untrusted input becomes a do
 
 ```mermaid
 flowchart LR
-    W["wire input<br/>(DTO, message, form)"] --> P["parse()"]
+    W["wire input<br/>(request, message, form)"] --> P["parse()"]
     P -->|"domain value"| H[Handler]
     P -->|"Invalid(violations)"| B["invalid branch<br/>(per boundary)"]
     H -->|"sealed outcome"| R[Receiver answers]
@@ -25,22 +25,22 @@ The checks form four **layers**. Each runs only if the one before passed, so a c
 | Layer | Asks | Owned by | Example |
 |---|---|---|---|
 | Transport | can it be read at all? | the inbound Technology module | invalid JSON, a tombstone, a database that is down |
-| Structure | is everything there, with the right type? | the wire type (DTO, schema) | a missing field, `"abc"` for an integer |
+| Structure | is everything there, with the right type? | the [Wire type](../../../GLOSSARY.md#validation) (a request record, a schema); with a Text wire type, the text `parse()` | a missing field, `"abc"` for an integer |
 | Domain | do the values satisfy the domain? | the domain value's `parse()`, in core | a blank name, a quantity of `-5` |
 | Business | is it allowed now, given the state? | the Handler, in core | not enough stock |
 
 Validation in the narrow sense is the domain layer. It is the only one with the same mechanism on every boundary. The others are named here so that each failure goes to the right layer:
 
-- **Transport** failures are the Technology's business. On Kafka they are [Unprocessable messages](../../../GLOSSARY.md#messaging) or [Transient failures](../../../GLOSSARY.md#messaging) ([Kafka: Unprocessable and invalid messages](../../technologies/kafka/README.md#unprocessable-and-invalid-messages)). On HTTP an unreadable body is a `400` before the method runs.
-- **Structure** errors are the wire type's business ([HTTP JSON API: Below the domain](../../technologies/http-jsonapi/validation.md#below-the-domain-missing-and-mistyped-input)). A schema handles them on Kafka with Avro ([With a schema](../../technologies/kafka/validation.md#with-a-schema-avro)).
+- **Transport** failures are the Technology's business. On Kafka they are [Unprocessable messages](../../../GLOSSARY.md#messaging) or [Transient failures](../../../GLOSSARY.md#messaging) ([Kafka: Unprocessable and invalid messages](../../technologies/kafka/README.md#unprocessable-and-invalid-messages)). On HTTP an unreadable body (invalid JSON, an object where a single value belongs) is a `400` before the method runs, in the same body format as the other `400`s.
+- **Structure** errors are the wire type's business. A [Typed wire type](../../../GLOSSARY.md#validation) finds them itself; a [Text wire type](../../../GLOSSARY.md#validation) hands them to the text `parse()`, which reports them with the domain violations ([Typed or text wire type](#typed-or-text-wire-type)). A schema handles them on Kafka with Avro ([With a schema](../../technologies/kafka/validation.md#with-a-schema-avro)).
 - **Business rules** depend on state, so they are decided by the Handler after parsing ([Business rules are not validation](#business-rules-are-not-validation)).
 
 In the [three panels](../../architecture/README.md#the-three-panels), the domain value and its `parse()` live in core, in the feature slice (`feature.<feature>`) or, when several features share it, in a cross slice (`cross.<concern>`). Inbound Technology modules call `parse()`; they declare no constraints of their own. The shared validation plumbing (one validator, one violation mapper) is a cross slice of core.
 
 | Recap | Kafka | HTTP JSON API | HTTP form (JSON view models) |
 |---|---|---|---|
-| Transport | invalid JSON, unknown schema id, tombstone → [Dead-letter topic](../../../GLOSSARY.md#messaging); database down → retry, then stop | invalid JSON → `400` | — |
-| Structure | the schema | `400`, structure errors | — (all fields are text) |
+| Transport | invalid JSON, unknown schema id, tombstone → [Dead-letter topic](../../../GLOSSARY.md#messaging); database down → retry, then stop | invalid JSON, an object or array for a value → `400` | — |
+| Structure | the schema | Typed wire type: `400`, structure errors; Text wire type: in the domain row | — (all fields are text) |
 | Domain | log `<OP>_INVALID`, skip, next message | `400` with the violations | `400` with the form's errors |
 | Business | the Handler's outcome, e.g. a capped amount and a logged discrepancy | `409` | `409`, or a hint in the answer |
 
@@ -58,12 +58,38 @@ In the [three panels](../../architecture/README.md#the-three-panels), the domain
 
 ### Text input
 
-A form field, or a JSON string, arrives as text. A number field that the framework converts itself rejects `"abc"` and an empty field before the code runs, so the user sees no message for the field. Instead, the domain value offers a **text overload**, `parse(String name, String quantity)`:
+A form field, or a field of a Text wire type, arrives as text. A number field that the framework converts itself rejects `"abc"` and an empty field before the code runs, so the user sees no message for the field. Instead, the domain value offers a **text overload**, `parse(String name, String quantity)`:
 
 1. It checks the text against a second, text-typed set of constraints: not blank, and "must be a number" (an optional sign and at most 9 digits, so the value always fits an `int`).
 2. If that passes, it converts and delegates to the typed `parse()`, so the same domain constraints apply.
 
 A blank name and a non-numeric quantity are reported together. The text constraints are declared on a private, never-invoked constructor, so they sit next to the typed ones and are checked by the same mechanism. When a text check fails, only the text violations are reported, since there is no number to check the domain constraints against.
+
+### Typed or text wire type
+
+**Use a Text wire type.** Read every value field as text and let the [text overload](#text-input) of `parse()` check it. The contract stays typed, so a caller who follows it notices no difference. A caller who doesn't gets every error with its field name in one `400`, the Receiver has one layer instead of three, and there is less code. The Typed wire type is the alternative you will meet (the supermarket demo uses it); the reasons follow.
+
+An API whose contract has typed fields, such as a JSON API that promises a number for `quantity`, can read its input in two ways. The **contract stays typed in both**: what differs is only the [Wire type](../../../GLOSSARY.md#validation) the Receiver reads into, which the caller never sees.
+
+- A **[Typed wire type](../../../GLOSSARY.md#validation)** reads `quantity` as a number. The deserializer rejects a wrong type before parsing, and the wire type reports a missing field itself. Then the typed `parse()` runs.
+- A **[Text wire type](../../../GLOSSARY.md#validation)** reads `quantity` as text and calls the [text overload](#text-input) of `parse()`. A missing field is "must not be blank", a wrong type is "must be a number", both in `Invalid`, together with the domain violations.
+
+**A caller who follows the contract notices no difference.** It sends `5`, and both wire types accept it. The Text wire type is more defensive towards a caller who doesn't follow the contract, e.g. someone typing a request with curl: whatever text arrives, it becomes a violation with a field name, in the same `400` as every other violation.
+
+| | Typed wire type | Text wire type |
+|---|---|---|
+| a caller that follows the contract | accepted | accepted |
+| a missing field | a structure error from the wire type | "must not be blank" from the text `parse()` |
+| a wrong type (`"abc"`, `true`, `5.7`) | a deserialization error, before any other check; `5.7` is silently truncated unless the reader is made strict | "must be a number", with the field name |
+| several errors at once | a wrong type stops the request before the structure and domain checks | reported together, with the domain violations |
+| `"5"` for a number | accepted, unless the reader is made strict | accepted |
+| layers in the Receiver | deserialization, structure, domain | domain only |
+| extra code | a strict reader, messages for deserialization errors, a structure check per wire type | the text overload on each domain value with a non-text component (needed for forms anyway) |
+| a spec generated from the code | shows the contract's types | shows text unless each field states its contract type |
+
+Both handle a body that cannot be read at all (invalid JSON, an object or array where a single value belongs) the same way: a `400` in the API's body format, before the Receiver's method runs. Both accept `"5"` by default, so clients may come to rely on it either way.
+
+The Typed wire type wins only one row: a spec generated from the code shows the contract's types without help. That doesn't outweigh the rest; with a Text wire type, each field states its contract type once (see [Trade-offs](#trade-offs)). The realisations: [HTTP JSON API: Below the domain](../../technologies/http-jsonapi/validation.md#below-the-domain-missing-and-mistyped-input).
 
 ### Lists
 
@@ -142,6 +168,7 @@ The rules that can be checked in the build are checked in the build. The archite
 | every domain value validates with the shared constructor validation | no hand-written checks | yes |
 | inbound adapters map violations only through the shared mappers | | yes |
 | a JSON API answers `400` only through its shared bad-request builder | | yes (sees the status constant, not a literal `400`) |
+| every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets the API's body format | yes |
 | the validation architecture test is not disabled | fix the code, never switch the test off | yes |
 | core declares its validator dependency itself | | yes |
 | the project README links the validation guide | | yes |
@@ -166,13 +193,13 @@ A domain value is recognised by implementing an interface whose name starts with
 
 ### Converting an existing endpoint
 
-A project that validates with annotations on DTOs (`@Valid`) converts one endpoint at a time, and each stage ends with a green build:
+A project that validates with annotations on its wire types (`@Valid`) converts one endpoint at a time, and each stage ends with a green build:
 
-1. **Pick the candidates**: endpoints whose DTOs carry constraints, with their files.
+1. **Pick the candidates**: endpoints whose wire types carry constraints, with their files.
 2. **Confirm** the list and the order with the people who own it.
-3. **The domain value**: reuse the type the Handler already takes, if there is one. Move the DTO's constraints onto it and add `parse()`; add the text overload only where input is text.
+3. **The domain value**: reuse the type the Handler already takes, if there is one. Move the wire type's constraints onto it and add `parse()`; add the text overload only where input is text.
 4. **The Handler** takes the domain value.
-5. **The Receiver** calls `parse()` and switches; the DTO becomes bare. An exception mapper for `ConstraintViolationException` that is now unused is removed.
+5. **The Receiver** calls `parse()` and switches; the wire type becomes bare. An exception mapper for `ConstraintViolationException` that is now unused is removed.
 6. **Tests**: a test that turns red after a rule moved is either test data that broke a rule it never noticed, or a rule that was moved wrongly. Report any change in behaviour (a status, a message) to the people who own the API.
 
 ## Testing
@@ -195,29 +222,29 @@ A project that validates with annotations on DTOs (`@Valid`) converts one endpoi
 - **No shared generic `Parsed<T>`.** A generic sealed type would let any code build its valid case, so `parse()` would no longer be the only way in: the language cannot give a public record a constructor more restrictive than the record. A per-type `Valid` wrapper with private constructors is sound (private access reaches the whole top-level type, so `parse()` can call them) but needs the same boilerplate for every type. The domain value as the valid case avoids both. The cost is a `ParsedXxx` per type.
 - **`Xxx implements ParsedXxx`.** The domain value knows the type of its own parse result, which a purist would object to: a domain type should not know how its parsing outcome is represented. It is the price of having no wrapper, accepted after the alternatives above.
 - **The text overload** costs a second constructor that is never called; it keeps the text constraints declarative and next to the typed ones.
-- **Not the framework's `@Valid`.** `@Valid` on a DTO is fine where there is no domain type. With one, it is a second copy of the rules, which drifts: valid requests get a `400`, or the request passes and the domain constructor throws, a `500`. It also does not apply to message consumers.
+- **A Text wire type** differs from the contract it implements. The caller does not notice, but a spec generated from the code does: each field has to state its contract type ([Typed or text wire type](#typed-or-text-wire-type)).
+- **Not the framework's `@Valid`.** `@Valid` on a wire type is fine where there is no domain type. With one, it is a second copy of the rules, which drifts: valid requests get a `400`, or the request passes and the domain constructor throws, a `500`. It also does not apply to message consumers.
 
 ### Rejected alternatives
 
-| Alternative | Why not | See |
-|---|---|---|
-| a check in each Handler | forgotten in one; the type does not prove it ran | [tutorial 1](tutorial/01-no-validation.md) |
-| a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [tutorial 2](tutorial/02-throwing-constructor.md) |
-| an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [tutorial 3](tutorial/03-optional-parse.md) |
-| `parse()` returning an optional | loses the reason | [tutorial 3](tutorial/03-optional-parse.md) |
-| a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [tutorial 4](tutorial/04-sealed-parse-result.md) |
-| `ParsedXxx` nested in the record | cyclic inheritance | [tutorial 4](tutorial/04-sealed-parse-result.md) |
-| validating each value by property name | names as strings drift from the record | [tutorial 5](tutorial/05-bean-validation.md) |
-| the framework's `@Valid` on a message consumer | not supported, and not built for it | [tutorial 5](tutorial/05-bean-validation.md) |
-| deprecating the constructor | a warning does not fail the build | [tutorial 6](tutorial/06-enforcing-parse.md) |
-| a dead-letter topic alone | retries a transient failure into the topic | [tutorial 8](tutorial/08-transient-failures.md) |
-| `@Valid` on the DTO | a second copy of the rules | [tutorial 9](tutorial/09-http-declarative-valid.md) |
-| deserializing into the domain type | a violation becomes a `500` | [tutorial 10](tutorial/10-http-same-parse.md) |
-| string fields in a typed JSON API | clients send `"5"`; numbers should be numbers | [tutorial 11](tutorial/11-json-structure-errors.md) |
-| `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [tutorial 12](tutorial/12-html-form-text.md) |
-| missing stock as a violation | depends on state, so `parse()` would not be pure | [tutorial 14](tutorial/14-business-rules.md) |
-| constraints in the message schema | a second copy, in another language | [tutorial 15](tutorial/15-avro-schema.md) |
-| deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [tutorial 16](tutorial/16-registry-outage.md) |
+| Ref | Alternative | Why not | See |
+|---|---|---|---|
+| RCHECK-IN-HANDLER | a check in each Handler | forgotten in one; the type does not prove it ran | [tutorial 1](tutorial/01-no-validation.md) |
+| RTHROW-AT-BOUNDARY | a throwing constructor at the boundary | `500` on HTTP; a stalled channel on Kafka | [tutorial 2](tutorial/02-throwing-constructor.md) |
+| RHIDDEN-IMPL | an interface with a hidden implementation class | the deserializer needs to be told the class; twice the types | [tutorial 3](tutorial/03-optional-parse.md) |
+| ROPTIONAL-PARSE | `parse()` returning an optional | loses the reason | [tutorial 3](tutorial/03-optional-parse.md) |
+| RVALID-WRAPPER | a `Valid` wrapper, or a shared `Parsed<T>` | cannot stop `new Valid(…)`; or boilerplate for every type | [tutorial 4](tutorial/04-sealed-parse-result.md) |
+| RNESTED-PARSED | `ParsedXxx` nested in the record | cyclic inheritance | [tutorial 4](tutorial/04-sealed-parse-result.md) |
+| RBY-PROPERTY-NAME | validating each value by property name | names as strings drift from the record | [tutorial 5](tutorial/05-bean-validation.md) |
+| RVALID-ON-CONSUMER | the framework's `@Valid` on a message consumer | not supported, and not built for it | [tutorial 5](tutorial/05-bean-validation.md) |
+| RDEPRECATED-CONSTRUCTOR | deprecating the constructor | a warning does not fail the build | [tutorial 6](tutorial/06-enforcing-parse.md) |
+| RDLT-ALONE | a dead-letter topic alone | retries a transient failure into the topic | [tutorial 8](tutorial/08-transient-failures.md) |
+| RVALID-ON-WIRE-TYPE | `@Valid` on the wire type | a second copy of the rules | [tutorial 9](tutorial/09-http-declarative-valid.md) |
+| RDESERIALIZE-INTO-DOMAIN | deserializing into the domain type | a violation becomes a `500` | [tutorial 10](tutorial/10-http-same-parse.md) |
+| RINVALID-AS-STRINGS | `Invalid(List<String>)`, or a third case `Unparseable` | loses path and value; every `switch` must handle a third case | [tutorial 12](tutorial/12-html-form-text.md) |
+| RSTOCK-AS-VIOLATION | missing stock as a violation | depends on state, so `parse()` would not be pure | [tutorial 14](tutorial/14-business-rules.md) |
+| RSCHEMA-CONSTRAINTS | constraints in the message schema | a second copy, in another language | [tutorial 15](tutorial/15-avro-schema.md) |
+| ROUTAGE-IN-DLT-STRATEGY | deciding an outage in the dead-letter strategy | it sees only the message of the original exception, so it would match strings | [tutorial 16](tutorial/16-registry-outage.md) |
 
 ## Sources
 

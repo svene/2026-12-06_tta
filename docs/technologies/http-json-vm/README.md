@@ -62,7 +62,7 @@ flowchart LR
 ```
 
 - **Two kinds of Receiver.** A `*UiReceiver` builds the view models of its feature's routes from Handler reads; it never changes state. A `*ActionReceiver` handles the feature's mutations. Both are thin and never call an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
-- **View models belong to the module.** They are records named `*VM`, in the feature slice next to their Receiver. A page's view model composes those of its components. No view model appears in `core`, and none is shared with the JSON API's DTOs.
+- **View models belong to the module.** They are records named `*VM`, in the feature slice next to their Receiver. A page's view model composes those of its components. No view model appears in `core`, and none is shared with the JSON API's [Wire types](../../../GLOSSARY.md#validation).
 - **The route dispatch is cross-slice infrastructure.** The one `GET /uiroute/{name}` endpoint, the envelope type, the header names and the error mapping are shared by every feature, in a cross slice. Each feature only contributes its routes.
 - **One Handler, many Receivers.** The same Handler serves the JSON API and, often, a Kafka Receiver ([architecture: One Handler, many Receivers](../../architecture/README.md#one-handler-many-receivers)).
 

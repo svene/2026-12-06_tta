@@ -2,8 +2,9 @@
 
 ## Where you are
 
-The JSON endpoint checks deserialization, structure and domain constraints, each in its own layer,
-and the domain layer is `FruitOrder.parse(String, int)` ([step 11](11-json-structure-errors.md)).
+The JSON endpoint reads its body into a Text wire type and passes the text to
+`FruitOrder.parse(String, String)`, the text overload that doesn't exist yet
+([step 11](11-json-structure-errors.md)). Only `parse(String, int)` does.
 
 ## The problem
 
@@ -132,11 +133,15 @@ invalid value. A third sealed case such as `Unparseable` would have to be handle
 including the Kafka and JSON Receivers that can never produce it. See
 [Validation, "Text input"](../README.md#text-input).
 
+The JSON Receiver from [step 11](11-json-structure-errors.md#recommended-a-text-wire-type) calls
+the same overload: a JSON body read as text needs exactly this check, and now it compiles.
+
 ## What you gained
 
 - **Text input fits the same mechanism.** "must be a number" is an ordinary `ConstraintViolation`
   in the same `Invalid`, so a blank name and a non-numeric quantity are reported together.
-- **The Receiver has no conversion code.** It passes the form fields to `parse()` unchanged.
+- **The Receivers have no conversion code.** The form and the JSON Receiver pass their text to
+  `parse()` unchanged.
 - **The rules are still declared once.** The text constructor only adds what is specific to text;
   the range comes from the canonical constructor.
 

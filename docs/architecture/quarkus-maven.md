@@ -90,7 +90,7 @@ Tag a test class `slow` when it needs a Quarkus instance of its own (a test prof
 1. **Pom.** Like `core/pom.xml`: the same parent, `<artifactId><direction>-<technology></artifactId>`, a dependency on `core` (`${project.groupId}`, version from dependency management) and the Technology's Quarkus extensions. Copy `core`'s `META-INF/beans.xml`.
 2. **Wire it** in the parent pom, next to its siblings: a `<module>` entry before `app-server`, a dependency-management entry with `${project.groupId}` / `${project.version}`, and any version property. Add the module as a dependency of `app-server`.
 3. **Adapter** under `<root>.feature.<x>` or `<root>.cross.<y>`.
-   - Inbound: a `*Receiver` that injects the Handler. The Technology's own message and DTO types stay in the module, and the Receiver maps them to domain values before it calls the Handler.
+   - Inbound: a `*Receiver` that injects the Handler. The Technology's own message and request types (its [Wire types](../../GLOSSARY.md#validation)) stay in the module, and the Receiver maps them to domain values before it calls the Handler.
    - Outbound: first the `*SPI` in `core` (reuse an existing one where it fits), then a `*Service` implementing it, then the Handler method that uses it.
 4. **Config** in `app-server/src/main/resources/application.properties`. Where Dev Services provides the backing service, leave its URL unset and say so in a comment.
 5. **Test**: a `@QuarkusTest` in `app-server` that drives the adapter through the Technology itself. Technologies backed by Dev Services need Docker (or Podman).

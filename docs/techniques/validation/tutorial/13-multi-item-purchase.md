@@ -33,7 +33,8 @@ bananas to the stock.
 
 ## The change
 
-The item gets the usual shape (with the text overload from step 12, for the shop form):
+The item gets the usual shape, with the text overload from step 12 for the shop form and the
+JSON API:
 
 ```java
 public record PurchaseItem(@NotBlank String productName, @Min(1) @Max(50) int quantity)
@@ -88,9 +89,30 @@ public sealed interface ParsedPurchase permits Purchase, ParsedPurchase.Invalid 
 }
 ```
 
-The JSON Receiver parses each item, then the list. Its structure check from
-[step 11](11-json-structure-errors.md) now also covers the list (`items is required`, a `null`
-entry, a missing field per item, all collected):
+The JSON Receiver reads a Text wire type, as in [step 11](11-json-structure-errors.md): each
+item's fields are text. The list itself can't be read as text, so it is the one structure left to
+check before parsing: a missing body, a missing `items`, and `null` entries, all collected:
+
+```java
+public record PurchaseRequest(List<PurchaseRequestItem> items) {
+
+    public static List<String> structureErrors(PurchaseRequest request) {
+        if (request == null) return List.of("request body is required");
+        if (request.items() == null) return List.of("items is required");
+        var errors = new ArrayList<String>();
+        for (int i = 0; i < request.items().size(); i++) {
+            if (request.items().get(i) == null) errors.add("items[" + i + "]: must not be null");
+        }
+        return errors;
+    }
+}
+
+public record PurchaseRequestItem(String productName, String quantity) {
+}
+```
+
+A missing field inside an item is not on this list: it arrives as `null`, and the text overload
+reports it as "must not be blank", like a blank one. The Receiver parses each item, then the list:
 
 ```java
 public Response purchase(PurchaseRequest request) {
@@ -108,7 +130,8 @@ public Response purchase(PurchaseRequest request) {
 
 For the example above, the client gets
 `["items[1]: must be greater than or equal to 1", "items[2]: must not be blank"]`, and nothing is
-deducted.
+deducted. A `"quantity": "abc"` in the first item would add `"items[0]: must be a number"` to the
+same list.
 
 The three boundaries differ only in their `Invalid` branch, as before:
 

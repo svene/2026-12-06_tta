@@ -56,7 +56,7 @@ public record FlowerOrder(@NotBlank String productName, @Min(1) @Max(2000) int q
 
 Variants:
 
-- **Text input** (a form field): a text overload `parse(String, String)` that checks the text is a number and then delegates to `parse(String, int)`. With Quarkus, a never-called private constructor `FlowerOrder(String, String)` carries `@NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number")` on the quantity; the full code is in [Validation with Quarkus: The domain value](quarkus.md#the-domain-value). Rules: [Text input](README.md#text-input).
+- **Text input** (a form field, a field of a Text wire type): a text overload `parse(String, String)` that checks the text is a number and then delegates to `parse(String, int)`. With Quarkus, a never-called private constructor `FlowerOrder(String, String)` carries `@NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number")` on the quantity; the full code is in [Validation with Quarkus: The domain value](quarkus.md#the-domain-value). Rules: [Text input](README.md#text-input).
 - **A list of items, all or nothing**: parse each item, then an aggregate `parse(List<ParsedItem>)` that is valid only if every item is ([Lists](README.md#lists); the demo's `Purchase` and `PurchaseItem`).
 - **Other component types** work the same way, e.g. a nested domain value constrained `@NotNull` (the demo's `@NotNull Replenished location` in `StockRequest`).
 
@@ -117,9 +117,34 @@ So messages that do not deserialize, and `UnprocessableMessageException`s, go to
 
 ### JSON API
 
-The client waits, so invalid input is a `400` with the violations. The wire type is **bare**: no constraints, no `@Valid`. It checks only its own structure, so a missing field is reported as missing, not as a domain violation of its default value. Rules and the two realisations (the Scaffolder's all-text DTO, the demo's JSON numbers): [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md).
+The client waits, so invalid input is a `400` with the violations. The wire type is **bare**: no constraints, no `@Valid`. A missing field must be reported as missing, not as a domain violation of its default value. Use a Text wire type ([why](README.md#typed-or-text-wire-type)): every value field is a `String`, and the text overload of `parse()` checks it. With the alternative, a Typed wire type, the request record checks its own structure. Rules and the two realisations (the Scaffolder's Text wire type, the demo's Typed wire type): [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md).
 
-With Quarkus, the demo's way: a request record with a boxed `Integer`, so a missing value stays `null`:
+With Quarkus, the recommended way: a request record with every value field as text, and the text overload of `parse()`:
+
+```java
+public record FlowerOrderRequest(String productName, String quantity) {
+}
+```
+
+```java
+@POST
+@Path("/order-flowers")
+@Consumes(MediaType.APPLICATION_JSON)
+@Produces(MediaType.APPLICATION_JSON)
+public Response orderFlowers(FlowerOrderRequest request) {
+    logReceived("FLOWERS_ORDER_RECEIVED", request);
+    if (request == null) return badRequest(List.of(BODY_REQUIRED));
+    return switch (FlowerOrder.parse(request.productName(), request.quantity())) {
+        case ParsedFlowerOrder.Invalid invalid -> badRequest(messagesOf(invalid.violations()));
+        case FlowerOrder order -> {
+            flowersHandler.order(order);
+            yield Response.noContent().build();
+        }
+    };
+}
+```
+
+The alternative, the demo's way (Typed wire type): a request record with a boxed `Integer`, so a missing value stays `null`:
 
 ```java
 public record FlowerOrderRequest(String productName, Integer quantity) implements OrderRequest {
@@ -152,7 +177,7 @@ public Response orderFlowers(FlowerOrderRequest request) {
 }
 ```
 
-Added to an existing resource class (the demo's `ProductApiReceiver`), the method gets strict JSON reading and the deserialization-error mappers for free. A **new** resource class that accepts JSON bodies needs `@CustomDeserialization(StrictJsonReader.class)` on the class and copies of the two `@ServerExceptionMapper` methods, which work only resource-local. Without them, `"5"` is silently accepted as `5`, and bad JSON gets Quarkus's default error body instead of a JSON array.
+Added to an existing resource class (the demo's `ProductApiReceiver`), the method gets the unreadable-body mappers (and, with a Typed wire type, strict JSON reading) for free. A **new** resource class that accepts JSON bodies needs its own copies of the two `@ServerExceptionMapper` methods, which work only resource-local ([Both: a body that cannot be read](../../technologies/http-jsonapi/validation.md#both-a-body-that-cannot-be-read)); with a Typed wire type also `@CustomDeserialization(StrictJsonReader.class)` on the class. Without them, bad JSON gets Quarkus's default error body instead of the API's, and with a Typed wire type `"5"` is silently accepted as `5`.
 
 ### HTML form
 
@@ -203,11 +228,11 @@ Nothing to add to the architecture tests: they find every `Parsed…` type by th
 - [ ] `Xxx` with its constraints, implementing `ParsedXxx`
 - [ ] `ParsedXxx`, sealed, with `Invalid(Set<ConstraintViolation<Xxx>>)`, in its own file
 - [ ] validation through the shared constructor validation (`ConstructorValidation`), a throwing constructor, `parse()`
-- [ ] a text overload if the input comes from a form
+- [ ] a text overload if the input comes from a form or a Text wire type
 - [ ] Handler and SPI methods take `Xxx`; a check that depends on state returns a sealed outcome
 - [ ] the Receiver logs `<OP>_RECEIVED` first, then switches over `parse()`
 - [ ] Kafka: `UnprocessableMessageException` for unprocessable messages, `@Retry` that aborts on it, the dead-letter configuration
-- [ ] JSON API: a bare wire type that reports its structure errors; on a new resource, the strict reader and the mappers
+- [ ] JSON API: a bare wire type (Text: every value field a `String`; Typed: it reports its structure errors); on a new resource, the two unreadable-body mappers (and, if Typed, the strict reader)
 - [ ] HTML form: fields as text, a `400` that shows the errors
 - [ ] the constraint library declared in every new module that uses it
 - [ ] tests for `parse()`, for each boundary's invalid branch, and for the Dead-letter topic

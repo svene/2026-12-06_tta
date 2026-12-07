@@ -36,7 +36,9 @@ public record Xxx(@NotBlank String productName, @Min(1) @Max(2000) int quantity)
 
 Plus, where input arrives as text, a never-invoked `private Xxx(String, String)` constructor with
 `@Pattern(message = "must be a number")` and a `parse(String, String)` overload
-([step 12](12-html-form-text.md)). And for a list, an aggregate whose `parse()` takes the parsed
+([step 12](12-html-form-text.md)). A JSON API reads its body into a Text wire type and calls the
+same overload ([step 11](11-json-structure-errors.md)), though the contract still promises a number.
+And for a list, an aggregate whose `parse()` takes the parsed
 items and is all-or-nothing ([step 13](13-multi-item-purchase.md)).
 
 Every Receiver looks the same:
@@ -60,13 +62,13 @@ What happens to each kind of bad input, at each boundary:
 
 | Layer | Example | Kafka consumer | JSON API | HTML form |
 |---|---|---|---|---|
-| **Transport** | invalid JSON, `"quantity": "abc"` | dead-letter topic (SmallRye) | `400`, resource-local exception mapper | — (everything is text) |
+| **Transport** | invalid JSON; on Kafka also `"quantity": "abc"` | dead-letter topic (SmallRye) | `400`, resource-local exception mapper | — (everything is text) |
 | | Avro channel: not Avro, unknown schema id | dead-letter topic (SmallRye) | — | — |
 | | tombstone, `"items": null` | `UnprocessableMessageException` → dead-letter topic | — | — |
 | | database down | `@Retry`, then stop the channel without committing | `500` | `500` |
 | | Avro channel: schema registry down | `SchemaRegistryFailureHandler`: retry, then stop the channel without committing | — | — |
-| **Structure** | missing body or field | JSON: covered by the transport row; Avro: the schema | `400` from `structureErrors()` | — |
-| **Domain constraints** | blank name, quantity `-5`, `"abc"` in a form | audit-log `INVALID`, next message | `400` from the `Invalid` branch | `400` HTML fragment below the form |
+| **Structure** | missing body or field | JSON: covered by the transport row; Avro: the schema | Text wire type: the domain row, except a missing body or list (`400` from `structureErrors()`) | — |
+| **Domain constraints** | blank name, quantity `-5`, `"abc"` in a form or a Text wire type | audit-log `INVALID`, next message | `400` from the `Invalid` branch | `400` HTML fragment below the form |
 | **Business rules** | not enough stock | cashpoint: sell, cap at 0, log `STOCK_DISCREPANCY` | `409 Conflict` | shop page with `409` and the shortages |
 
 Read the table by rows to see one layer handled at different boundaries, and by columns to see one
@@ -89,7 +91,6 @@ waiting for the answer.
 | `failure-strategy=dead-letter-queue` alone | Sends transient failures to the DLQ too | [8](08-transient-failures.md) |
 | `@Valid` on the HTTP request record | The constraints exist twice | [9](09-http-declarative-valid.md) |
 | Deserializing JSON directly into the domain record | Validation failures become `500`s | [10](10-http-same-parse.md) |
-| `String` fields in the JSON request record | Puts "quantity is a string" into the API contract | [11](11-json-structure-errors.md) |
 | `Invalid(List<String>)`, or a third case `Unparseable`, for text input | Loses path and value / every `switch` must handle a case it can't get | [12](12-html-form-text.md) |
 | Stock as a `ConstraintViolation` | Depends on state; must be decided atomically; it is a `409`, not a `400` | [14](14-business-rules.md) |
 | A shared `Validated<T>` helper for the HTTP Receivers | More types and plumbing than the two-branch `switch` it would replace | — |
