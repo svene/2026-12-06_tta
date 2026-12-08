@@ -101,7 +101,7 @@ It also used three small devices the scaffolder does not carry:
 
 ### The extension
 
-- **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently.
+- **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently. Because the header admits `application/json`, the server's global mappers answer the view models' `404`, `405` and `5xx` as problem details ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)); without it they would be HTML error pages, which the next rule cannot recognise. Rows 9 and 10 below therefore depend on each other.
 - **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text.
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
 

@@ -137,7 +137,7 @@ public Response mapWebApplicationException(WebApplicationException e) {
 - The event is `JSON_UNREADABLE`, at WARN. There is no `<OP>_RECEIVED` before it, because the method never ran.
 - The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException`, such as a `404` or `405`, keeps its own response; it must not return `null`, which Quarkus answers with `204`.
 - An empty body and a JSON `null` don't fail in Jackson: they reach the method as `null` and get `must not be empty` there.
-- An architecture test requires both mappers in every class of the module that has a method with a request body.
+- An architecture test requires both mappers in every class of the module that has a method with a request body (`json_api_receivers_map_unreadable_bodies`, [Validation with Quarkus](../../techniques/validation/quarkus.md#validationarchitecturetest)).
 
 These mappers handle *deserialization*, which is not validation. Validation still has no exception mapper; the `switch` handles it.
 
