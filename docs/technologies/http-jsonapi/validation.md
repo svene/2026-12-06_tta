@@ -20,7 +20,7 @@ public Response accept(ReservationJson request) {
     return switch (Reservation.parse(request.name(), request.persons())) {
         case Reservation reservation -> Response.status(Response.Status.CREATED)
                 .entity(new AcceptedJson(reservationHandler.accept(reservation))).build();
-        case ParsedReservation.Invalid invalid -> ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", invalid.violations());
+        case ParsedReservation.Invalid invalid -> ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", FieldViolation.of(invalid.violations()));
     };
 }
 ```
@@ -116,7 +116,7 @@ The `400` body is a plain JSON array of messages, e.g. `["must not be blank"]` (
 
 Invalid JSON, and an object or an array where a single value belongs, fail in Jackson with either wire type; with a Typed wire type, a value of the wrong JSON type joins them. They happen before the method runs, so an exception mapper is the only place to catch them. Without one, the client gets Quarkus's `{"objectName":…,"line":…}` body, or an empty `400` for invalid JSON: not problem details.
 
-Every Receiver that reads a JSON body declares two `@ServerExceptionMapper` methods. Declared *inside* the resource class, they apply to that class only; outside it, or in a base class, Quarkus applies them to every resource, including the HTML and view-model modules, so don't move them there. They delegate to a shared `JsonInputErrors`, which builds the message from the exception's JSON path:
+Every Receiver that reads a JSON body declares two `@ServerExceptionMapper` methods, with or without the validation Technique: an unreadable body is a transport failure, not a validation. Declared *inside* the resource class, they apply to that class only; outside it, or in a base class, Quarkus applies them to every resource, including the HTML and view-model modules, so don't move them there. They delegate to a shared `JsonInputErrors`, which builds the message from the exception's JSON path:
 
 ```java
 // Deserialization errors: the body never reached this class's methods. Not validation.
@@ -135,9 +135,9 @@ public Response mapWebApplicationException(WebApplicationException e) {
 
 - The answer goes through the same `ProblemResponse.invalidInput` as the invalid branch, so it is the same problem type, with `errors` entries `{"detail": "must be valid JSON", "pointer": "#"}`, `{"detail": "must be a single value", "pointer": "#/persons"}`, and `{"detail": "must be a single value", "pointer": "#"}` for a top-level array. `JsonInputErrors` returns `FieldViolation`s, their path taken from the exception's JSON path; the whole body has the empty path. With the Text wire type, the message speaks of the contract, not of the Java type: an object in `persons` is not "must be a string" to a client promised a number.
 - The event is `JSON_UNREADABLE`, at WARN. There is no `<OP>_RECEIVED` before it, because the method never ran.
-- The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException`, such as a `404` or `405`, keeps its own response; it must not return `null`, which Quarkus answers with `204`.
+- The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException` the Receiver class throws, such as a `NotFoundException`, is answered by the same code as the global mappers, so it is problem details too; returning `e.getResponse()` would give an empty body. It must not return `null`, which Quarkus answers with `204`.
 - An empty body and a JSON `null` don't fail in Jackson: they reach the method as `null` and get `must not be empty` there.
-- An architecture test requires both mappers in every class of the module that has a method with a request body (`json_api_receivers_map_unreadable_bodies`, [Validation with Quarkus](../../techniques/validation/quarkus.md#validationarchitecturetest)).
+- An architecture test requires both mappers in every class of the module that has a method with a request body (`json_api_receivers_map_unreadable_bodies`, in every project's [architecture test](../../architecture/quarkus-maven.md#architecture-tests)).
 
 These mappers handle *deserialization*, which is not validation. Validation still has no exception mapper; the `switch` handles it.
 

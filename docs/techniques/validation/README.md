@@ -167,8 +167,8 @@ The rules that can be checked in the build are checked in the build. The archite
 | every domain value has a static `parse()` returning its `ParsedXxx` | | yes |
 | every domain value validates with the shared constructor validation | no hand-written checks | yes |
 | inbound adapters map violations only through the shared mappers | | yes |
-| a JSON API answers errors only through its shared problem details builder | `400` and `409` | yes (sees the status constants, not a literal `400`) |
-| every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets problem details too | yes |
+| a JSON API answers errors only through its shared problem details builder | `400` and `409`; a rule of the architecture, so it holds without this Technique too | yes (sees the status constants, not a literal `400`) |
+| every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets problem details too; a rule of the architecture, as the row above | yes |
 | the validation architecture test is not disabled | fix the code, never switch the test off | yes |
 | core declares its validator dependency itself | | yes |
 | the project README links the validation guide | | yes |

@@ -1,8 +1,6 @@
 # HTTP with a JSON API
 
-A [Technology](../../../GLOSSARY.md#the-architecture): HTTP requests and responses with JSON bodies, for scripts, tests, other systems and separate frontends. It brings the [Technology module](../../../GLOSSARY.md#structure) `inbound-http-jsonapi`.
-- [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html), Problem Details for HTTP APIs.
-- Spring Framework reference, [Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) (`ProblemDetail`). Calling another system's JSON API is a different Technology, an outbound HTTP client (`outbound-httpclient` in the demo).
+A [Technology](../../../GLOSSARY.md#the-architecture): HTTP requests and responses with JSON bodies, for scripts, tests, other systems and separate frontends. It brings the [Technology module](../../../GLOSSARY.md#structure) `inbound-http-jsonapi`. Calling another system's JSON API is a different Technology, an outbound HTTP client (`outbound-httpclient` in the demo).
 
 ## What it is
 
@@ -19,9 +17,7 @@ flowchart LR
 ```
 
 - **Receiver** (`inbound-http-jsonapi`): a JAX-RS resource with thin methods. It maps the request body (the module's own [Wire type](../../../GLOSSARY.md#validation), a record) to domain values, calls one Handler and maps the result to a response. It never calls an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
-- **Wire types belong to the module.** The request and response records are the wire format and stay in `inbound-http-jsonapi`.
-- [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html), Problem Details for HTTP APIs.
-- Spring Framework reference, [Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) (`ProblemDetail`). No JSON type appears in `core`.
+- **Wire types belong to the module.** The request and response records are the wire format and stay in `inbound-http-jsonapi`. No JSON type appears in `core`.
 - **One Handler, many Receivers.** The same Handler usually serves an HTML Receiver too ([architecture: One Handler, many Receivers](../../architecture/README.md#one-handler-many-receivers)).
 
 ## Rules
@@ -29,6 +25,7 @@ flowchart LR
 - A Receiver method maps, calls one Handler, and builds its response itself. The response status is part of the method, not of an exception mapper.
 - Invalid input is a `400` with the violations. With the [validation Technique](../../techniques/validation/), see [HTTP JSON API with validation](validation.md).
 - Every error is [Problem details](../../../GLOSSARY.md#http-errors) ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), described below.
+- Every Receiver that reads a JSON body declares the two unreadable-body mappers, with or without the validation Technique ([HTTP JSON API with validation: a body that cannot be read](validation.md#both-a-body-that-cannot-be-read)).
 
 ### Errors are problem details
 
@@ -38,7 +35,7 @@ Every `4xx` and `5xx` the API answers has the content type `application/problem+
 |---|---|---|---|---|
 | invalid input (violations, unreadable body) | `400` | `<base>/invalid-input` | `Invalid input` | `errors` |
 | a [Business rule](../../../GLOSSARY.md#validation) rejects the request | `409` | one per rule, e.g. `<base>/insufficient-stock` | e.g. `Insufficient stock` | the rule's data, e.g. `shortages` |
-| no such resource, method not allowed, server error | `404`, `405`, `500` | `about:blank` | the HTTP reason phrase | none |
+| any other error: no such resource, method not allowed, not acceptable, unsupported media type, server error | `404`, `405`, `406`, `415`, …, `500` | `about:blank` | the HTTP reason phrase | none |
 
 ```json
 {
@@ -55,15 +52,13 @@ Every `4xx` and `5xx` the API answers has the content type `application/problem+
 - **`errors`** holds one entry per violation: `detail` is its message, `pointer` a JSON Pointer in URI-fragment form to the offending value in the request body (`#/persons`, `#/items/1/quantity`; `#` for the whole body). Entries are sorted by pointer, then detail, so the body is stable for tests.
 - **Problem types are a small closed set.** `about:blank` for every error whose status says it all; one of the application's own absolute URIs for invalid input and for each Business rule, so a client switches on `type`, never on text. A URI is a configured base plus a name (`https://example.org/problems/invalid-input`); no page needs to exist at it, but it never changes once published. The `409`'s data goes into extension members named after the rule.
 - **`detail` only where the type does not explain the problem.** Invalid input has none: its `title` and `errors` say it all. `instance` is not used.
-- **The Receiver builds its `400` and `409` itself**, through one shared builder that logs the operation at WARN and takes the status from the type. Only errors no Receiver method sees are answered by exception mappers: an unreadable body ([HTTP JSON API with validation](validation.md#both-a-body-that-cannot-be-read)) and the global `404`, `405` and `500`.
-- **The global mappers answer problem details only to a JSON caller**, one whose `Accept` header admits `application/json` or `application/problem+json`. They apply to every resource of the application, so a module that serves HTML keeps its own error pages. The [view models](../http-json-vm/) are such a JSON caller: their `404`, `405` and `5xx` are problem details too.
+- **The Receiver builds its `400` and `409` itself**, through one shared builder that logs the operation at WARN and takes the status from the type. Only errors no Receiver method sees are answered by exception mappers: an unreadable body ([HTTP JSON API with validation](validation.md#both-a-body-that-cannot-be-read)) and, through the global mappers, every other `4xx` and `5xx`.
+- **The global mappers answer problem details only to a JSON caller**, one whose `Accept` header names `application/json` or `application/problem+json`. A wildcard (`*/*`, `application/*`) does not count: browsers send `*/*` next to `text/html`, and curl sends it alone, so both get the server's default error response. A JSON caller sends `application/json`; one that accepts only `application/problem+json` gets a `406` (as problem details) from every endpoint that answers `application/json`. The global mappers apply to every resource of the application, so a module that serves HTML keeps its own error pages. The [view models](../http-json-vm/) are such a JSON caller: their `404`, `405` and `5xx` are problem details too.
 - Status codes stay as they are: `400` for invalid input, never `422`; `409` for a Business rule.
 
 ### Quarkus
 
-The types live in the [Cross slice](../../../GLOSSARY.md#structure) `cross.jsonapi` of `inbound-http-jsonapi`.
-- [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html), Problem Details for HTTP APIs.
-- Spring Framework reference, [Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) (`ProblemDetail`). They are written by hand, without a problem-details library: the Quarkiverse `quarkus-resteasy-problem` extension builds problems from thrown exceptions, which clashes with the Receiver building its response itself (see the ADR). Spring's `ProblemDetail` is the equivalent there, with the same members.
+The types live in the [Cross slice](../../../GLOSSARY.md#structure) `cross.jsonapi` of `inbound-http-jsonapi`. They are written by hand, without a problem-details library: the Quarkiverse `quarkus-resteasy-problem` extension builds problems from thrown exceptions, which clashes with the Receiver building its response itself (see the ADR). Spring's `ProblemDetail` is the equivalent there, with the same members.
 
 ```java
 // the body
@@ -83,20 +78,21 @@ public enum ProblemType {
 ```java
 // in a Receiver method
 case Invalid<Reservation> invalid ->
-    ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", invalid.violations());       // 400
+    ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", FieldViolation.of(invalid.violations()));  // 400
 case Rejected(var shortages) ->
     ProblemResponse.of(LOG, "PURCHASE_REJECTED", ProblemType.INSUFFICIENT_STOCK,
                        Map.of("shortages", shortages));                                   // 409
 ```
 
 - `ProblemResponse` builds the `jakarta.ws.rs.core.Response` with `application/problem+json`, logs `<OP>_…` at WARN on the Receiver's logger, and turns each `FieldViolation` into a `ProblemDetail.Error`, its pointer made from the violation's path. A null `detail`, `instance` or empty extension map is left out of the JSON.
-- The global mappers (`NotFoundException`, `NotAllowedException`, any other `Throwable` as `500`) live once per application, in the assembly module, and check the request's `Accept` header before answering. The `500` logs the exception; its body never contains it.
+- The global mappers (`NotFoundException`, `NotAllowedException`, any other `WebApplicationException` with its own status, any other `Throwable` as `500`) live once per application, in the assembly module, and check the request's `Accept` header before answering. The `500` logs the exception; its body never contains it. A `405` never reaches a resource-local mapper: JAX-RS decides it before it matches the class.
+- A project without the validation Technique still has `FieldViolation` in `core`, without the `ConstraintViolation` mapping, because `ProblemResponse` takes it; the validation Technique adds `FieldViolation.of(violations)` ([Validation with Quarkus](../../techniques/validation/quarkus.md#the-shared-plumbing)).
 
 ## Testing
 
-A `@QuarkusTest` per Receiver in the assembly module, driving it over HTTP (RestAssured with Quarkus). It covers the valid request and every way the request can be rejected, with the exact body and the content type `application/problem+json`. One test per global mapper checks an unknown path (`404`), a wrong method (`405`) and that an HTML request is left alone.
+A `@QuarkusTest` per Receiver in the assembly module, driving it over HTTP (RestAssured with Quarkus). It covers the valid request and every way the request can be rejected, with the exact body and the content type `application/problem+json`. One test per global mapper checks an unknown path (`404`), a wrong method (`405`), a `500` that hides its exception, and that an HTML request and a `*/*` request are left alone.
 
-An [architecture test](../../techniques/validation/quarkus.md#validationarchitecturetest) checks that a JSON API Receiver answers errors only through `ProblemResponse`.
+Two rules of every project's [architecture test](../../architecture/quarkus-maven.md#architecture-tests) check that a JSON API answers errors only through `ProblemResponse` and that every Receiver reading a JSON body declares the unreadable-body mappers.
 
 ## Trade-offs
 

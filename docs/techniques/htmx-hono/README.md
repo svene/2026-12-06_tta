@@ -102,7 +102,23 @@ It also used three small devices the scaffolder does not carry:
 ### The extension
 
 - **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently. Because the header admits `application/json`, the server's global mappers answer the view models' `404`, `405` and `5xx` as problem details ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)); without it they would be HTML error pages, which the next rule cannot recognise. Rows 9 and 10 below therefore depend on each other.
-- **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text.
+- **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text. htmx 4 swaps a `4xx` body by default, and `htmx.config.noSwap` keys on the status only: `4xx` there would also stop the `400` form envelope. So `htmx_after_request` sets `ctx.swap = "none"` when the content type is `application/problem+json`, and returns normally. Returning `false` would cancel the event, so `htmx:after:request` listeners and `htmx:response:error` would not fire. A `5xx` stays in `noSwap`. Verified with htmx 4.0.2:
+
+  ```ts
+  htmx_after_request: (elt: Element, detail: any) => {
+      const ctx = detail.ctx;
+      const status: number = ctx.response?.status ?? 0;
+      if (status >= 500) { failed(elt, `Server error (${status}). Please try again.`); return; }
+      const contentType: string = ctx.response?.headers?.get?.("content-type") ?? "";
+      if (contentType.includes("application/problem+json")) {
+          ctx.swap = "none";
+          failed(elt, `Request failed (${status}). Please try again.`);
+          return;
+      }
+      succeeded(elt);
+      // … render the envelope
+  },
+  ```
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
 
 Three properties of htmx 4 shape it:
@@ -150,7 +166,7 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the brow
 |---|---|---|---|
 | 8 | `String(` on a template result outside `render.ts` | minor | build |
 | 9 | the extension no longer sets `Accept` in `htmx_config_request` | major | build |
-| 10 | `5xx` missing from `htmx.config.noSwap`, a problem details response swapped, or no `#error-banner` in `index.html` | major | build (the problem details rule: review) |
+| 10 | `5xx` missing from `htmx.config.noSwap`, a problem details response swapped, or no `#error-banner` in `index.html` | major | build; the problem details rule only partly: the build sees that the extension names `application/problem+json` and sets the swap to `none`, review that one guards the other |
 | 11 | `index.html` does not link the vendored Bulma at its versioned path, or loads it from a CDN, unless the project deliberately uses another CSS framework | minor | build: a Bulma link that is not the vendored path; review: no Bulma and no deliberate other framework |
 | 12 | `index.html` loads the bundle before htmx, or either `<script>` is `defer`, `async` or a module | major | build |
 | 13 | a dev-reload bean not limited to the dev profile | major | build |

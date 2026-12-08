@@ -135,7 +135,7 @@ public Response orderFlowers(FlowerOrderRequest request) {
     LOG.infof("FLOWERS_ORDER_RECEIVED %s", request);
     if (request == null) return ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_INVALID", List.of(new FieldViolation(List.of(), "must not be empty")));
     return switch (FlowerOrder.parse(request.productName(), request.quantity())) {
-        case ParsedFlowerOrder.Invalid invalid -> ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_INVALID", invalid.violations());
+        case ParsedFlowerOrder.Invalid invalid -> ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_INVALID", FieldViolation.of(invalid.violations()));
         case FlowerOrder order -> {
             flowersHandler.order(order);
             yield Response.noContent().build();
