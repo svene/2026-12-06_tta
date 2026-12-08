@@ -36,26 +36,47 @@ public final class ConstructorValidation {
 }
 ```
 
-`FieldViolation` is the one mapper every boundary uses. The field is the last node of the property path (`persons` for `Reservation.persons`); the order is by field, then message, so the output is stable.
+`FieldViolation` is the one mapper every boundary uses. Its path names the offending value from the input's root: the parameter's name (`persons` for `Reservation.persons`), and in a list the list's name and the item's index in front (`items`, `1`, `quantity`). The constructor node Bean Validation puts first is dropped. The field is the path's last node; forms and the Kafka log use it, the JSON API turns the whole path into a JSON Pointer. The order is by path, then message, so the output is stable.
 
 ```java
-public record FieldViolation(String field, String message) {
+public record FieldViolation(List<String> path, String message) {
     private static final Comparator<FieldViolation> ORDER =
-        Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::message);
+        Comparator.comparing((FieldViolation v) -> String.join("/", v.path()))
+                  .thenComparing(FieldViolation::message);
 
     public static List<FieldViolation> of(Set<? extends ConstraintViolation<?>> violations) {
         return violations.stream().map(FieldViolation::of).sorted(ORDER).toList();
     }
 
+    /** The violations of item {@code index} of the list {@code list}, e.g. items/1/quantity. */
+    public static List<FieldViolation> ofItem(String list, int index, List<FieldViolation> violations) {
+        return violations.stream()
+            .map(v -> new FieldViolation(prefixed(List.of(list, String.valueOf(index)), v.path()), v.message()))
+            .sorted(ORDER).toList();
+    }
+
+    public String field() {
+        return path.isEmpty() ? "" : path.getLast();
+    }
+
     private static FieldViolation of(ConstraintViolation<?> violation) {
-        String field = "";
-        for (Path.Node node : violation.getPropertyPath()) field = node.getName();
-        return new FieldViolation(field, violation.getMessage());
+        List<String> path = new ArrayList<>();
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getKind() == ElementKind.CONSTRUCTOR || node.getKind() == ElementKind.METHOD) continue;
+            path.add(node.getName());
+        }
+        return new FieldViolation(List.copyOf(path), violation.getMessage());
+    }
+
+    private static List<String> prefixed(List<String> prefix, List<String> path) {
+        return Stream.concat(prefix.stream(), path.stream()).toList();
     }
 }
 ```
 
-On top of it, each inbound module has its own shape: `ViolationJson` and `BadRequest` in the JSON API ([HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md)), `FormErrors` in the JSON view models ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#scaffolder-the-form-again-with-its-errors)), and the log line in the Kafka Receiver ([Kafka with validation](../../technologies/kafka/validation.md)).
+Before [ADR 0003](../../adr/0003-http-errors-are-problem-details.md) it was `FieldViolation(String field, String message)`, with only the last node; that was enough for a flat body but could not name an item in a list.
+
+On top of it, each inbound module has its own shape: `ProblemDetail`, `ProblemType` and `ProblemResponse` in the JSON API ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)), `FormErrors` in the JSON view models ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#scaffolder-the-form-again-with-its-errors)), and the log line in the Kafka Receiver ([Kafka with validation](../../technologies/kafka/validation.md)).
 
 ## The domain value
 
@@ -142,7 +163,7 @@ ArchUnit, set up like the project's `ArchitectureTest`: the project's own JARs a
 | `domain_values_have_a_static_parse` | every domain value has a `public static parse(…)` returning its `Parsed…` interface |
 | `domain_values_validate_with_constructor_validation` | every domain value calls `ConstructorValidation.validateParameters` |
 | `inbound_adapters_map_violations_through_the_shared_mappers` | no inbound class accesses `ConstraintViolation` or `jakarta.validation.Path…` |
-| `json_api_answers_bad_requests_through_bad_request` | in `inbound-http-jsonapi`, only `BadRequest` uses `Response.Status.BAD_REQUEST` or constructs a `BadRequestException`; a literal `status(400)` is not seen |
+| `json_api_answers_errors_through_problem_response` | in `inbound-http-jsonapi`, only `ProblemResponse` uses `Response.Status.BAD_REQUEST` or `CONFLICT`, constructs a `BadRequestException`, or names `application/problem+json`; a literal `status(400)` is not seen. Before ADR 0003 it was `json_api_answers_bad_requests_through_bad_request`, with `BadRequest` |
 
 Every rule's `.because(…)` points to the project README's validation link. The demo has only the first rule, inside its `ArchitectureTest`, with the same module predicate (and `.because("untrusted input must go through parse(), see validation.md")`); an earlier version selected classes by the name `…Receiver` and missed their helpers ([history 6](tutorial/06-enforcing-parse.md)). Its sibling rule `inbound_adapters_do_not_use_spis` uses the same predicate.
 

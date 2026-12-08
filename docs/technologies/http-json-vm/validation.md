@@ -6,11 +6,11 @@ How the [validation Technique](../../techniques/validation/) applies at an [acti
 
 | Boundary | Synchronous caller? | The invalid branch |
 |---|---|---|
-| HTTP, JSON API | yes, the client | answers `400` with the violations ([HTTP JSON API with validation](../http-jsonapi/validation.md)) |
+| HTTP, JSON API | yes, the client | answers `400` with the violations as [Problem details](../../../GLOSSARY.md#http-errors) ([HTTP JSON API with validation](../http-jsonapi/validation.md)) |
 | HTTP, JSON view models | yes, the browser | answers `400` with an envelope that renders the errors |
 | Kafka | no, nobody to reject a message to | records the message with its violations, then skips it ([Kafka with validation](../kafka/validation.md)) |
 
-The user is waiting, so the request is rejected, with `400`, never `422`. Unlike the JSON API, the body is not a violation report but an [Envelope](../../../GLOSSARY.md#ui): the browser renders it like any component route, with no error handling of its own. htmx 4 swaps `4xx` responses by default, so the envelope lands in the request's target.
+The user is waiting, so the request is rejected, with `400`, never `422`. Unlike the JSON API, the body is not problem details but an [Envelope](../../../GLOSSARY.md#ui): the browser renders it like any component route, with no error handling of its own. htmx 4 swaps `4xx` responses by default, so the envelope lands in the request's target. Every other error of the view models is problem details, which the browser never swaps ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)).
 
 **Form input is text.** An action takes its fields as `@FormParam String` and calls the domain's text overload, `parse(String, String)`. An `int` form parameter would make the framework answer a bare `400` before the method runs, for `"abc"` and for an empty field, so the user would see no message. As text, `"abc"` reaches `parse()` and becomes "must be a number" for that field, and a blank one "must not be blank". A missing field arrives as `null`, and `@NotBlank` reports it.
 

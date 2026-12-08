@@ -117,7 +117,7 @@ So messages that do not deserialize, and `UnprocessableMessageException`s, go to
 
 ### JSON API
 
-The client waits, so invalid input is a `400` with the violations. The wire type is **bare**: no constraints, no `@Valid`. A missing field must be reported as missing, not as a domain violation of its default value. Use a Text wire type ([why](README.md#typed-or-text-wire-type)): every value field is a `String`, and the text overload of `parse()` checks it. With the alternative, a Typed wire type, the request record checks its own structure. Rules and the two realisations (the Scaffolder's Text wire type, the demo's Typed wire type): [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md).
+The client waits, so invalid input is a `400` with the violations, as [Problem details](../../../GLOSSARY.md#http-errors) ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)). The wire type is **bare**: no constraints, no `@Valid`. A missing field must be reported as missing, not as a domain violation of its default value. Use a Text wire type ([why](README.md#typed-or-text-wire-type)): every value field is a `String`, and the text overload of `parse()` checks it. With the alternative, a Typed wire type, the request record checks its own structure. Rules and the two realisations (the Scaffolder's Text wire type, the demo's Typed wire type): [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md).
 
 With Quarkus, the recommended way: a request record with every value field as text, and the text overload of `parse()`:
 
@@ -132,10 +132,10 @@ public record FlowerOrderRequest(String productName, String quantity) {
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public Response orderFlowers(FlowerOrderRequest request) {
-    logReceived("FLOWERS_ORDER_RECEIVED", request);
-    if (request == null) return badRequest(List.of(BODY_REQUIRED));
+    LOG.infof("FLOWERS_ORDER_RECEIVED %s", request);
+    if (request == null) return ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_INVALID", List.of(new FieldViolation(List.of(), "must not be empty")));
     return switch (FlowerOrder.parse(request.productName(), request.quantity())) {
-        case ParsedFlowerOrder.Invalid invalid -> badRequest(messagesOf(invalid.violations()));
+        case ParsedFlowerOrder.Invalid invalid -> ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_INVALID", invalid.violations());
         case FlowerOrder order -> {
             flowersHandler.order(order);
             yield Response.noContent().build();
@@ -144,7 +144,7 @@ public Response orderFlowers(FlowerOrderRequest request) {
 }
 ```
 
-The alternative, the demo's way (Typed wire type): a request record with a boxed `Integer`, so a missing value stays `null`:
+The alternative, the demo's way (Typed wire type): a request record with a boxed `Integer`, so a missing value stays `null`. The demo's `badRequest` answers a plain array of messages; it predates ADR 0003, so a new API built this way answers problem details through `ProblemResponse` instead:
 
 ```java
 public record FlowerOrderRequest(String productName, Integer quantity) implements OrderRequest {
@@ -177,7 +177,7 @@ public Response orderFlowers(FlowerOrderRequest request) {
 }
 ```
 
-Added to an existing resource class (the demo's `ProductApiReceiver`), the method gets the unreadable-body mappers (and, with a Typed wire type, strict JSON reading) for free. A **new** resource class that accepts JSON bodies needs its own copies of the two `@ServerExceptionMapper` methods, which work only resource-local ([Both: a body that cannot be read](../../technologies/http-jsonapi/validation.md#both-a-body-that-cannot-be-read)); with a Typed wire type also `@CustomDeserialization(StrictJsonReader.class)` on the class. Without them, bad JSON gets Quarkus's default error body instead of the API's, and with a Typed wire type `"5"` is silently accepted as `5`.
+Added to an existing resource class (the demo's `ProductApiReceiver`), the method gets the unreadable-body mappers (and, with a Typed wire type, strict JSON reading) for free. A **new** resource class that accepts JSON bodies needs its own copies of the two `@ServerExceptionMapper` methods, which work only resource-local ([Both: a body that cannot be read](../../technologies/http-jsonapi/validation.md#both-a-body-that-cannot-be-read)); with a Typed wire type also `@CustomDeserialization(StrictJsonReader.class)` on the class. Without them, bad JSON gets Quarkus's default error body instead of problem details, and with a Typed wire type `"5"` is silently accepted as `5`.
 
 ### HTML form
 
@@ -214,7 +214,7 @@ A module whose own classes use the constraint library declares it itself, never 
 | What | Where | Scaffolder | Demo |
 |---|---|---|---|
 | `parse()` accepts and rejects; the constructor throws | core | `ReservationTest`, `OrderTest` | `FruitOrderTest`, `FruitDeliveryTest`, `StockRequestTest` |
-| JSON API: success, `400` with the exact messages, structure errors | assembly module | `ReservationReceiverTest` | `ProductApiReceiverTest` |
+| JSON API: success, `400` problem details with the exact pointers and details, structure errors | assembly module | `ReservationReceiverTest` | `ProductApiReceiverTest` |
 | HTML form: the `400` with its errors | assembly module | `ReservationUiTest` | `AdminReceiverTest` |
 | Kafka: an invalid message is skipped; an unprocessable one goes to the Dead-letter topic; the next one is still processed | assembly module | `OrderMessageReceiverTest` | `KafkaMalformedMessageTest` (add the channel to `ProbeTopics`) |
 | Kafka: a transient failure is retried | assembly module | | `KafkaTransientFailureTest` |

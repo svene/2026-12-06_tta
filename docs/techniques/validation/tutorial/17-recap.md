@@ -116,6 +116,8 @@ exhaustiveness check. For a `switch` with two short branches, that wasn't worth 
 - [HTTP JSON API with validation](../../../technologies/http-jsonapi/validation.md) and
   [HTTP JSON view models with validation](../../../technologies/http-json-vm/validation.md): the
   `400` on each HTTP boundary.
+- [ADR 0003](../../../adr/0003-http-errors-are-problem-details.md): why a JSON API now answers
+  RFC 9457 problem details instead of the message array these steps built.
 
 ---
 

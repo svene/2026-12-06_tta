@@ -31,7 +31,7 @@ The checks form four **layers**. Each runs only if the one before passed, so a c
 
 Validation in the narrow sense is the domain layer. It is the only one with the same mechanism on every boundary. The others are named here so that each failure goes to the right layer:
 
-- **Transport** failures are the Technology's business. On Kafka they are [Unprocessable messages](../../../GLOSSARY.md#messaging) or [Transient failures](../../../GLOSSARY.md#messaging) ([Kafka: Unprocessable and invalid messages](../../technologies/kafka/README.md#unprocessable-and-invalid-messages)). On HTTP an unreadable body (invalid JSON, an object where a single value belongs) is a `400` before the method runs, in the same body format as the other `400`s.
+- **Transport** failures are the Technology's business. On Kafka they are [Unprocessable messages](../../../GLOSSARY.md#messaging) or [Transient failures](../../../GLOSSARY.md#messaging) ([Kafka: Unprocessable and invalid messages](../../technologies/kafka/README.md#unprocessable-and-invalid-messages)). On HTTP an unreadable body (invalid JSON, an object where a single value belongs) is a `400` before the method runs, with the same [Problem details](../../../GLOSSARY.md#http-errors) as the other `400`s.
 - **Structure** errors are the wire type's business. A [Typed wire type](../../../GLOSSARY.md#validation) finds them itself; a [Text wire type](../../../GLOSSARY.md#validation) hands them to the text `parse()`, which reports them with the domain violations ([Typed or text wire type](#typed-or-text-wire-type)). A schema handles them on Kafka with Avro ([With a schema](../../technologies/kafka/validation.md#with-a-schema-avro)).
 - **Business rules** depend on state, so they are decided by the Handler after parsing ([Business rules are not validation](#business-rules-are-not-validation)).
 
@@ -41,7 +41,7 @@ In the [three panels](../../architecture/README.md#the-three-panels), the domain
 |---|---|---|---|
 | Transport | invalid JSON, unknown schema id, tombstone → [Dead-letter topic](../../../GLOSSARY.md#messaging); database down → retry, then stop | invalid JSON, an object or array for a value → `400` | — |
 | Structure | the schema | Typed wire type: `400`, structure errors; Text wire type: in the domain row | — (all fields are text) |
-| Domain | log `<OP>_INVALID`, skip, next message | `400` with the violations | `400` with the form's errors |
+| Domain | log `<OP>_INVALID`, skip, next message | `400` problem details with the violations | `400` with the form's errors |
 | Business | the Handler's outcome, e.g. a capped amount and a logged discrepancy | `409` | `409`, or a hint in the answer |
 
 ## Rules
@@ -87,7 +87,7 @@ An API whose contract has typed fields, such as a JSON API that promises a numbe
 | extra code | a strict reader, messages for deserialization errors, a structure check per wire type | the text overload on each domain value with a non-text component (needed for forms anyway) |
 | a spec generated from the code | shows the contract's types | shows text unless each field states its contract type |
 
-Both handle a body that cannot be read at all (invalid JSON, an object or array where a single value belongs) the same way: a `400` in the API's body format, before the Receiver's method runs. Both accept `"5"` by default, so clients may come to rely on it either way.
+Both handle a body that cannot be read at all (invalid JSON, an object or array where a single value belongs) the same way: a `400` with the same problem details as any other invalid input, before the Receiver's method runs. Both accept `"5"` by default, so clients may come to rely on it either way.
 
 The Typed wire type wins only one row: a spec generated from the code shows the contract's types without help. That doesn't outweigh the rest; with a Text wire type, each field states its contract type once (see [Trade-offs](#trade-offs)). The realisations: [HTTP JSON API: Below the domain](../../technologies/http-jsonapi/validation.md#below-the-domain-missing-and-mistyped-input).
 
@@ -97,7 +97,7 @@ A list of items is parsed item by item, then as a whole:
 
 - Each item is a domain value with its own `parse()` (`PurchaseItem`).
 - The list is a domain value too (`Purchase(List<PurchaseItem>)`). Its `parse(List<ParsedPurchaseItem>)` takes the items' results.
-- Its `Invalid` keeps the violations **by item index**, sorted, and offers messages with the index, e.g. `items[1]: must be greater than or equal to 1`.
+- Its `Invalid` keeps the violations **by item index**, sorted, each with a path that starts with the list and the index (`items`, `1`, `quantity`). A boundary shows it in its own form: a JSON API as the pointer `#/items/1/quantity`, a log or a message as `items[1].quantity: must be greater than or equal to 1`.
 - **All or nothing**: one invalid item makes the whole list invalid. An empty list is valid and does nothing.
 
 Components need not be plain values: a domain value may hold another domain value, constrained as not null.
@@ -112,7 +112,7 @@ A [Business rule](../../../GLOSSARY.md#validation) depends on state, e.g. "only 
 
 - **As a sealed outcome**, not an exception: `PurchaseOutcome = Completed | Rejected(List<Shortage>)`. The Receiver switches over it like over `parse()`.
 - **Atomically**: the Handler checks and changes the state in one transaction, under a lock (in a fixed order, so two requests never deadlock). A check outside the lock races.
-- **With its own answer**: `409` on HTTP, meaning "retry or ask for less", where `400` means "fix the request". Where nobody waits (Kafka), the Handler applies its policy, e.g. it reserves what is available, and records the shortfall.
+- **With its own answer**: `409` on HTTP, meaning "retry or ask for less", where `400` means "fix the request". On a JSON API it is problem details with the rule's own [Problem type](../../../GLOSSARY.md#http-errors) and its data as extension members (`shortages`), so a client switches on the type ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)). Where nobody waits (Kafka), the Handler applies its policy, e.g. it reserves what is available, and records the shortfall.
 
 A Handler may also define the outcome so that it cannot fail, e.g. reserve the minimum of what was asked and what is available, and answer the capped amount.
 
@@ -122,14 +122,14 @@ A Handler may also define the outcome so that it cannot fail, e.g. reserve the m
 
 | Boundary | Caller waiting? | The invalid branch | Page |
 |---|---|---|---|
-| HTTP, JSON API | yes, the client | `400` with the violations | [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md) |
+| HTTP, JSON API | yes, the client | `400` [Problem details](../../../GLOSSARY.md#http-errors) with the violations | [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md) |
 | HTTP, JSON view models | yes, the browser | `400` with an [Envelope](../../../GLOSSARY.md#ui) that renders the errors | [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md) |
 | Kafka | no | log `<OP>_INVALID` with the message and its violations, then skip it | [Kafka with validation](../../technologies/kafka/validation.md) |
 | in-process events | — | none: the data is trusted | [below](#in-process-events) |
 
 - The HTTP status is `400`, never `422`.
 - An [Invalid message](../../../GLOSSARY.md#messaging) is a business rejection: it is skipped, never retried, and not sent to the Dead-letter topic, which is for [Unprocessable messages](../../../GLOSSARY.md#messaging). See [Unprocessable is not invalid](../../technologies/kafka/validation.md#unprocessable-is-not-invalid).
-- Every boundary maps violations to `(field, message)` through **one shared mapper** in core, so the field names and their order are the same on the JSON API, on a form and in the Kafka log. The field is the last node of the violation's path; the order is by field, then message. A boundary adds its own shape on top (a JSON body, a field-to-message map), shared within its module, never written in a Receiver.
+- Every boundary maps violations to `(path, message)` through **one shared mapper** in core, so the names and their order are the same on the JSON API, on a form and in the Kafka log. The path names the value from the input's root (`persons`; `items`, `1`, `quantity` in a list); the field is its last node; the order is by path, then message. A boundary adds its own shape on top (problem details with a JSON Pointer per violation, a field-to-message map), shared within its module, never written in a Receiver.
 
 #### In-process events
 
@@ -142,7 +142,7 @@ For a Technology without a page yet:
 1. **Is the input untrusted?** If not, no parsing is needed.
 2. **Keep the wire type bare** in the inbound Technology module, with no constraints; text stays text.
 3. **Separate unprocessable from invalid**: input that cannot be read goes to the Technology's error path; input that can be read goes to `parse()`.
-4. **Is a caller waiting?** Yes: reject, through the shared mapper and one shared bad-request builder for the module. No: log and skip; or dead-letter it if it must be kept. Never retry an invalid input: it fails the same way again.
+4. **Is a caller waiting?** Yes: reject, through the shared mapper and one shared error builder for the module (on HTTP, problem details). No: log and skip; or dead-letter it if it must be kept. Never retry an invalid input: it fails the same way again.
 5. **Log** as below.
 6. **Test** valid input, each violation, and unprocessable input.
 
@@ -167,8 +167,8 @@ The rules that can be checked in the build are checked in the build. The archite
 | every domain value has a static `parse()` returning its `ParsedXxx` | | yes |
 | every domain value validates with the shared constructor validation | no hand-written checks | yes |
 | inbound adapters map violations only through the shared mappers | | yes |
-| a JSON API answers `400` only through its shared bad-request builder | | yes (sees the status constant, not a literal `400`) |
-| every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets the API's body format | yes |
+| a JSON API answers errors only through its shared problem details builder | `400` and `409` | yes (sees the status constants, not a literal `400`) |
+| every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets problem details too | yes |
 | the validation architecture test is not disabled | fix the code, never switch the test off | yes |
 | core declares its validator dependency itself | | yes |
 | the project README links the validation guide | | yes |

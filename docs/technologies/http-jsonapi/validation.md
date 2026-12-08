@@ -6,21 +6,21 @@ How the [validation Technique](../../techniques/validation/) applies at a [JSON 
 
 | Boundary | Synchronous caller? | The invalid branch |
 |---|---|---|
-| HTTP | yes, the client | answers `400` with the violations |
+| HTTP | yes, the client | answers `400` with the violations, as [Problem details](README.md#errors-are-problem-details) |
 | Kafka | no, nobody to reject a message to | records the message with its violations, then skips it ([Kafka with validation](../kafka/validation.md)) |
 
 The client is waiting, so rejecting the request is exactly right. The status is `400`, not `422`, on every HTTP boundary.
 
-The Receiver builds the `400` itself, in the method, from the `switch`. There is no `@Valid` and no exception mapper for validation, so a reader sees both outcomes in one place. (A Scaffolder project without the validation Technique checks the request with a demo `validate()` in the Receiver and converts the text with `Integer.parseInt`; the same `400` body, but the rules are not the domain's. Adding the Technique replaces both with `parse()`.)
+The Receiver builds the `400` itself, in the method, from the `switch`. There is no `@Valid` and no exception mapper for validation, so a reader sees both outcomes in one place. (A Scaffolder project without the validation Technique checks the request with a demo `validate()` in the Receiver and converts the text with `Integer.parseInt`; the same `400` problem details, but the rules are not the domain's. Adding the Technique replaces both with `parse()`.)
 
 ```java
 public Response accept(ReservationJson request) {
     LOG.infof("RESERVATION_RECEIVED %s", request);
-    if (request == null) return BadRequest.of(LOG, "RESERVATION_INVALID", List.of(new ViolationJson("body", "must not be empty")));
+    if (request == null) return ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", List.of(new FieldViolation(List.of(), "must not be empty")));
     return switch (Reservation.parse(request.name(), request.persons())) {
         case Reservation reservation -> Response.status(Response.Status.CREATED)
                 .entity(new AcceptedJson(reservationHandler.accept(reservation))).build();
-        case ParsedReservation.Invalid invalid -> BadRequest.of(LOG, "RESERVATION_INVALID", ViolationJson.of(invalid.violations()));
+        case ParsedReservation.Invalid invalid -> ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", invalid.violations());
     };
 }
 ```
@@ -60,15 +60,26 @@ Verified with Jackson 2.21.8 and 3.1.3, which behave the same for these field ty
 
 Jackson 3 differs only for primitives: for an `int` field, `""` or a missing field fails instead of becoming `0`. A `String` field takes every scalar as text, so with a Text wire type only an object, an array or invalid JSON fail in Jackson.
 
-### Text wire type (the Scaffolder's) and `[{field, message}]`
+### Text wire type (the Scaffolder's) and problem details
 
 Every value field of the request record is text (`ReservationJson(String name, String persons)`), and the Receiver calls the domain's text overload `parse(String, String)`.
 
 - A missing field arrives as `null`, and the text constructor's `@NotBlank` reports it. `{}` gives a `400` naming every field.
 - `"abc"`, `5.7` and `true` reach `parse()` and become "must be a number" with a field name, together with the other fields' violations.
-- A `null` body is answered before `parse()`: `[{"field": "body", "message": "must not be empty"}]`.
-- The `400` body is `[{"field": "<component>", "message": "<message>"}]`, sorted by field, then message. The field is the last node of the violation's property path: Hibernate Validator reports a constructor parameter as `Reservation.persons`, so the field is `persons`. This works when the wire type's field names match the record's components. When they differ, rename the fields of the mapped result in that Receiver.
-- **The mapping is shared, never copied into a Receiver.** `core` has `cross.validation.FieldViolation.of(violations)` (field, message, sorted), which every boundary uses. On top of it, `inbound-http-jsonapi` has `cross.jsonapi.ViolationJson.of` (the body's record) and `cross.jsonapi.BadRequest.of(LOG, "<OP>_INVALID", violations)`, which logs the event at WARN on the Receiver's own logger and builds the `400`. The Receiver passes its logger and its event name, so the log keeps the Receiver's category and `<OP>_INVALID` stays visible in the Receiver.
+- A `null` body is answered before `parse()`, with the pointer `#` for the whole body: `"errors": [{"detail": "must not be empty", "pointer": "#"}]`.
+- The `400` body is [Problem details](README.md#errors-are-problem-details) of the type `<base>/invalid-input`, one entry in `errors` per violation, sorted by pointer, then detail:
+
+  ```json
+  {
+    "type": "https://example.org/problems/invalid-input",
+    "title": "Invalid input",
+    "status": 400,
+    "errors": [{ "detail": "must be a number", "pointer": "#/persons" }]
+  }
+  ```
+
+  The pointer is made from the violation's path ([`FieldViolation`](../../techniques/validation/quarkus.md#the-shared-plumbing)): Hibernate Validator reports a constructor parameter as `Reservation.persons`, so the pointer is `#/persons`; an item of a list is `#/items/1/quantity`. This works when the wire type's field names match the record's components. When they differ, rename the fields of the mapped result in that Receiver.
+- **The mapping is shared, never copied into a Receiver.** `core` has `cross.validation.FieldViolation.of(violations)` (path, message, sorted), which every boundary uses. On top of it, `inbound-http-jsonapi` has, in `cross.jsonapi`, `ProblemDetail` (the body's record), `ProblemType` (the closed set of types) and `ProblemResponse.invalidInput(LOG, "<OP>_INVALID", violations)`, which logs the event at WARN on the Receiver's own logger and builds the `400`. The Receiver passes its logger and its event name, so the log keeps the Receiver's category and `<OP>_INVALID` stays visible in the Receiver. Before [ADR 0003](../../adr/0003-http-errors-are-problem-details.md) these were `ViolationJson` and `BadRequest`, and the body was `[{"field", "message"}]`.
 - Valid input answers `201`.
 
 The API contract (and any spec written for it) still says `persons` is a number. A client that follows it sends `2` and cannot tell that the Receiver reads text.
@@ -99,11 +110,11 @@ public Response orderFruits(FruitOrderRequest request) {
 }
 ```
 
-The `400` body is a plain JSON array of messages, e.g. `["must not be blank"]` (`JsonResponses.badRequest`). It is less structured than a violation report, but enough, and it keeps the mapping from `Invalid` to the response explicit and local to the method. Valid input answers `204`.
+The `400` body is a plain JSON array of messages, e.g. `["must not be blank"]` (`JsonResponses.badRequest`). It is less structured than a violation report, but it keeps the mapping from `Invalid` to the response explicit and local to the method. The demo predates [ADR 0003](../../adr/0003-http-errors-are-problem-details.md); a new API answers problem details instead, with the structure and deserialization messages as `errors` entries (`items[0].quantity` becomes the pointer `#/items/0/quantity`). Valid input answers `204`.
 
 ### Both: a body that cannot be read
 
-Invalid JSON, and an object or an array where a single value belongs, fail in Jackson with either wire type; with a Typed wire type, a value of the wrong JSON type joins them. They happen before the method runs, so an exception mapper is the only place to catch them. Without one, the client gets Quarkus's `{"objectName":…,"line":…}` body, or an empty `400` for invalid JSON: not the API's body format.
+Invalid JSON, and an object or an array where a single value belongs, fail in Jackson with either wire type; with a Typed wire type, a value of the wrong JSON type joins them. They happen before the method runs, so an exception mapper is the only place to catch them. Without one, the client gets Quarkus's `{"objectName":…,"line":…}` body, or an empty `400` for invalid JSON: not problem details.
 
 Every Receiver that reads a JSON body declares two `@ServerExceptionMapper` methods. Declared *inside* the resource class, they apply to that class only; outside it, or in a base class, Quarkus applies them to every resource, including the HTML and view-model modules, so don't move them there. They delegate to a shared `JsonInputErrors`, which builds the message from the exception's JSON path:
 
@@ -111,18 +122,18 @@ Every Receiver that reads a JSON body declares two `@ServerExceptionMapper` meth
 // Deserialization errors: the body never reached this class's methods. Not validation.
 @ServerExceptionMapper
 public Response mapMismatchedInput(MismatchedInputException e) {
-    return BadRequest.of(LOG, "JSON_UNREADABLE", JsonInputErrors.of(e));
+    return ProblemResponse.invalidInput(LOG, "JSON_UNREADABLE", JsonInputErrors.of(e));
 }
 
 @ServerExceptionMapper
 public Response mapWebApplicationException(WebApplicationException e) {
     return JsonInputErrors.of(e)
-            .map(violations -> BadRequest.of(LOG, "JSON_UNREADABLE", violations))
+            .map(violations -> ProblemResponse.invalidInput(LOG, "JSON_UNREADABLE", violations))
             .orElseGet(e::getResponse);
 }
 ```
 
-- The answer goes through the same `BadRequest` as the invalid branch, so the body has the same format: `[{"field": "body", "message": "must be valid JSON"}]`, `[{"field": "persons", "message": "must be a single value"}]`, and `body: must be a single value` for a top-level array. With the Text wire type, the message speaks of the contract, not of the Java type: an object in `persons` is not "must be a string" to a client promised a number.
+- The answer goes through the same `ProblemResponse.invalidInput` as the invalid branch, so it is the same problem type, with `errors` entries `{"detail": "must be valid JSON", "pointer": "#"}`, `{"detail": "must be a single value", "pointer": "#/persons"}`, and `{"detail": "must be a single value", "pointer": "#"}` for a top-level array. `JsonInputErrors` returns `FieldViolation`s, their path taken from the exception's JSON path; the whole body has the empty path. With the Text wire type, the message speaks of the contract, not of the Java type: an object in `persons` is not "must be a string" to a client promised a number.
 - The event is `JSON_UNREADABLE`, at WARN. There is no `<OP>_RECEIVED` before it, because the method never ran.
 - The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException`, such as a `404` or `405`, keeps its own response; it must not return `null`, which Quarkus answers with `204`.
 - An empty body and a JSON `null` don't fail in Jackson: they reach the method as `null` and get `must not be empty` there.
@@ -137,7 +148,7 @@ These mappers handle *deserialization*, which is not validation. Validation stil
 | the contract | typed | typed |
 | a wrong scalar type | a domain violation with a field name, with the other violations | a deserialization message with the JSON path, before anything else |
 | `"5"` | accepted | rejected by the strict reader |
-| `400` body | `[{field, message}]` | `["message", …]` |
+| `400` body | problem details, `errors: [{detail, pointer}]` | the demo's `["message", …]`, predating [ADR 0003](../../adr/0003-http-errors-are-problem-details.md); problem details for a new API |
 | extra code | the two mappers, the text overload | the two mappers, `StrictJsonReader`, type messages in `JsonInputErrors`, `structureErrors` per request record |
 
 Use the Text wire type; the Technique's [comparison](../../techniques/validation/README.md#typed-or-text-wire-type) gives the reasons.
@@ -146,7 +157,7 @@ Use the Text wire type; the Technique's [comparison](../../techniques/validation
 
 1. Give the domain record its `parse()` (and the text overload where input is text), as the [validation Technique](../../techniques/validation/) describes.
 2. Keep the wire type bare: no annotations, no `@Valid`. With a Text wire type, every value field is a `String`.
-3. In the Receiver method: log `<OP>_RECEIVED`, answer a `null` body, `switch` exhaustively over `parse()`, call the Handler in the valid case, answer `400` through the module's shared mapper in the invalid case.
+3. In the Receiver method: log `<OP>_RECEIVED`, answer a `null` body, `switch` exhaustively over `parse()`, call the Handler in the valid case, answer `400` through `ProblemResponse.invalidInput` in the invalid case, and a Business rule's `409` through `ProblemResponse.of` with its `ProblemType`. A new Business rule adds its constant to `ProblemType`.
 4. In a new Receiver class, declare the two unreadable-body mappers (and, with a Typed wire type, `@CustomDeserialization(StrictJsonReader.class)`).
 
 ## Testing
@@ -154,11 +165,11 @@ Use the Text wire type; the Technique's [comparison](../../techniques/validation
 A `@QuarkusTest` in the assembly module (the scaffolder's `ReservationReceiverTest`, the demo's `ProductApiReceiverTest`):
 
 - valid input gives `201` (or `204`), and the Handler saw the value;
-- one test per constraint: the `400` names the field and the message;
-- `{}` gives a `400` naming every field;
+- one test per constraint: the `400` is `application/problem+json` of the type `…/invalid-input`, and its `errors` entry has the pointer and the detail;
+- `{}` gives a `400` with an entry for every field;
 - an invalid request never reaches the Handler;
-- invalid JSON and an object where a value belongs give a `400` in the API's body format;
-- with a Text wire type, `"abc"` for a number gives "must be a number" with its field name;
+- invalid JSON and an object where a value belongs give a `400` problem of the same type;
+- with a Text wire type, `"abc"` for a number gives "must be a number" with its pointer;
 - in the demo's style, each structure and deserialization error with its exact message (`missing_quantity_returns_400`, `purchase_reports_every_item_without_quantity`, `malformed_input_returns_400_with_json_messages`).
 
 ## Sources
@@ -168,3 +179,4 @@ A `@QuarkusTest` in the assembly module (the scaffolder's `ReservationReceiverTe
   - [validation-history](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/docs/tutorial/validation-history) steps 9–11.
 - the validation skill @544d9fe, [references/boundaries/http-jsonapi.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/validation/references/boundaries/http-jsonapi.md).
 - the tta Scaffolder's [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702 (`ReservationReceiver`, `ViolationJson`, `FieldViolation`) and the triptych template `cross/jsonapi/BadRequest`.
+- [ADR 0003](../../adr/0003-http-errors-are-problem-details.md) and [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) for the problem details body, which replaces `ViolationJson` and `BadRequest` from the templates above.

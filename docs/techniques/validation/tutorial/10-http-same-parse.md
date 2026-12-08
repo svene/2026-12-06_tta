@@ -85,6 +85,10 @@ The `400` body is a plain JSON array, for example `["must not be blank"]`. No `@
 exception mapper: the method builds the response itself, and a reader sees both outcomes in one
 place.
 
+> This is the demo's body at the time. TTA has since decided that a JSON API answers every error
+> as RFC 9457 problem details, with the violations in `errors` ([ADR 0003](../../../adr/0003-http-errors-are-problem-details.md)).
+> The method still builds the response itself.
+
 The guarantee now runs all the way through the core. `FruitsHandler.order(FruitOrder)` takes the
 domain type, and so does the outbound port to the supplier:
 

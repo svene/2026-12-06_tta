@@ -27,7 +27,7 @@ sequenceDiagram
     X->>S: request
     S-->>X: response
     Note over X: htmx_after_request
-    alt status ≥ 500
+    alt status ≥ 500, or application/problem+json
         X-->>E: no swap; show #error-banner
     else JSON with a string "route"
         Note over X: ctx.text = render(routes, route, vm)
@@ -38,10 +38,11 @@ sequenceDiagram
     Note over X: htmx_error (server unreachable, a hook threw): show #error-banner
 ```
 
-1. **`init`** adds `"5xx"` to `htmx.config.noSwap`. A `5xx` body is an error page, not a fragment.
+1. **`init`** adds `"5xx"` to `htmx.config.noSwap`. A `5xx` body is an error page or [Problem details](../../../GLOSSARY.md#http-errors), not a fragment.
 2. **`htmx_config_request`** sets `Accept: application/json, text/html;q=0.9`. htmx 4 asks for `text/html` by itself; the envelopes are JSON, and HTML stays acceptable for error pages and redirects.
 3. **`htmx_after_request`**, in this order:
    - status ≥ 500: mark the element failed ("Server error (status). Please try again.") and stop;
+   - content type `application/problem+json` (a `404` or `405`, say): stop the swap, mark the element failed ("Request failed (status). Please try again.") and stop. htmx 4 swaps `4xx` responses, so without this rule the problem's JSON would land in the page. The banner never shows the problem's `detail`;
    - otherwise mark the element succeeded;
    - no body, or a content type other than `application/json`: leave it alone;
    - parse the JSON; if `route` is not a string, it is JSON but not an envelope: leave it alone;
@@ -101,7 +102,7 @@ It also used three small devices the scaffolder does not carry:
 ### The extension
 
 - **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently.
-- **It never swaps a `5xx`**, and the shell has an `#error-banner` to show it.
+- **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text.
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
 
 Three properties of htmx 4 shape it:
@@ -149,7 +150,7 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the brow
 |---|---|---|---|
 | 8 | `String(` on a template result outside `render.ts` | minor | build |
 | 9 | the extension no longer sets `Accept` in `htmx_config_request` | major | build |
-| 10 | `5xx` missing from `htmx.config.noSwap`, or no `#error-banner` in `index.html` | major | build |
+| 10 | `5xx` missing from `htmx.config.noSwap`, a problem details response swapped, or no `#error-banner` in `index.html` | major | build (the problem details rule: review) |
 | 11 | `index.html` does not link the vendored Bulma at its versioned path, or loads it from a CDN, unless the project deliberately uses another CSS framework | minor | build: a Bulma link that is not the vendored path; review: no Bulma and no deliberate other framework |
 | 12 | `index.html` loads the bundle before htmx, or either `<script>` is `defer`, `async` or a module | major | build |
 | 13 | a dev-reload bean not limited to the dev profile | major | build |
@@ -181,7 +182,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 - **`hono/html` inlined, not a separate runtime.** One request, one cache entry, and no global to agree on.
 - **Vendored libraries, not npm or a CDN.** No network at runtime, no Sass build, and the version is in the URL, so a cached old copy cannot linger. The price: upgrading is by hand.
 - **Bulma unchanged, no extra client libraries.** The scaffolder took Bulma byte for byte from the hono repo but dropped the hono repo's hero header, its Alpine.js dark-mode toggle and Google Material Icons; Bulma follows the OS dark mode instead. It also dropped hyperscript: local behaviour is rare and htmx's `hx-on` covers it. A project that needs more client-side behaviour may add hyperscript or Alpine; the extension does not care.
-- **A banner for server errors, not a swapped error page.** A `5xx` page swapped into a component breaks the layout and hides where the failure was. The banner is page-wide and per element.
+- **A banner for server errors, not a swapped error page.** A `5xx` page swapped into a component breaks the layout and hides where the failure was. The same holds for any problem details response, such as a `404` for an unknown route. The banner is page-wide and per element. It shows a generic text, not the problem's `detail`: the user cannot act on a server's explanation, and it may say more than the user should see.
 - **An envelope check, not "every JSON is an envelope".** Extensions are global, so the hook sees every JSON response; checking for a string `route` leaves other JSON alone.
 
 ### Other hypermedia approaches
@@ -203,7 +204,7 @@ The umbrella project's [History.md](https://github.com/svene/2026-09-05_hypermed
 - the build: Node inside the Maven build instead of a system Node, and the bundler's own watch mode instead of the hono repo's Bun watcher;
 - htmx 4.0.2 vendored at `/js/htmx/4.0.2/` (the hono repo had 4.0.0 under `/js/htmx.org/`, beside leftovers: htmx 2.0.8 with its `path-params` extension, hyperscript 0.9.14 and Alpine 3.15.4);
 - Bulma byte for byte; the hero, the Alpine dark-mode toggle and the icons dropped;
-- errors: the `400` form envelope, `5xx` never swapped, the banner tracked per element;
+- errors: the `400` form envelope, `5xx` never swapped, the banner tracked per element (problem details never swapped: added by [ADR 0003](../../adr/0003-http-errors-are-problem-details.md), not in the source);
 - the envelope check in the extension;
 - the reservation example instead of the person editor;
 - browser tests left to their own Technique.

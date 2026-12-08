@@ -63,14 +63,14 @@ flowchart LR
 
 - **Two kinds of Receiver.** A `*UiReceiver` builds the view models of its feature's routes from Handler reads; it never changes state. A `*ActionReceiver` handles the feature's mutations. Both are thin and never call an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
 - **View models belong to the module.** They are records named `*VM`, in the feature slice next to their Receiver. A page's view model composes those of its components. No view model appears in `core`, and none is shared with the JSON API's [Wire types](../../../GLOSSARY.md#validation).
-- **The route dispatch is cross-slice infrastructure.** The one `GET /uiroute/{name}` endpoint, the envelope type, the header names and the error mapping are shared by every feature, in a cross slice. Each feature only contributes its routes.
+- **The route dispatch is cross-slice infrastructure.** The one `GET /uiroute/{name}` endpoint, the envelope type, the header names and the form-error mapping are shared by every feature, in a cross slice. The `404`, `405` and `5xx` answers come from the application's global error mappers ([HTTP JSON API: errors are problem details](../http-jsonapi/README.md#errors-are-problem-details)). Each feature only contributes its routes.
 - **One Handler, many Receivers.** The same Handler serves the JSON API and, often, a Kafka Receiver ([architecture: One Handler, many Receivers](../../architecture/README.md#one-handler-many-receivers)).
 
 ## Rules
 
 ### Component routes
 
-- **One closed set of route names, declared once on the server** (an enum). Every component-route response is an envelope, `application/json`, with `route` set to one of these names. An unknown name is a `404`.
+- **One closed set of route names, declared once on the server** (an enum). Every component-route response is an envelope, `application/json`, with `route` set to one of these names. An unknown name is a `404` with [Problem details](../../../GLOSSARY.md#http-errors), not an envelope.
 - **Each route has exactly one view-model builder.** Check it when the application starts: a route served twice or by nobody fails the boot. Checking it per request leaves a route that was added to the set but never wired to fail only when someone opens it.
 - **A route's builder gets the query parameters.** A route that needs a parameter other than `id` reads it from them. The alternative, a dedicated endpoint per such route at a literal path (`/uiroute/PersonTable`, which JAX-RS matches before `/uiroute/{name}`), works too and needs no browser change, because the envelope still names the route. It costs one more place where a route is wired.
 - **Read only.** A component route never changes state.
@@ -80,7 +80,7 @@ flowchart LR
 - **Success has no body to render.** It is `204` with `HX-Trigger` naming a UI event, or `HX-Redirect`. The components that show the changed data re-fetch on the event; the action never answers with their HTML or their view models.
 - **`HX-Redirect` goes to a page of the shell**, such as `/`. Redirecting to a component route would show the raw JSON in the address bar.
 - **Invalid input is a `400` with the form's envelope**, never `422` and never an error page. One template renders the form with and without errors, and htmx re-renders it into the same target ([with validation](validation.md)).
-- **A `5xx` is never swapped into the page.** The browser shows it in an error banner instead (see [htmx-hono](../../techniques/htmx-hono/)).
+- **Every other error is problem details, and is never swapped into the page.** A `404`, `405` or `5xx` answers `application/problem+json`, as on the JSON API ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)). The browser marks the element failed in an error banner with a generic text and never shows the problem's `detail` (see [htmx-hono](../../techniques/htmx-hono/)). Only the `400` form answer is an envelope, because the browser renders it.
 - **Asynchronous processing needs a pushed event.** When an action only starts work (it publishes to Kafka, say), an immediate re-fetch would miss the result. The action's event then only resets the form, and the server pushes a second event over server-sent events once the result exists ([Kafka with Quarkus: With htmx-hono](../kafka/quarkus.md#with-htmx-hono)).
 
 ### Java is the source of truth
@@ -128,7 +128,8 @@ A page is a component route like any other, usually one that composes others. Fo
 - **One `@QuarkusTest` per feature** in the assembly module, `<X>UiTest` (the scaffolder's `ReservationUiTest`, and `OrderUiTest` with Kafka). It drives the wire with RestAssured and asserts:
   - each route answers its envelope: `route`, and the VM's fields;
   - each action answers `204` with its event, or the redirect;
-  - each invalid input answers `400` with the form's envelope and its `errors`.
+  - each invalid input answers `400` with the form's envelope and its `errors`;
+  - an unknown route name answers `404` as `application/problem+json`.
 - **A view model that calculates** (totals, percentages, grouping) gets a plain JUnit test next to it in `inbound-http-json-vm`. So does the route table (`UiRouteReceiverUnitTest` hands in its own routes and stub sources). Receivers themselves are tested only through `<X>UiTest`.
 - **The browser side** is tested end to end ([e2e testing](../../techniques/e2e-testing/README.md)).
 

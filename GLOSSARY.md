@@ -123,7 +123,7 @@ What parsing returns: either the Domain value itself or Invalid. Its caller hand
 _Avoid_: Valid wrapper, Optional, validation result
 
 **Invalid**:
-The Parse result for input that breaks one or more Domain constraints. It carries every violation, each with its field, message and value.
+The Parse result for input that breaks one or more Domain constraints. It carries every violation, each with its path (the field and, in a list, the item index), message and value.
 _Avoid_: error, failure, Unparseable
 
 **Untrusted input**:
@@ -157,6 +157,16 @@ _Avoid_: validation error
 **Business rule**:
 A rule that depends on the current state, such as enough stock. The Handler decides it after parsing and answers with an outcome; it is not validation.
 _Avoid_: validation, Domain constraint
+
+## HTTP errors
+
+**Problem details**:
+The body of every error an HTTP JSON API answers: an RFC 9457 `application/problem+json` object with `type`, `title`, `status` and, when the type alone does not explain it, `detail`. Violations go in its `errors` member, each a `detail` and a JSON Pointer into the request body. See [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md).
+_Avoid_: error body, error response (unqualified), problem JSON
+
+**Problem type**:
+The URI in a Problem details' `type` member that names the kind of error, so a client can switch on it. Plain errors use `about:blank`; invalid input and each Business rule have one of the application's own absolute URIs, kept stable once published.
+_Avoid_: error code, error type
 
 ## Tooling
 
