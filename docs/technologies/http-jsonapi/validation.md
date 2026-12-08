@@ -129,13 +129,13 @@ public Response mapMismatchedInput(MismatchedInputException e) {
 public Response mapWebApplicationException(WebApplicationException e) {
     return JsonInputErrors.of(e)
             .map(violations -> ProblemResponse.invalidInput(LOG, "JSON_UNREADABLE", violations))
-            .orElseGet(e::getResponse);
+            .orElseGet(() -> ProblemResponse.aboutBlank(e.getResponse().getStatusInfo()));
 }
 ```
 
 - The answer goes through the same `ProblemResponse.invalidInput` as the invalid branch, so it is the same problem type, with `errors` entries `{"detail": "must be valid JSON", "pointer": "#"}`, `{"detail": "must be a single value", "pointer": "#/persons"}`, and `{"detail": "must be a single value", "pointer": "#"}` for a top-level array. `JsonInputErrors` returns `FieldViolation`s, their path taken from the exception's JSON path; the whole body has the empty path. With the Text wire type, the message speaks of the contract, not of the Java type: an object in `persons` is not "must be a string" to a client promised a number.
 - The event is `JSON_UNREADABLE`, at WARN. There is no `<OP>_RECEIVED` before it, because the method never ran.
-- The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException` the Receiver class throws, such as a `NotFoundException`, is answered by the same code as the global mappers, so it is problem details too; returning `e.getResponse()` would give an empty body. It must not return `null`, which Quarkus answers with `204`.
+- The second mapper unwraps the `WebApplicationException` Quarkus throws for JSON it can't tokenize. Any other `WebApplicationException` the Receiver class throws, such as a `NotFoundException`, is answered by `ProblemResponse.aboutBlank(status)`, the code the global mappers use too, so it is problem details; returning `e.getResponse()` would give an empty body. Unlike the global mappers it does not check `Accept`: every error the JSON API answers is problem details. It must not return `null`, which Quarkus answers with `204`.
 - An empty body and a JSON `null` don't fail in Jackson: they reach the method as `null` and get `must not be empty` there.
 - An architecture test requires both mappers in every class of the module that has a method with a request body (`json_api_receivers_map_unreadable_bodies`, in every project's [architecture test](../../architecture/quarkus-maven.md#architecture-tests)).
 

@@ -85,7 +85,7 @@ case Rejected(var shortages) ->
 ```
 
 - `ProblemResponse` builds the `jakarta.ws.rs.core.Response` with `application/problem+json`, logs `<OP>_…` at WARN on the Receiver's logger, and turns each `FieldViolation` into a `ProblemDetail.Error`, its pointer made from the violation's path. A null `detail`, `instance` or empty extension map is left out of the JSON.
-- The global mappers (`NotFoundException`, `NotAllowedException`, any other `WebApplicationException` with its own status, any other `Throwable` as `500`) live once per application, in the assembly module, and check the request's `Accept` header before answering. The `500` logs the exception; its body never contains it. A `405` never reaches a resource-local mapper: JAX-RS decides it before it matches the class.
+- The global mappers (`NotFoundException`, `NotAllowedException`, any other `WebApplicationException` with its own status, any other `Throwable` as `500`) live once per application, in the assembly module, and check the request's `Accept` header before answering; the body comes from `ProblemResponse.aboutBlank(status)`, which the unreadable-body mappers use too. The `500` logs the exception; its body never contains it. A `405` never reaches a resource-local mapper: JAX-RS decides it before it matches the class.
 - A project without the validation Technique still has `FieldViolation` in `core`, without the `ConstraintViolation` mapping, because `ProblemResponse` takes it; the validation Technique adds `FieldViolation.of(violations)` ([Validation with Quarkus](../../techniques/validation/quarkus.md#the-shared-plumbing)).
 
 ## Testing
