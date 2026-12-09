@@ -8,5 +8,6 @@ A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something
 | [Virtual threads](virtual-threads/README.md) | request/response code is plain blocking code on a virtual thread |
 | [htmx + Hono](htmx-hono/README.md) | the browser side of [HTTP with JSON view models](../technologies/http-json-vm/README.md): Hono templates render View models in the browser |
 | [End-to-end testing](e2e-testing/README.md) | tests that drive the running system through a real browser |
+| [OpenAPI: spec-first Contracts](openapi/README.md) | an inbound HTTP module's API is written first as an OpenAPI spec, and the code and its tests are held to it |
 
 The [Technologies](../technologies/README.md) are the wires a Technique may work with.

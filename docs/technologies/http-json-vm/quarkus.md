@@ -115,6 +115,8 @@ The invalid branch is on [with validation](validation.md).
 
 ## Java to TypeScript
 
+With the [OpenAPI Technique](../../techniques/openapi/README.md), openapi-typescript generates the types from the spec instead, and this section does not apply ([with OpenAPI](openapi.md#with-quarkus)).
+
 Two `typescript-generator-maven-plugin` (4.2.1) executions, both in `process-classes`. That phase comes after `compile`, so `mvn compile` alone does not generate; run `mvn process-classes` or later.
 
 **`generate-vm-types`**: the types and the names.

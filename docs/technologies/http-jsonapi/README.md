@@ -96,7 +96,7 @@ Two rules of every project's [architecture test](../../architecture/quarkus-mave
 
 ## Trade-offs
 
-- **Problem details cost a bigger body and more mappers** than a bare list of messages, but every error has one shape, a client tells errors apart by `type`, and the format is a standard with an OpenAPI shape. See [ADR 0003](../../adr/0003-http-errors-are-problem-details.md).
+- **Problem details cost a bigger body and more mappers** than a bare list of messages, but every error has one shape, a client tells errors apart by `type`, and the format is a standard with an OpenAPI shape. See [ADR 0003](../../adr/0003-http-errors-are-problem-details.md), and for the shape in a spec, [with OpenAPI](openapi.md#errors-in-the-spec).
 
 ## Sources
 

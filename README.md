@@ -10,7 +10,7 @@ The Triptych architecture is a variant of hexagonal architecture, drawn as three
 | build it with Quarkus and Maven | [Quarkus + Maven](docs/architecture/quarkus-maven.md) |
 | map it to hexagonal terms you know | [Coming from hexagonal](docs/architecture/coming-from-hexagonal.md) |
 | add a wire (HTTP, Kafka, …) | [Technologies](docs/technologies/README.md) |
-| adopt a way of building (validation, virtual threads, htmx + Hono, end-to-end tests) | [Techniques](docs/techniques/README.md) |
+| adopt a way of building (validation, virtual threads, htmx + Hono, end-to-end tests, OpenAPI) | [Techniques](docs/techniques/README.md) |
 | know why a choice was made | [Decisions](docs/adr/README.md) |
 
 Each Technology and Technique has a concept page, stated technology-neutral, and a page on how Quarkus and Maven realise it. Examples come from a supermarket demo; it illustrates the rules and is never their subject.

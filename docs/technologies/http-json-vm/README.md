@@ -85,7 +85,7 @@ flowchart LR
 
 ### Java is the source of truth
 
-The browser renders what the server sends, so the two sides share names and shapes: route names, UI event names, view-model types and action URLs. Each is declared once, in Java, and generated into TypeScript during the build. The browser code's type check runs in the same build, so a renamed field or a misspelled route is a red build, not a blank component at runtime.
+The browser renders what the server sends, so the two sides share names and shapes: route names, UI event names, view-model types and action URLs. Each is declared once, in Java, and generated into TypeScript during the build. With the [OpenAPI Technique](../../techniques/openapi/README.md), the spec is the source of truth instead, and the TypeScript is generated from it ([with OpenAPI](openapi.md)). The browser code's type check runs in the same build, so a renamed field or a misspelled route is a red build, not a blank component at runtime.
 
 - **View-model types** come from the `*VM` records. A hand-written TypeScript type for a view model can drift.
 - **Route and event names** come from their enums, as TypeScript string unions. The browser's route table must cover every route name; with TypeScript, `routes satisfies Record<UiRouteName, RouteDefinition>` makes a missing template a compile error. Templates write event names and route URLs only through helpers typed against these unions (`eventName("ReservationAccepted")`, `nameUrl("ReservationList")`, `nameIdUrl("PersonDetails", id)`), never as string literals.
@@ -95,7 +95,7 @@ The browser renders what the server sends, so the two sides share names and shap
 
 ### What enforces them
 
-The tta Scaffolder's htmx-hono conformance check has 17 rows; the rows about the wire and the names are here (with their numbers there), the browser-side rows in [htmx-hono](../../techniques/htmx-hono/). From tta 0.7, `HtmxHonoConventionsTest` in the assembly module checks the rows marked "build".
+The tta Scaffolder's htmx-hono conformance check has 17 rows; the rows about the wire and the names are here (with their numbers there), the browser-side rows in [htmx-hono](../../techniques/htmx-hono/). From tta 0.7, `HtmxHonoConventionsTest` in the assembly module checks the rows marked "build". With the OpenAPI Technique, rows 1, 2, 3, 4, 7 and 16 read as on [with OpenAPI: What enforces them](openapi.md#what-enforces-them).
 
 | # | Rule broken | Severity | Enforced by |
 |---|---|---|---|

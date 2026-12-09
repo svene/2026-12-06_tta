@@ -16,7 +16,7 @@ The middle panel. It holds the domain, the Handlers and the SPIs, and depends on
 _Avoid_: hexagon, application
 
 **Technique**:
-A way of building software that a TTA project may adopt, chosen over alternatives (e.g. validation by "parse, don't validate", htmx + Hono, virtual threads). TTA is the umbrella that every Technique fits into, not a Technique itself.
+A way of building software that a TTA project may adopt, chosen over alternatives (e.g. validation by "parse, don't validate", htmx + Hono, virtual threads, spec-first OpenAPI). TTA is the umbrella that every Technique fits into, not a Technique itself.
 _Avoid_: pattern, plugin; Technology (for a way of building)
 
 **Technology**:
@@ -64,9 +64,21 @@ _Avoid_: common, shared, util
 The wire contracts the system's Receivers serve, one API per inbound Technology: for HTTP the requests and every response, errors included; for messaging the message shapes. A JSON API is one API, JSON view models are another. A Handler's public methods are not the API but the core's inbound port. See [Receivers are the API of the system](docs/architecture/README.md#receivers-are-the-api-of-the-system).
 _Avoid_: `*API` interface; API (for a Handler)
 
+**Contract**:
+An interface generated from a module's OpenAPI spec, one per tag, named `<Tag>Contract`. It fixes the paths, verbs, media types and parameters; the feature's Receiver implements it and declares none of them itself. It lives in the module's cross slice and is not a port of the core. See [OpenAPI](docs/techniques/openapi/README.md).
+_Avoid_: `*API` interface, server stub, port (for a Contract)
+
+**Contract test**:
+The tests that hold a module's code to its OpenAPI spec, in five layers: the build compiles the Receivers against their Contracts; a structural test compares each Wire type with its schema; a test sends each request example without one required field; every booted test's exchanges are validated against the spec; and a final test fails on any documented response that no test produced. See [OpenAPI: Testing](docs/techniques/openapi/README.md#testing).
+_Avoid_: consumer-driven contract test (a different thing: the caller states the contract)
+
 **External surrogate**:
 A stand-in for an external system that runs next to the application in development and test, from a canned answer to a full simulation. It is not part of the system: it shares no types with adapters, and its only contract is the wire protocol.
 _Avoid_: external stub, simulator, mock, fake, adapter
+
+**Invalid-input test**:
+A booted test that sends what the spec forbids on purpose (a missing field, a wrong type, an unknown path). The Contract test does not validate its request and does not count its exchange as undocumented; it still validates its response.
+_Avoid_: negative test (too broad)
 
 ## UI
 
