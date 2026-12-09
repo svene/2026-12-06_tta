@@ -5,3 +5,5 @@ Classic hexagonal architecture, and the first Triptych demo, give each inbound p
 ## Consequences
 
 The module graph cannot stop a Receiver from bypassing a Handler by injecting an SPI, since SPIs live in the core and every inbound module depends on the core. An architecture test enforces that rule instead.
+
+The name API moved from the core to where callers meet the system: it now means the wire contracts the Receivers serve ([Receivers are the API of the system](../architecture/README.md#receivers-are-the-api-of-the-system)).

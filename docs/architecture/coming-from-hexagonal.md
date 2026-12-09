@@ -10,7 +10,7 @@ TTA keeps the structure of hexagonal architecture (ports and adapters) and renam
 | secondary (driven) port, `*Port` interface | `*SPI` | renamed |
 | secondary adapter | `*Service` | unchanged |
 
-An earlier stage of TTA named the inbound port `*API`, which made the set API, SPI, Receiver and Service. The `*API` interfaces each had exactly one implementation and inverted no dependency, so they were dropped. A `*API` or `*Port` interface in a TTA project is a leftover to remove.
+An earlier stage of TTA named the inbound port `*API`, which made the set API, SPI, Receiver and Service. The `*API` interfaces each had exactly one implementation and inverted no dependency, so they were dropped. A `*API` or `*Port` interface in a TTA project is a leftover to remove. The name API stays, at the system's edge: it means the wire contracts the Receivers serve ([Receivers are the API of the system](README.md#receivers-are-the-api-of-the-system)).
 
 The [single-module naming demo](https://github.com/svene/2026-07-03_quarkus_triptych-architecture-demo-sm) shows the renaming on a minimal Quarkus app, at the `*API` stage. It is meant to illustrate the names, not as a template.
 

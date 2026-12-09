@@ -66,6 +66,35 @@ A single Handler can be driven by several Receivers, each over a different Techn
 
 The core does not know how a purchase arrived. A fourth channel, such as a voice assistant, is one more Receiver and no change to the Handler. The core defines *what* can happen, and the adapters decide *how* it is triggered.
 
+### Receivers are the API of the system
+
+The system's [API](../../GLOSSARY.md#boundary) is the set of wire contracts its Receivers serve: paths, verbs, payloads, status codes and error bodies; topics and message shapes. A Receiver is where that contract is implemented, and the only place it changes. A Handler's public methods are the core's inbound port, an in-process detail no caller sees. The name "API" belongs where callers meet the system, not in the core, which is one more reason TTA has no `*API` interfaces ([ADR 0001](../adr/0001-no-inbound-port-interfaces.md)).
+
+The system has one API per inbound Technology. The JSON API is one. The JSON view models (Component routes and Actions) are another, even while the system's own browser code is their only caller: they carry view models, not htmx, and the generated TypeScript is one client of them.
+
+What a contract holds depends on the exchange:
+
+- **One-way (messaging).** The contract is the message shape on the topic. The acknowledgement or offset commit is between the Receiver and the broker; the producer never sees it, so it is not part of the API. Request-reply over a broker (a reply topic) is two one-way contracts: one served by an inbound Receiver, one sent by an outbound Service.
+- **Request-reply (HTTP).** The contract is the request and the response, and their formats may differ. With JSON view models, form fields come in, and an envelope, a `204` with `HX-Trigger`, or problem details go out. Every response a Receiver can give belongs to its API, errors included.
+
+Two cases at the edge:
+
+- A Receiver driven by a timer serves no API: nobody outside calls it.
+- A Receiver on a schema another system owns, such as a supplier's delivery topic, still serves part of the system's API. The system conforms to that schema and cannot change it alone.
+
+Services meet contracts too, but those are not the system's API:
+
+- A Service that calls another system's API is a client of that API and conforms to it. Its role is still Service.
+- An event the system publishes is a *published contract*, owned by the Service that emits it. Consumers depend on it as callers depend on the API, so changing it breaks them the same way. It is not an SPI: an SPI is an interface the core declares for what it needs.
+
+What follows:
+
+- A breaking change for callers is a change to a Receiver or its wire types. Refactoring a Handler cannot break a caller as long as the Receivers keep their contracts.
+- Parsing at the Receiver enforces the API's input contract ([Validation](../techniques/validation/README.md)). Problem details are the error contract of the JSON APIs ([ADR 0003](../adr/0003-http-errors-are-problem-details.md)).
+- The API's tests are the assembly-module tests that drive a Receiver through its Technology ([Testing](#testing)).
+
+In the terms of DDD's strategic design: the API and the published contracts are the system's *Published Language*, offered as an *Open Host Service*. On a schema another system owns, the system is a *Conformist* on the wire. The adapter still keeps the foreign model out of the core by mapping the foreign wire types to domain values, which makes it an *Anticorruption Layer*.
+
 ### Synchronous and asynchronous SPIs look the same
 
 An SPI hides whether its Service answers at once or later. In the demo some suppliers take an order over synchronous REST or SOAP, and one takes it over a Kafka topic. Every supplier delivers later on Kafka, and an inbound Receiver picks the delivery up. The SPI for the Kafka supplier has the same shape as the one for a REST supplier: the asynchrony lives entirely inside the Service.
@@ -73,6 +102,8 @@ An SPI hides whether its Service answers at once or later. In the demo some supp
 ## Modules
 
 A TTA project has a fixed set of [Module kinds](../../GLOSSARY.md#structure). The cut is one module per direction and Technology, not one per feature ([ADR 0002](../adr/0002-module-per-technology.md)).
+
+The direction says who starts an exchange: in an inbound module the outside does (a request, a message, a timer tick), in an outbound module the core does. A reply belongs to the direction of its request. An HTTP response goes out, but it is part of the inbound Receiver that received the request, and a remote system's reply is part of the outbound Service that called it.
 
 | Module | Holds | Depends on | Part of the system |
 |---|---|---|---|
@@ -178,7 +209,7 @@ Where a test goes depends on what it checks:
 
 Do not unit-test a Receiver or Service by calling its methods. What can break in an adapter lives in the framework: paths, the wire format, status codes, headers, wiring. Only the booted system shows that. When a Receiver grows real logic, move the logic into a class of its own and unit-test that class.
 
-A JSON API pays off here even when no external client needs it. Driving a new Handler or flow through HTTP in a test is faster than through a browser, so flow tests in the demo use the JSON API only. The same API is the integration point for a separate frontend, which would be a project of its own.
+A JSON API pays off here even when no external client needs it. Driving a new Handler or flow through HTTP in a test is faster than through a browser, so flow tests in the demo use the JSON API only. The same API is the integration point for a separate frontend, which would be a project of its own. Such tests are tests of the system's API ([Receivers are the API of the system](#receivers-are-the-api-of-the-system)).
 
 ## Applying it to a new feature
 
@@ -208,6 +239,7 @@ A JSON API pays off here even when no external client needs it. Driving a new Ha
 - [concepts.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/concepts.md) and the [README developer guide](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/README.md#developer-guide) of the supermarket demo
 - [readme.md](https://github.com/svene/2026-07-03_quarkus_triptych-architecture-demo-sm/blob/bab5536/readme.md) of the single-module naming demo
 - the [triptych skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/triptych) and its references
+- Eric Evans, *Domain-Driven Design* (2003), chapter 14 "Maintaining Model Integrity": Published Language, Open Host Service, Conformist, Anticorruption Layer
 - Herberto Graça, [Explicit Architecture](https://herbertograca.com/2017/11/16/explicit-architecture-01-ddd-hexagonal-onion-clean-cqrs-how-i-put-it-all-together/)
 
 Coverage of each source: [provenance](../provenance/).

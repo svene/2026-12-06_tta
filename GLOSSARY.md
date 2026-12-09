@@ -20,7 +20,7 @@ A way of building software that a TTA project may adopt, chosen over alternative
 _Avoid_: pattern, plugin; Technology (for a way of building)
 
 **Technology**:
-What an adapter's wire looks like: a protocol and, where it differs, its representation (Kafka, Postgres, HTTP with a JSON API, HTTP with JSON view models, HTTP with HTML). Libraries behind the wire, such as a template engine, are implementation details and not part of a Technology. Adopting a Technology adds a Technology module.
+What an adapter's wire looks like: a protocol and, where it differs, its representation (Kafka, Postgres, HTTP with a JSON API, HTTP with JSON view models, HTTP with HTML). For a request-reply protocol, whose request and response formats may differ, the representation is the one that sets the Technology apart, usually the response's (form fields come in for several). Libraries behind the wire, such as a template engine, are implementation details and not part of a Technology. Adopting a Technology adds a Technology module.
 _Avoid_: Technique (for a product or protocol)
 
 ## Roles
@@ -44,7 +44,7 @@ _Avoid_: secondary adapter
 ## Structure
 
 **Technology module**:
-A module that holds the adapters for one direction (inbound or outbound) and one technology. It is added when a technology is added, never when a feature is added.
+A module that holds the adapters for one direction (inbound or outbound) and one technology. The direction says who starts an exchange: the outside (inbound) or the core (outbound). A reply belongs to the direction of its request, so an HTTP response is part of the inbound module. It is added when a technology is added, never when a feature is added.
 _Avoid_: adapter module per feature
 
 **Module kind**:
@@ -59,6 +59,10 @@ Code that every feature slice may use: shared value types, mappers, and Handlers
 _Avoid_: common, shared, util
 
 ## Boundary
+
+**API**:
+The wire contracts the system's Receivers serve, one API per inbound Technology: for HTTP the requests and every response, errors included; for messaging the message shapes. A JSON API is one API, JSON view models are another. A Handler's public methods are not the API but the core's inbound port. See [Receivers are the API of the system](docs/architecture/README.md#receivers-are-the-api-of-the-system).
+_Avoid_: `*API` interface; API (for a Handler)
 
 **External surrogate**:
 A stand-in for an external system that runs next to the application in development and test, from a canned answer to a full simulation. It is not part of the system: it shares no types with adapters, and its only contract is the wire protocol.
