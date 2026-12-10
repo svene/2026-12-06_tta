@@ -2,7 +2,7 @@
 
 How the [OpenAPI Technique](../../techniques/openapi/README.md) applies to [HTTP with JSON view models](README.md). The general rules, the generator and the Contract test are on the Technique's pages; this page adds what is particular to the view models.
 
-With the Technique, the spec replaces Java as the source of truth for the names and shapes the browser shares with the server ([Java is the source of truth](README.md#java-is-the-source-of-truth)). The wire itself does not change: the same envelopes, the same `204` + `HX-Trigger`, the same `400` form envelope.
+With the Technique, the spec replaces Java as the source of truth for the names and shapes the browser shares with the server ([Java is the source of truth](README.md#java-is-the-source-of-truth)). The wire itself does not change: the same envelopes, the same `204` + `HX-Trigger`, the same `400` problem details ([ADR 0005](../../adr/0005-form-errors-are-problem-details.md)).
 
 ## What it is
 
@@ -20,7 +20,7 @@ The module's spec is `inbound-http-json-vm/src/main/openapi/inbound-http-json-vm
       vm: {$ref: '#/components/schemas/ReservationPageVM'}
   ```
 
-- **Each Action** states its form fields (`application/x-www-form-urlencoded`), its `204` with the `HX-Trigger` header as an enum of the UI events it fires, and its `400` with the form's Envelope.
+- **Each Action** states its form fields (`application/x-www-form-urlencoded`), its `204` with the `HX-Trigger` header as an enum of the UI events it fires, and its `400` problem details (and `409` where it has a Business rule).
 - **The browser's types are generated from the spec** by openapi-typescript, and the browser code reaches URLs, route names, event names, form fields and view models only through helpers typed against them.
 
 The tags are `<X>Ui` for a feature's routes and `<X>Action` for its Actions, so a feature has two Contracts, `<X>UiContract` and `<X>ActionContract`, implemented by its two Receivers.
@@ -29,7 +29,7 @@ The tags are `<X>Ui` for a feature's routes and `<X>Action` for its Actions, so 
 
 As on the [Technology page](README.md#where-it-sits-in-tta), with one change: **there is no shared `/uiroute/{name}` dispatch any more.** Each `<X>UiReceiver` implements its Contract, so JAX-RS dispatches to it by path. The route table, its boot-time check and the route-name enum on the Java side go; the compiler and the Contract test take over their jobs ([What goes away](#what-goes-away)).
 
-The generated Contracts go into `cross.htmlrender.app`, the slice that held the application's names. `HtmxHeaders` and the form-error mapping stay in `cross.htmlrender.infra`.
+The generated Contracts go into `cross.htmlrender.app`, the slice that held the application's names. `HtmxHeaders` and `FieldConstraints` stay in `cross.htmlrender.infra`.
 
 ## Rules
 
@@ -44,8 +44,9 @@ The generated Contracts go into `cross.htmlrender.app`, the slice that held the 
 
 - **Form fields are the request body's properties**, `application/x-www-form-urlencoded`, with an `example`. The spec states the type the browser must send (`persons: {type: integer}`); the generated method reads each field as `String` (`@FormParam`), as the form VM's text fields need ([OpenAPI: Wire types](../../techniques/openapi/README.md#wire-types)).
 - **`204` declares `HX-Trigger` as a required header** with an `enum` of the event names the Action fires, or `HX-Redirect` with the target page. The browser derives `UiEventName` from these enums; the traffic layer checks the header's value against them.
-- **`400` answers the form's Envelope**, `application/json`. Layer 3 of the Contract test expects the Envelope's `vm.errors` to have the missing field's name as a key ([OpenAPI with Quarkus: The contract test](../../techniques/openapi/quarkus.md#the-contract-test)).
-- **Problem details are not in this spec.** The view models answer `404`, `405` and `5xx` as problem details too, but the browser never shows them ([OpenAPI: Trade-offs](../../techniques/openapi/README.md#trade-offs)). Tests of them are [Invalid-input tests](../../../GLOSSARY.md#boundary).
+- **`400` answers problem details**, `application/problem+json`, type `INVALID_INPUT`, with the module's own copy of the JSON API's problem schemas ([HTTP JSON API with OpenAPI: Errors in the spec](../http-jsonapi/openapi.md#errors-in-the-spec)); a Business rule's `409` likewise. Layer 3 of the Contract test expects an error whose pointer names the missing field ([OpenAPI with Quarkus: The contract test](../../techniques/openapi/quarkus.md#the-contract-test)). Before [ADR 0005](../../adr/0005-form-errors-are-problem-details.md) it answered the form's Envelope.
+- **The form's Field constraints are not read from the spec.** The spec states the Domain constraints for the caller ([OpenAPI: The spec](../../techniques/openapi/README.md#the-spec)); the form View model's `constraints` is a map of strings in the spec, filled at runtime from the domain record, the one copy `parse()` checks.
+- **The other problem details are not in this spec.** The view models answer `404`, `405` and `5xx` as problem details too, but the browser never shows them ([OpenAPI: Trade-offs](../../techniques/openapi/README.md#trade-offs)). Tests of them are [Invalid-input tests](../../../GLOSSARY.md#boundary).
 
 ### The browser side
 
@@ -162,10 +163,9 @@ type FormOf<P extends keyof paths, M extends Method> =
   Op<P, M> extends { requestBody?: { content: { "application/x-www-form-urlencoded": infer F } } } ? F : never;
 export const field = <M extends Method, P extends PathFor<M> & string>(_m: M, _p: P, name: keyof FormOf<P, M> & string) => name;
 
-/** Route names and view models, from the `route` consts of the envelopes (200, and the 400 form envelopes). */
+/** Route names and view models, from the `route` consts of the envelopes. */
 type Ok<O> = O extends { responses: { 200: { content: { "application/json": infer E } } } } ? E : never;
-type Bad<O> = O extends { responses: { 400: { content: { "application/json": infer E } } } } ? E : never;
-export type Envelope = Extract<Ok<Ops> | Bad<Ops>, { route: string }>;
+export type Envelope = Extract<Ok<Ops>, { route: string }>;
 export type UiRouteName = Envelope["route"];
 export type VmOf<R extends UiRouteName> = Extract<Envelope, { route: R }>["vm"];
 
@@ -188,7 +188,7 @@ A template:
 ```ts
 export const ReservationPage = (vm: VmOf<"ReservationPage">): HtmlResult => html`
   <form hx-post="${action.post("/reservations")}" hx-swap="none">
-    <input name="${field("post", "/reservations", "name")}" value="${vm.form.name}">
+    <input name="${field("post", "/reservations", "name")}" ${attrs(vm.form.constraints.name)}>
   </form>
   <ul hx-get="${nameUrl("ReservationPage")}" hx-trigger="${eventName("ReservationAccepted")} from:body">
     ${vm.reservations.map(r => html`
@@ -212,7 +212,7 @@ And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-
 ## Testing
 
 - **`<X>UiTest` stays** and becomes layer 4: each exchange it makes is validated against the spec, the Envelope's `route` const and the `HX-Trigger` enum included.
-- **Layer 3** sends each Action's form `example` without one field and expects `400` with the form's Envelope, whose `vm.errors` has that field's name.
+- **Layer 3** sends each Action's form `example` without one field and expects `400` problem details with an error whose pointer is `#/<field>`.
 - **The route table's unit test** (`UiRouteReceiverUnitTest`) goes with the table.
 - **A test of an unknown route** is an Invalid-input test: no operation matches it on purpose.
 

@@ -174,10 +174,18 @@ _Avoid_: validation error
 A rule that depends on the current state, such as enough stock. The Handler decides it after parsing and answers with an outcome; it is not validation.
 _Avoid_: validation, Domain constraint
 
+**Field constraints**:
+The Domain constraints of a form's fields that a browser can check itself, as HTML attributes (`required`, `min`, `maxlength`, …). The server derives them from the Domain value when it builds the form's View model; they check nothing on the server and only spare the user a request. See [ADR 0005](docs/adr/0005-form-errors-are-problem-details.md).
+_Avoid_: client-side validation, HTML5 validation, form rules
+
+**Form problems extension**:
+The browser extension that shows the Problem details an Action answers to a form: each violation at the field its pointer names, through the browser's Constraint Validation API, and any other problem as text for the whole form. It belongs to validation, not to rendering.
+_Avoid_: form errors, error fragment, error envelope
+
 ## HTTP errors
 
 **Problem details**:
-The body of every error an HTTP JSON API answers: an RFC 9457 `application/problem+json` object with `type`, `title`, `status` and, when the type alone does not explain it, `detail`. Violations go in its `errors` member, each a `detail` and a JSON Pointer into the request body. See [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md).
+The body of every error an HTTP JSON API or an Action answers: an RFC 9457 `application/problem+json` object with `type`, `title`, `status` and, when the type alone does not explain it, `detail`. Violations go in its `errors` member, each a `detail` and a JSON Pointer into the request body. See [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md).
 _Avoid_: error body, error response (unqualified), problem JSON
 
 **Problem type**:

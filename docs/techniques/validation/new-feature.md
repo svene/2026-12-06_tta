@@ -181,7 +181,7 @@ Added to an existing resource class (the demo's `ProductApiReceiver`), the metho
 
 ### HTML form
 
-The user waits, so invalid input is a `400` that shows the errors. A form field is always text: take every field as text and call the text overload of `parse()`. Rules and the two realisations (the Scaffolder re-renders the form with its errors; the demo shows a fragment below it): [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md).
+The user waits, so invalid input is a `400` with the same problem details as the JSON API; the browser shows each violation at its field. Before that, the browser checks the form itself, with the [Field constraints](../../../GLOSSARY.md#validation) the form's View model carries ([In the browser](README.md#in-the-browser)). A form field is always text: take every field as text and call the text overload of `parse()`. Rules: [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md).
 
 With Quarkus, take the quantity as `String` (an `int` `@FormParam` fails before the method runs):
 
@@ -190,16 +190,17 @@ public Response orderFlowers(@FormParam("productName") String productName,
                              @FormParam("quantity") String quantity) {
     logReceived("FLOWERS_ORDER_RECEIVED", productName, quantity);
     return switch (FlowerOrder.parse(productName, quantity)) {
-        case ParsedFlowerOrder.Invalid invalid -> badRequest(invalid.violations());   // 400, the error fragment
+        case ParsedFlowerOrder.Invalid invalid ->
+            ProblemResponse.invalidInput(LOG, "FLOWERS_ORDER_FORM_INVALID", FieldViolation.of(invalid.violations()));
         case FlowerOrder order -> {
             flowersHandler.order(order);
-            yield orderAccepted();   // 200 with an empty body, not 204: it clears a previous error
+            yield Response.noContent().header(HtmxHeaders.HX_TRIGGER, UiEventName.FlowersOrdered.name()).build();
         }
     };
 }
 ```
 
-In the demo's template, the form targets the error line below it with `hx-target="next .order-error"`. The Scaffolder's action answers `204` with an `HX-Trigger` instead, and the `400` re-renders the form.
+The form's View model gets `FieldConstraints.of(FlowerOrder.class)`, and its template spreads them on the fields, so the browser blocks a quantity of `0` before any request. The demo still answers a `400` [Envelope](../../../GLOSSARY.md#ui) of its own error route and `200` with an empty body on success; that is the way before [ADR 0005](../../adr/0005-form-errors-are-problem-details.md), kept in [How it got here](../../technologies/http-json-vm/validation.md#how-it-got-here).
 
 ### Another boundary
 
@@ -215,7 +216,7 @@ A module whose own classes use the constraint library declares it itself, never 
 |---|---|---|---|
 | `parse()` accepts and rejects; the constructor throws | core | `ReservationTest`, `OrderTest` | `FruitOrderTest`, `FruitDeliveryTest`, `StockRequestTest` |
 | JSON API: success, `400` problem details with the exact pointers and details, structure errors | assembly module | `ReservationReceiverTest` | `ProductApiReceiverTest` |
-| HTML form: the `400` with its errors | assembly module | `ReservationUiTest` | `AdminReceiverTest` |
+| HTML form: `400` problem details with a pointer per field; the form's Field constraints | assembly module | `ReservationUiTest` | `AdminReceiverTest` (before ADR 0005) |
 | Kafka: an invalid message is skipped; an unprocessable one goes to the Dead-letter topic; the next one is still processed | assembly module | `OrderMessageReceiverTest` | `KafkaMalformedMessageTest` (add the channel to `ProbeTopics`) |
 | Kafka: a transient failure is retried | assembly module | | `KafkaTransientFailureTest` |
 
@@ -233,7 +234,7 @@ Nothing to add to the architecture tests: they find every `Parsed…` type by th
 - [ ] the Receiver logs `<OP>_RECEIVED` first, then switches over `parse()`
 - [ ] Kafka: `UnprocessableMessageException` for unprocessable messages, `@Retry` that aborts on it, the dead-letter configuration
 - [ ] JSON API: a bare wire type (Text: every value field a `String`; Typed: it reports its structure errors); on a new resource, the two unreadable-body mappers (and, if Typed, the strict reader)
-- [ ] HTML form: fields as text, a `400` that shows the errors
+- [ ] HTML form: fields as text, `400` problem details, the form View model's Field constraints spread in its template
 - [ ] the constraint library declared in every new module that uses it
 - [ ] tests for `parse()`, for each boundary's invalid branch, and for the Dead-letter topic
 - [ ] a new boundary: follow [A new boundary](README.md#a-new-boundary) and add its Technology page

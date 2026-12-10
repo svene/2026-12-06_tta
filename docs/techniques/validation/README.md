@@ -41,8 +41,8 @@ In the [three panels](../../architecture/README.md#the-three-panels), the domain
 |---|---|---|---|
 | Transport | invalid JSON, unknown schema id, tombstone → [Dead-letter topic](../../../GLOSSARY.md#messaging); database down → retry, then stop | invalid JSON, an object or array for a value → `400` | — |
 | Structure | the schema | Typed wire type: `400`, structure errors; Text wire type: in the domain row | — (all fields are text) |
-| Domain | log `<OP>_INVALID`, skip, next message | `400` problem details with the violations | `400` with the form's errors |
-| Business | the Handler's outcome, e.g. a capped amount and a logged discrepancy | `409` | `409`, or a hint in the answer |
+| Domain | log `<OP>_INVALID`, skip, next message | `400` problem details with the violations | the browser's checks first, from the same constraints; then `400` problem details, shown at the fields |
+| Business | the Handler's outcome, e.g. a capped amount and a logged discrepancy | `409` | `409` problem details, shown for the whole form |
 
 ## Rules
 
@@ -123,13 +123,13 @@ A Handler may also define the outcome so that it cannot fail, e.g. reserve the m
 | Boundary | Caller waiting? | The invalid branch | Page |
 |---|---|---|---|
 | HTTP, JSON API | yes, the client | `400` [Problem details](../../../GLOSSARY.md#http-errors) with the violations | [HTTP JSON API with validation](../../technologies/http-jsonapi/validation.md) |
-| HTTP, JSON view models | yes, the browser | `400` with an [Envelope](../../../GLOSSARY.md#ui) that renders the errors | [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md) |
+| HTTP, JSON view models | yes, the browser | `400` problem details, shown at the form's fields ([ADR 0005](../../adr/0005-form-errors-are-problem-details.md)) | [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md) |
 | Kafka | no | log `<OP>_INVALID` with the message and its violations, then skip it | [Kafka with validation](../../technologies/kafka/validation.md) |
 | in-process events | — | none: the data is trusted | [below](#in-process-events) |
 
 - The HTTP status is `400`, never `422`.
 - An [Invalid message](../../../GLOSSARY.md#messaging) is a business rejection: it is skipped, never retried, and not sent to the Dead-letter topic, which is for [Unprocessable messages](../../../GLOSSARY.md#messaging). See [Unprocessable is not invalid](../../technologies/kafka/validation.md#unprocessable-is-not-invalid).
-- Every boundary maps violations to `(path, message)` through **one shared mapper** in core, so the names and their order are the same on the JSON API, on a form and in the Kafka log. The path names the value from the input's root (`persons`; `items`, `1`, `quantity` in a list); the field is its last node; the order is by path, then message. A boundary adds its own shape on top (problem details with a JSON Pointer per violation, a field-to-message map), shared within its module, never written in a Receiver.
+- Every boundary maps violations to `(path, message)` through **one shared mapper** in core, so the names and their order are the same on the JSON API, on a form and in the Kafka log. The path names the value from the input's root (`persons`; `items`, `1`, `quantity` in a list); the field is its last node; the order is by path, then message. A boundary adds its own shape on top (on HTTP, problem details with a JSON Pointer per violation; on Kafka, a log line), shared within its module, never written in a Receiver.
 
 #### In-process events
 
@@ -145,6 +145,28 @@ For a Technology without a page yet:
 4. **Is a caller waiting?** Yes: reject, through the shared mapper and one shared error builder for the module (on HTTP, problem details). No: log and skip; or dead-letter it if it must be kept. Never retry an invalid input: it fails the same way again.
 5. **Log** as below.
 6. **Test** valid input, each violation, and unprocessable input.
+
+### In the browser
+
+A form is the one boundary where the constraints can also be checked before the input is sent. The browser does it, through the HTML constraint attributes (`required`, `min`, `maxlength`, …) and the **Constraint Validation API** behind them: it blocks the submit and shows its message at the field. The rules:
+
+- **The browser's check is for the user only.** `parse()` on the server stays the only check that counts; a request that skips the browser (curl, an old page, a browser without the check) meets the same rules there. Rules across fields and [Business rules](../../../GLOSSARY.md#validation) are checked on the server only.
+- **[Field constraints](../../../GLOSSARY.md#validation) are derived from the domain value, never written by hand.** When the server builds the form's View model, it reads the [Domain constraints](../../../GLOSSARY.md#validation) of the domain value's components and maps those the browser knows to attributes; the template writes them out. A rule changes in one place, and a page always gets the constraints of the server it talks to, with no generated copy to go stale.
+
+  | Domain constraint | Attribute |
+  |---|---|
+  | an integer component | `type="number"`, `inputmode="numeric"`, `step="1"` |
+  | not null, not blank, not empty | `required` |
+  | a minimum, a maximum (also positive, positive or zero) | `min`, `max` |
+  | a length | `minlength`, `maxlength` |
+  | an e-mail address | `type="email"` |
+  | a pattern | `pattern`, only if the regular expression means the same in the browser: an HTML `pattern` must match the whole value and is compiled with the `v` flag, so the server's dialect may differ in escapes, classes and flags |
+
+  Every other constraint, a custom one included, is checked on the server only. The input stays text on the wire, so the text overload still runs.
+- **The server's violations are shown where the browser shows its own.** An Action answers invalid input with the same `400` problem details as a JSON API. The [Form problems extension](../../../GLOSSARY.md#validation) sets each violation on the field its pointer names (`setCustomValidity`), reports it (`reportValidity`), and clears it when the user types in the field. A violation with no field of its own, and a Business rule's `409`, appear as text for the whole form. So a user sees one kind of message at a field, wherever it was found.
+- **The submit button stays enabled.** Submitting is how the browser shows the user which field to fix.
+
+The realisation, with the extension in detail: [HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#in-the-browser). The decision: [ADR 0005](../../adr/0005-form-errors-are-problem-details.md).
 
 ### Logging
 
@@ -168,6 +190,8 @@ The rules that can be checked in the build are checked in the build. The archite
 | every domain value validates with the shared constructor validation | no hand-written checks | yes |
 | inbound adapters map violations only through the shared mappers | | yes |
 | a JSON API answers errors only through its shared problem details builder | `400` and `409`; a rule of the architecture, so it holds without this Technique too | yes (sees the status constants, not a literal `400`) |
+| an Action of the JSON view models answers errors only through the problem details builder, and no Envelope carries a `4xx` | the same rule for the view models' module ([ADR 0005](../../adr/0005-form-errors-are-problem-details.md)) | yes |
+| a form's constraint attributes come from its Field constraints | no hand-written `required`, `min`, `maxlength` in a template | review |
 | every JSON API Receiver declares the unreadable-body mappers | a body that cannot be read gets problem details too; a rule of the architecture, as the row above | yes |
 | the validation architecture test is not disabled | fix the code, never switch the test off | yes |
 | core declares its validator dependency itself | | yes |
@@ -213,6 +237,8 @@ A project that validates with annotations on its wire types (`@Valid`) converts 
 - **Per boundary**, the tests on its Technology page: the invalid branch, and that an invalid input never reaches the Handler.
 - **Per Handler with a business rule**: each outcome, and that a rejected request changed nothing.
 - **The architecture test** needs nothing new for a new feature: it finds every `Parsed…` type by itself.
+- **Field constraints**: the mapping from constraints to attributes has one unit test per row of its table, written once, not per feature.
+- **In the browser**, one end-to-end spec for the application, not per feature: an invalid value is blocked before any request is sent, and a violation only the server finds shows at its field ([e2e testing](../e2e-testing/README.md)).
 
 ## Trade-offs
 
@@ -223,6 +249,8 @@ A project that validates with annotations on its wire types (`@Valid`) converts 
 - **`Xxx implements ParsedXxx`.** The domain value knows the type of its own parse result, which a purist would object to: a domain type should not know how its parsing outcome is represented. It is the price of having no wrapper, accepted after the alternatives above.
 - **The text overload** costs a second constructor that is never called; it keeps the text constraints declarative and next to the typed ones.
 - **A Text wire type** differs from the contract it implements. The caller does not notice, but a spec generated from the code does: each field has to state its contract type ([Typed or text wire type](#typed-or-text-wire-type)). With a hand-written spec ([OpenAPI](../openapi/README.md)) the question does not arise: the spec states the contract's type, and the Wire type reads it as text.
+- **Two checks of one rule in a form.** The browser checks the Field constraints, the server all constraints. They cannot drift, since both come from the domain value, but their messages are worded differently: the browser's in the user's language, the server's in the validation library's. Localisation is an open topic ([FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+- **Native messages.** The browser's message bubble does not follow the page's style and differs between browsers; a page can style the invalid field (`:user-invalid`) but not the bubble. In return there is one way to show a field's error, for both checks.
 - **Not the framework's `@Valid`.** `@Valid` on a wire type is fine where there is no domain type. With one, it is a second copy of the rules, which drifts: valid requests get a `400`, or the request passes and the domain constructor throws, a `500`. It also does not apply to message consumers.
 
 ### Rejected alternatives
@@ -255,3 +283,5 @@ A project that validates with annotations on its wire types (`@Valid`) converts 
   - `ArchitectureTest`, `inbound_adapters_construct_domain_values_only_via_parse`.
 - the validation skill @544d9fe: [SKILL.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/validation/SKILL.md) and its [references](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/validation/references) (`existing-project.md`, `in-process-events.md`, `new-boundary.md`, `conformance-check.md`).
 - the tta Scaffolder's [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702.
+- Yawar Amin, [Handling form errors in htmx](https://dev.to/yawaramin/handling-form-errors-in-htmx-3ncg), dev.to, October 2024: the server's violations shown through the Constraint Validation API.
+- MDN, [Client-side form validation](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation) and the [`pattern` attribute](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/pattern): client-side checks are for the user, never a substitute for the server's; `pattern` matches the whole value with the `v` flag.

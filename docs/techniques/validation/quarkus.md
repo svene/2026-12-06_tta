@@ -76,7 +76,7 @@ public record FieldViolation(List<String> path, String message) {
 
 Before [ADR 0003](../../adr/0003-http-errors-are-problem-details.md) it was `FieldViolation(String field, String message)`, with only the last node; that was enough for a flat body but could not name an item in a list.
 
-On top of it, each inbound module has its own shape: `ProblemDetail`, `ProblemType` and `ProblemResponse` in the JSON API ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)), `FormErrors` in the JSON view models ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#scaffolder-the-form-again-with-its-errors)), and the log line in the Kafka Receiver ([Kafka with validation](../../technologies/kafka/validation.md)).
+On top of it, each inbound module has its own shape: `ProblemDetail`, `ProblemType` and `ProblemResponse` in the JSON API ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)), the same problem details in the JSON view models ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#with-quarkus), [ADR 0005](../../adr/0005-form-errors-are-problem-details.md); before it, `FormErrors`), with `FieldConstraints` beside them for the browser's checks, and the log line in the Kafka Receiver ([Kafka with validation](../../technologies/kafka/validation.md)).
 
 ## The domain value
 

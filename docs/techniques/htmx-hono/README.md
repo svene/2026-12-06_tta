@@ -2,7 +2,7 @@
 
 A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP with JSON view models](../../technologies/http-json-vm/README.md). htmx makes the requests and swaps the HTML; a small htmx extension turns each [Envelope](../../../GLOSSARY.md#ui) into HTML first, by running a Hono `html` template in the browser. No HTML is rendered on the server.
 
-The wire (Component routes, Actions, `204` + `HX-Trigger`, the `400` form envelope) and the names generated from Java (`vm-types.d.ts`, `web-api.ts`, `nameUrl`, `eventName`, the `satisfies` check) belong to the Technology. This page covers what runs in the browser: the extension, the templates, the bundle, styling and the dev loop. How Quarkus and Maven realise it: [htmx + Hono with Quarkus](quarkus.md).
+The wire (Component routes, Actions, `204` + `HX-Trigger`, problem details for errors) and the names generated from Java (`vm-types.d.ts`, `web-api.ts`, `nameUrl`, `eventName`, the `satisfies` check) belong to the Technology. This page covers what runs in the browser: the extension, the templates, the bundle, styling and the dev loop. How Quarkus and Maven realise it: [htmx + Hono with Quarkus](quarkus.md).
 
 ## What it is
 
@@ -28,7 +28,7 @@ sequenceDiagram
     S-->>X: response
     Note over X: htmx_after_request
     alt status ≥ 500, or application/problem+json
-        X-->>E: no swap; show #error-banner
+        X-->>E: no swap; show #error-banner (a form's problems: left to the form-problems extension)
     else JSON with a string "route"
         Note over X: ctx.text = render(routes, route, vm)
         X-->>E: htmx swaps the HTML
@@ -42,7 +42,7 @@ sequenceDiagram
 2. **`htmx_config_request`** sets `Accept: application/json, text/html;q=0.9`. htmx 4 asks for `text/html` by itself; the envelopes are JSON, and HTML stays acceptable for error pages and redirects.
 3. **`htmx_after_request`**, in this order:
    - status ≥ 500: mark the element failed ("Server error (status). Please try again.") and stop;
-   - content type `application/problem+json` (a `404` or `405`, say): stop the swap, mark the element failed ("Request failed (status). Please try again.") and stop. htmx 4 swaps `4xx` responses, so without this rule the problem's JSON would land in the page. The banner never shows the problem's `detail`;
+   - content type `application/problem+json` (a `404` or `405`, say): stop the swap, mark the element failed ("Request failed (status). Please try again.") and stop. htmx 4 swaps `4xx` responses, so without this rule the problem's JSON would land in the page. The banner never shows the problem's `detail`. When the request came from a form, the swap is stopped but the element is not marked failed: the [Form problems extension](../../../GLOSSARY.md#validation) shows the problem at the form ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension));
    - otherwise mark the element succeeded;
    - no body, or a content type other than `application/json`: leave it alone;
    - parse the JSON; if `route` is not a string, it is JSON but not an envelope: leave it alone;
@@ -77,12 +77,12 @@ A template knows its View model's type, the generated route and event names and 
   ```html
   <div class="box" hx-get="${nameUrl("ReservationForm")}"
        hx-trigger="${eventName("ReservationAccepted")} from:body" hx-swap="outerHTML">
-    <form hx-post="${reservationApi.accept()}" hx-target="closest div.box" hx-swap="outerHTML">…</form>
+    <form hx-post="${reservationApi.accept()}" hx-swap="none">…</form>
   </div>
   ```
 
-  The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches. A `400` answers the form's own envelope, so the form re-renders with its errors into the same target.
-- **Form errors are typed** `Partial<Record<keyof <X>FormVM, string>>`. A field with an error gets `is-danger` on its input and a `<p class="help is-danger">` under it.
+  The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches, so the form comes back empty.
+- **A form's fields spread their [Field constraints](../../../GLOSSARY.md#validation)**: `<input name="persons" ${attrs(vm.constraints.persons)}>`, never a hand-written `required`, `min` or `maxlength`. Each form has a `[data-form-problems]` element (`<p class="help is-danger" data-form-problems>`) for problems that name no field. Errors are never rendered by a template: the browser shows them at the fields ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension), [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)).
 - **Navigation** swaps the main area: `hx-get="${nameUrl("<X>Page")}" hx-target="#app"`. It does not push the route's URL (`hx-push-url`): going back, a reload or a bookmark would get the envelope, not a page ([Navigation](../../technologies/http-json-vm/compared-with-server-html.md#navigation)).
 - **Stringify only in `render`.** A template returns its `HtmlResult`; calling `String(…)` on one elsewhere breaks nesting and escaping.
 
@@ -102,7 +102,7 @@ It also used three small devices the scaffolder does not carry:
 ### The extension
 
 - **It sets `Accept`** in `htmx_config_request`. Without it the server sees `text/html` and may answer differently. Because the header admits `application/json`, the server's global mappers answer the view models' `404`, `405` and `5xx` as problem details ([HTTP JSON API: errors are problem details](../../technologies/http-jsonapi/README.md#errors-are-problem-details)); without it they would be HTML error pages, which the next rule cannot recognise. Rows 9 and 10 below therefore depend on each other.
-- **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text. htmx 4 swaps a `4xx` body by default, and `htmx.config.noSwap` keys on the status only: `4xx` there would also stop the `400` form envelope. So `htmx_after_request` sets `ctx.swap = "none"` when the content type is `application/problem+json`, and returns normally. Returning `false` would cancel the event, so `htmx:after:request` listeners and `htmx:response:error` would not fire. A `5xx` stays in `noSwap`. Verified with htmx 4.0.2:
+- **It never swaps a `5xx` or a problem details response** ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)), and the shell has an `#error-banner` to show it, with a generic text. htmx 4 swaps a `4xx` body by default, and `htmx.config.noSwap` keys on the status only: `4xx` there would also stop the `4xx` HTML a non-JSON endpoint may answer. So `htmx_after_request` sets `ctx.swap = "none"` when the content type is `application/problem+json`, and returns normally. Returning `false` would cancel the event, so `htmx:after:request` listeners and `htmx:response:error` would not fire. A `5xx` stays in `noSwap`. Verified with htmx 4.0.2:
 
   ```ts
   htmx_after_request: (elt: Element, detail: any) => {
@@ -120,6 +120,7 @@ It also used three small devices the scaffolder does not carry:
   },
   ```
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
+- **A form's problem details are not its business.** A second extension, `form-problems`, in the same bundle, shows them at the form's fields through the browser's Constraint Validation API. It is part of the [validation Technique](../validation/README.md#in-the-browser), not of this one, and works the same with server-rendered HTML ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension)).
 
 Three properties of htmx 4 shape it:
 
@@ -188,8 +189,8 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 ## Testing
 
 - **The type check** is the first test: `tsc --noEmit` runs in the build, before bundling. The bundler does no type check of its own; the hono repo, which built with the bundler alone, caught a missing route only in the editor.
-- **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400`.
-- **Templates and the extension** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
+- **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400` problem details.
+- **Templates and the extensions** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
 
 ## Trade-offs
 
@@ -213,7 +214,7 @@ The umbrella project's [History.md](https://github.com/svene/2026-09-05_hypermed
 - the build: Node inside the Maven build instead of a system Node, and the bundler's own watch mode instead of the hono repo's Bun watcher;
 - htmx 4.0.2 vendored at `/js/htmx/4.0.2/` (the hono repo had 4.0.0 under `/js/htmx.org/`, beside leftovers: htmx 2.0.8 with its `path-params` extension, hyperscript 0.9.14 and Alpine 3.15.4);
 - Bulma byte for byte; the hero, the Alpine dark-mode toggle and the icons dropped;
-- errors: the `400` form envelope, `5xx` never swapped, the banner tracked per element (problem details never swapped: added by [ADR 0003](../../adr/0003-http-errors-are-problem-details.md), not in the source);
+- errors: the `400` form envelope (replaced by problem details at the fields: [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)), `5xx` never swapped, the banner tracked per element (problem details never swapped: added by [ADR 0003](../../adr/0003-http-errors-are-problem-details.md), not in the source);
 - the envelope check in the extension;
 - the reservation example instead of the person editor;
 - browser tests left to their own Technique.

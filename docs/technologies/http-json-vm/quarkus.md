@@ -7,7 +7,7 @@ How the [HTTP with JSON view models Technology](README.md) is realised with Quar
 | Where | What | In the reservation slice |
 |---|---|---|
 | `core` | the Handler and the domain type | `ReservationHandler`, `Reservation` |
-| `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the form-error mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `FormErrors` |
+| `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the [Field constraints](../../../GLOSSARY.md#validation) mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `FieldConstraints` (until [ADR 0005](../../adr/0005-form-errors-are-problem-details.md): `FormErrors`) |
 | `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName` |
 | `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
 | `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `api.ts` |
@@ -75,8 +75,9 @@ public class ReservationUiReceiver implements UiRouteSource {
     }
 }
 
-public record ReservationFormVM(String name, String persons, Map<String, String> errors) {
-    public static ReservationFormVM empty() { return new ReservationFormVM("", "", Map.of()); }
+public record ReservationFormVM(Map<String, Map<String, String>> constraints) {
+    private static final ReservationFormVM EMPTY = new ReservationFormVM(FieldConstraints.of(Reservation.class));
+    public static ReservationFormVM empty() { return EMPTY; }
 }
 ```
 
@@ -87,7 +88,7 @@ The hono repo has the same envelope as `record UiResponse(String route, Object v
 - `GET /uiroute/{name}` calls `JTSPersonRouteName.valueOf(name)`, which turns an unknown name into a `404`, then a `switch` over the enum builds the VM. Its `default` throws `IllegalStateException`, so an unserved route fails on request.
 - `PersonTable` needs a `search` parameter, so it has its own method at the literal `@Path("/PersonTable")`, which JAX-RS prefers over `/{name}`, and its `case` is gone from the `switch`.
 
-The supermarket demo's `UiResponse(String route, Object vm)` adds two factories: `of(UiRoute, vm)`, and `response(status, route, vm)`, which builds a `Response` with that status and `application/json` (used for its error fragments, see [with validation](validation.md#demo-an-error-fragment-below-the-form)).
+The supermarket demo's `UiResponse(String route, Object vm)` adds two factories: `of(UiRoute, vm)`, and `response(status, route, vm)`, which builds a `Response` with that status and `application/json` (used for its error fragments, see [with validation: How it got here](validation.md#how-it-got-here)). After [ADR 0005](../../adr/0005-form-errors-are-problem-details.md) no Envelope carries an error status, so `response` has no use left.
 
 ## Actions
 
@@ -111,7 +112,7 @@ return Response.noContent().header(HtmxHeaders.HX_TRIGGER, UiEventName.Reservati
 
 With a detail, as in the hono repo's `PersonActionResource` (`PUT /person/{id}`, called with `hx-swap="none"`): `HX-Trigger: {"PERSON_UPDATED":{"id":5}}`. Its `DELETE /delete` answers `HX-Redirect: /`. Its header names are in `HTMXConsts`.
 
-The invalid branch is on [with validation](validation.md).
+The errors are problem details from `ProblemResponse`, never an Envelope; the invalid branch is on [with validation](validation.md#with-quarkus).
 
 ## Java to TypeScript
 

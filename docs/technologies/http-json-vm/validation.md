@@ -1,38 +1,100 @@
 # HTTP JSON view models with validation
 
-How the [validation Technique](../../techniques/validation/) applies at an [action](README.md#actions) of the browser UI. The Technique is the same everywhere: untrusted input becomes a domain value only through `parse()`, and the caller switches over the sealed result. The only thing that differs at each boundary is what the invalid branch does.
+How the [validation Technique](../../techniques/validation/) applies at an [Action](README.md#actions) of the browser UI. The Technique is the same everywhere: untrusted input becomes a domain value only through `parse()`, and the caller switches over the sealed result. Only the invalid branch differs from boundary to boundary. In the browser, the same [Domain constraints](../../../GLOSSARY.md#validation) also check the form before it is sent ([Validation: In the browser](../../techniques/validation/README.md#in-the-browser)). Both checks show their messages the same way, at the field. The decision behind it: [ADR 0005](../../adr/0005-form-errors-are-problem-details.md).
 
-## The invalid branch: answer 400 with an envelope
+## The invalid branch: problem details, shown at the field
 
 | Boundary | Synchronous caller? | The invalid branch |
 |---|---|---|
 | HTTP, JSON API | yes, the client | answers `400` with the violations as [Problem details](../../../GLOSSARY.md#http-errors) ([HTTP JSON API with validation](../http-jsonapi/validation.md)) |
-| HTTP, JSON view models | yes, the browser | answers `400` with an envelope that renders the errors |
+| HTTP, JSON view models | yes, the browser | the same `400` problem details; the browser shows each violation at its field |
 | Kafka | no, nobody to reject a message to | records the message with its violations, then skips it ([Kafka with validation](../kafka/validation.md)) |
 
-The user is waiting, so the request is rejected, with `400`, never `422`. Unlike the JSON API, the body is not problem details but an [Envelope](../../../GLOSSARY.md#ui): the browser renders it like any component route, with no error handling of its own. htmx 4 swaps `4xx` responses by default, so the envelope lands in the request's target. Every other error of the view models is problem details, which the browser never swaps ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)).
-
-**Form input is text.** An action takes its fields as `@FormParam String` and calls the domain's text overload, `parse(String, String)`. An `int` form parameter would make the framework answer a bare `400` before the method runs, for `"abc"` and for an empty field, so the user would see no message. As text, `"abc"` reaches `parse()` and becomes "must be a number" for that field, and a blank one "must not be blank". A missing field arrives as `null`, and `@NotBlank` reports it.
-
-**Log** `<OP>_FORM_RECEIVED` with the raw values before any check, and `<OP>_FORM_INVALID` (WARN) in the invalid branch. The Handler logs `<OP>_PROCESSING`.
-
-Two realisations exist. They differ in what the envelope renders. (A scaffolder project without the validation Technique checks the form with a demo `validate()` in the action Receiver; the same `400` envelope, but the rules are not the domain's.)
-
-### Scaffolder: the form again, with its errors
-
-The `400` names the form's own route, so htmx re-renders the whole form into the same place. One template serves both cases:
-
-- **The form VM always carries `errors`**: empty on `GET` (`ReservationFormVM.empty()`), one message per invalid field after a failed `POST`.
-- **It holds the submitted values unchanged**, as text, so `"abc"` is shown back as typed and the user corrects it instead of retyping. A `null` value becomes `""`.
+The user is waiting, so the request is rejected, with `400`, never `422`. The body is the JSON API's: `application/problem+json`, type `INVALID_INPUT`, one `{detail, pointer}` per violation, built by the module's problem details builder, never in a Receiver ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)). A form is flat, so each pointer names one field: `#/persons`.
 
 ```json
-{"route":"ReservationForm","vm":{"name":" ","persons":"abc","errors":{"name":"must not be blank","persons":"must be a number"}}}
+{"type": "https://example.org/problems/invalid-input", "title": "Invalid input", "status": 400,
+ "errors": [{"detail": "must not be blank", "pointer": "#/name"},
+            {"detail": "must be greater than 0", "pointer": "#/persons"}]}
 ```
+
+The browser never swaps it. The [Form problems extension](../../../GLOSSARY.md#validation) sets each message on the field named by its pointer through the Constraint Validation API, and the browser shows it like one of its own messages ([In the browser](#in-the-browser)). The form is not re-rendered, so the entered values stay as typed, and the form's View model needs neither an `errors` map nor the submitted values.
+
+**Form input is text.** An Action takes its fields as `@FormParam String` and calls the domain's text overload, `parse(String, String)`. An `int` form parameter would make the framework answer a bare `400` before the method runs, for `"abc"` and for an empty field, and nobody would see a message at the field. As text, `"abc"` reaches `parse()` and becomes "must be a number" for that field, and a blank one "must not be blank". A missing field arrives as `null`, and `@NotBlank` reports it. A browser with `type="number"` sends no `"abc"`, but a caller with curl may.
+
+**A Business rule** answers `409` problem details with its own [Problem type](../../../GLOSSARY.md#http-errors), as on the JSON API. It names no field: the extension shows its `detail` for the whole form.
+
+**Log** `<OP>_FORM_RECEIVED` with the raw values before any check; the problem details builder logs `<OP>_FORM_INVALID` (WARN) in the invalid branch. The Handler logs `<OP>_PROCESSING`.
+
+## In the browser
+
+Two pieces, both rules of the [validation Technique](../../techniques/validation/README.md#in-the-browser):
+
+- **[Field constraints](../../../GLOSSARY.md#validation) in the form's View model.** The server derives them from the domain record when it builds the View model, and the template writes them as HTML attributes. The browser then blocks a blank name or `0` persons before any request.
+- **The Form problems extension.** When the server rejects the form anyway (a rule the browser cannot check, a browser without the check, an old page), it puts the server's messages where the browser puts its own.
+
+```mermaid
+sequenceDiagram
+    participant U as user
+    participant F as form (browser)
+    participant X as form-problems extension
+    participant A as Action
+    U->>F: submit
+    alt a Field constraint fails
+        F-->>U: native message at the field, no request
+    else the browser's checks pass
+        F->>A: POST name, persons
+        alt valid
+            A-->>F: 204, HX-Trigger
+        else invalid
+            A-->>X: 400 problem details, pointer #/persons
+            X->>F: persons.setCustomValidity(detail), reportValidity()
+            F-->>U: native message at the field
+            U->>F: types in persons
+            X->>F: persons.setCustomValidity("")
+        end
+    end
+```
+
+The form's View model:
+
+```json
+{"route": "ReservationForm",
+ "vm": {"constraints": {"name": {"required": "", "maxlength": "100"},
+                        "persons": {"type": "number", "inputmode": "numeric", "step": "1", "required": "", "min": "1"}}}}
+```
+
+The template writes no `type`, `required`, `min` or `maxlength` of its own; it spreads the field's constraints:
+
+```html
+<form hx-post="${reservationApi.accept()}" hx-swap="none">
+  <input class="input" name="name" ${attrs(vm.constraints.name)}>
+  <input class="input" name="persons" ${attrs(vm.constraints.persons)}>
+  <p class="help is-danger" data-form-problems></p>
+  <button class="button is-primary">Reserve</button>
+</form>
+```
+
+`attrs` escapes each value and is the only place that writes attributes from data. The submit button is never disabled: the browser's check on submit shows the user which field to fix, and a disabled button shows nothing. `hx-swap="none"` because nothing an Action answers is swapped: success re-fetches the form's wrapper on the UI event, empty again.
+
+### The extension
+
+An htmx 4 extension, `form-problems`, registered with `htmx.defineExtension`, in the bundle beside the renderer ([htmx + Hono: The extension](../../techniques/htmx-hono/README.md#the-extension)) but independent of it: it works the same with server-rendered HTML. In `htmx_after_request`:
+
+- it acts only when the request came from a form and the answer is `application/problem+json`;
+- type `INVALID_INPUT`: for each error, pointer `#/x` → the form's `[name="x"]`: `setCustomValidity(detail)`, and an `input` listener that clears it once; then `reportValidity()` on the first such field. The listener is attached so that a second answer does not stack listeners;
+- an error whose pointer is `#`, nested (`#/items/1/quantity`), or names no field of the form, and a problem of another type: the text goes into the form's `[data-form-problems]` element if it has one, else into `#error-banner`. The text is the problem's `detail` for the application's own Problem types, which a Receiver wrote for the user; for `about:blank` it is a generic text with the status ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md));
+- it clears `[data-form-problems]` when the form is sent again.
+
+A field keeps its server message until the user types in it, so the browser blocks the next submit of the same value. That is right: `parse()` is pure, so the same value fails the same way.
+
+The Hono renderer still never swaps a problem details response; for a request from a form it leaves the message to this extension and shows no banner of its own ([htmx + Hono: The extension](../../techniques/htmx-hono/README.md#the-extension)).
+
+## With Quarkus
 
 ```java
 @POST
 @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-@Produces(MediaType.APPLICATION_JSON)
 public Response accept(@FormParam("name") String name, @FormParam("persons") String persons) {
     LOG.infof("RESERVATION_FORM_RECEIVED name=%s persons=%s", name, persons);
     return switch (Reservation.parse(name, persons)) {
@@ -42,68 +104,79 @@ public Response accept(@FormParam("name") String name, @FormParam("persons") Str
                 .header(HtmxHeaders.HX_TRIGGER, UiEventName.ReservationAccepted.name())
                 .build();
         }
-        case ParsedReservation.Invalid invalid -> {
-            Map<String, String> errors = FormErrors.of(invalid.violations());
-            LOG.warnf("RESERVATION_FORM_INVALID %s", errors);
-            var form = new ReservationFormVM(name == null ? "" : name, persons == null ? "" : persons, errors);
-            yield Response.status(Response.Status.BAD_REQUEST)
-                .entity(new UiResponse(UiRouteName.ReservationForm, form))
-                .build();
-        }
+        case ParsedReservation.Invalid invalid ->
+            ProblemResponse.invalidInput(LOG, "RESERVATION_FORM_INVALID", FieldViolation.of(invalid.violations()));
     };
 }
 ```
 
-- **The mapping is shared.** `cross.htmlrender.infra.FormErrors.of(violations)` builds the field-to-message map for every action Receiver. It goes through `core`'s `cross.validation.FieldViolation.of`, so the field names are the same as on the JSON API and in the Kafka log. A field with several violations keeps the first by sort order (a `LinkedHashMap` filled with `putIfAbsent`), so the message is stable.
-- **The template keys its error lookup by the VM's own field names** (`keyof ReservationFormVM`), so a renamed field breaks the type check.
-- Valid input answers `204` with the event. Nothing is swapped; the list and the form's wrapper both listen for the event, so the list re-fetches and the form re-fetches empty. The `400` replaces the wrapper with the form rendered with its errors (`hx-target="closest div.box" hx-swap="outerHTML"`).
+The form's View model carries the Field constraints, built once per record:
 
-### Demo: an error fragment below the form
+```java
+public record ReservationFormVM(Map<String, Map<String, String>> constraints) {
+    private static final ReservationFormVM EMPTY = new ReservationFormVM(FieldConstraints.of(Reservation.class));
+    public static ReservationFormVM empty() { return EMPTY; }
+}
+```
 
-The supermarket demo's admin page (`AdminReceiver`) has seven order forms, one per department (`POST /admin/order-fruits`, `…/order-vegetables`, …), with only two fields each. It renders the errors as a small fragment below the form instead of re-rendering the form:
+- **`FieldConstraints.of(Class<? extends Record>)`**, in `cross.htmlrender.infra`, reads the constraints of the record's canonical constructor through the Bean Validation metadata API (`Validator.getConstraintsForClass(…).getConstraintsForConstructor(…)`), the constructor the shared validation checks ([Validation with Quarkus](../../techniques/validation/quarkus.md)). It maps them per component, by the component's name:
 
-- **Invalid** answers `400` with the envelope of a dedicated route, `OrderErrors`, whose VM is the violations' messages: `OrderErrorsVM(List<String> messages)`, built with `UiResponse.response(BAD_REQUEST, UiRoute.OrderErrors, vm)`. The form targets the paragraph after it:
+  | Constraint or component type | Attributes |
+  |---|---|
+  | an integral type (`int`, `long`, `Integer`, `Long`) | `type="number"`, `inputmode="numeric"`, `step="1"` |
+  | `@NotNull`, `@NotBlank`, `@NotEmpty` | `required` |
+  | `@Min`, `@Max` | `min`, `max` |
+  | `@Positive`, `@PositiveOrZero` on an integral type | `min="1"`, `min="0"` |
+  | `@Size` | `minlength`, `maxlength` |
+  | `@Email` | `type="email"` |
+  | `@Pattern` | `pattern`, only if the regex means the same in Java and in the browser (see [In the browser](../../techniques/validation/README.md#in-the-browser)) |
 
-  ```html
-  <form hx-post="…" hx-target="next .order-error" hx-swap="innerHTML">…</form>
-  <p class="help is-danger order-error"></p>
-  ```
+  Any other constraint, a custom one included, is checked on the server only. The text overload's constraints ("must be a number") are not read: they are on a private constructor, and `type="number"` covers them.
+- **The problem details builder** is the JSON API's `ProblemResponse.invalidInput`, the same type URIs and the same pointers from `FieldViolation`. Where `ProblemDetail`, `ProblemType` and `ProblemResponse` live so that both HTTP modules use one copy is for the Scaffolder to settle ([FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+- **An architecture rule** keeps it so: `json_vm_answers_errors_through_problem_response` ([Architecture tests](../../architecture/quarkus-maven.md#architecture-tests)).
 
-- **Valid** answers `200` with an empty `text/html` body, not `204`. htmx never swaps a `204`, and the empty swap is what clears a previous error below the form.
-- **Receipt** is logged through the audit log, `auditLogHandler.log("AdminReceiver: FRUITS_ORDER_RECEIVED", productName + " qty=" + quantity)`, with the raw input. The Receiver calls a Handler for it, so the audit log is still written only by Handlers.
-- The same `OrderErrors` route answers the admin page's replenishment actions (fulfil, reject) with `409` "request N is no longer pending" when the request was handled meanwhile. That is a conflict, not a validation error, and it shows in the same place.
-
-The browser also checks the forms (`min`/`max` mirror the order records' `@Min(1) @Max(2000)`, and the submit button stays disabled until the form is valid). That is user experience only: the server validates again.
-
-### Choosing
-
-| | Scaffolder | Demo |
-|---|---|---|
-| `400` envelope | the form's own route | a dedicated error route |
-| errors | per field, next to the field | a list of messages below the form |
-| entered values | sent back and shown | stay in the form, which is not swapped |
-| success | `204` + `HX-Trigger` | `200`, empty body, which clears the error |
-
-Take the form re-render as the default: every field gets its message, and the success path is the same `204` + event as every other action. The fragment suits a small form whose messages are clear without a field name.
+Because the Field constraints come with each Envelope, a page always checks the rules of the server it talks to; there is no generated copy in the bundle to go stale ([Version skew](compared-with-server-html.md#version-skew)).
 
 ## Applying it to a new feature
 
 1. Give the domain record its `parse()` and the text overload, as the [validation Technique](../../techniques/validation/) describes.
-2. Give the form VM the entered values as `String`, `Map<String, String> errors`, and `empty()`.
-3. In the action: take every field as `@FormParam String`, log `<OP>_FORM_RECEIVED`, `switch` exhaustively over `parse()`, call the Handler and answer `204` + `HX-Trigger` in the valid case, and in the invalid case log `<OP>_FORM_INVALID` and answer `400` with the form's envelope, its values and `FormErrors.of(…)`.
-4. In the template, show `errors[field]` next to each field.
+2. Give the form View model `constraints`, from `FieldConstraints.of(<Record>.class)`, built once. No `errors`, no entered values.
+3. In the Action: take every field as `@FormParam String`, log `<OP>_FORM_RECEIVED`, `switch` exhaustively over `parse()`, call the Handler and answer `204` + `HX-Trigger` in the valid case, and answer `ProblemResponse.invalidInput(LOG, "<OP>_FORM_INVALID", …)` in the invalid case.
+4. In the template: each field's `name` is the record component's name, its attributes are `${attrs(vm.constraints.<field>)}`, the form has `hx-swap="none"` and a `[data-form-problems]` element; no disabled submit button.
 
 ## Testing
 
-In `<X>UiTest` (the scaffolder's `ReservationUiTest`, the demo's `AdminReceiverTest`):
+In `<X>UiTest` (the Scaffolder's `ReservationUiTest`):
 
-- invalid input gives `400`, the form's route, the submitted values unchanged (`vm.persons` is `"x"`), and a message per field (`vm.errors.name`, `vm.errors.persons`);
+- invalid input gives `400`, `application/problem+json`, type `INVALID_INPUT`, and a pointer and detail per field (`#/name`, `#/persons`);
 - one test per constraint, including a non-numeric and a blank number and a value above the limit;
-- valid input gives `204` with its event (or the demo's `200` with an empty body), and a following `GET` of the list shows the new entry;
+- valid input gives `204` with its event, and a following `GET` of the list shows the new entry;
+- the form's route answers the Field constraints its template needs;
 - the receipt is logged with the raw input, also for invalid input.
+
+`FieldConstraints` gets a plain unit test, one per row of its table, and one that an unknown constraint adds nothing.
+
+One end-to-end spec ([e2e testing](../../techniques/e2e-testing/README.md)) covers the browser: an invalid value is blocked before any request is sent, and a violation only the server finds shows as the field's `validationMessage`. The extension's other branches are tested once, where it lives, not per feature.
+
+## Trade-offs
+
+- **The browser's messages, not the page's style.** A native message is a bubble at the field, in the browser's language; it does not look like a Bulma `help is-danger` line. `:user-invalid` can be styled to mark the field. In return, a field shows the browser's and the server's messages the same way, and there is no form template with and without errors.
+- **Two languages.** The browser words its own checks in the user's language, the server's messages are Bean Validation's. Accepted until localisation is settled ([FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+- **Flat forms.** A pointer names one field by `name`. A nested form would need a naming rule for its fields; until one exists, a nested violation shows as text for the whole form.
+- **JavaScript decides where a message goes.** Without the extension a rejected form shows only the banner. The browser's own checks still work without it.
+
+### How it got here
+
+Before [ADR 0005](../../adr/0005-form-errors-are-problem-details.md) the invalid branch answered a `400` [Envelope](../../../GLOSSARY.md#ui), which the browser rendered like any Component route; htmx 4 swaps `4xx` responses by default, so it landed in the request's target. Two realisations existed:
+
+- **The Scaffolder re-rendered the form with its errors.** The `400` named the form's own route (`{"route":"ReservationForm","vm":{"name":" ","persons":"abc","errors":{…}}}`), and one template served both cases. The form View model always carried `errors` (empty from `empty()`) and the submitted values unchanged, as text, a `null` as `""`, so `"abc"` came back as typed. `cross.htmlrender.infra.FormErrors.of(violations)` built the field-to-message map through `FieldViolation.of`, keeping the first message per field by sort order (a `LinkedHashMap` filled with `putIfAbsent`). The template keyed its lookup by `keyof ReservationFormVM`, and the form targeted its wrapper (`hx-target="closest div.box" hx-swap="outerHTML"`). A project without the validation Technique checked the form with a demo `validate()` in the Action Receiver, with the same `400` Envelope.
+- **The supermarket demo showed a fragment below the form.** Its admin page (`AdminReceiver`) has seven order forms, one per department (`POST /admin/order-fruits`, …), with two fields each. Invalid input answered `400` with the Envelope of a dedicated route, `OrderErrors`, whose View model is the messages (`OrderErrorsVM(List<String> messages)`, built with `UiResponse.response(BAD_REQUEST, UiRoute.OrderErrors, vm)`), into `<p class="help is-danger order-error">` below the form (`hx-target="next .order-error" hx-swap="innerHTML"`). Valid input answered `200` with an empty `text/html` body, not `204`, because htmx never swaps a `204` and the empty swap cleared a previous error. The same route answered the replenishment actions' `409` "request N is no longer pending". Receipt was logged through the audit log (`auditLogHandler.log("AdminReceiver: FRUITS_ORDER_RECEIVED", …)`), a Handler, so the audit log is still written only by Handlers. Its forms mirrored the order records' `@Min(1) @Max(2000)` by hand as `min`/`max` and kept the submit button disabled until the form was valid.
+
+The re-render was the default, since every field got its message. It is gone because it was the one error of an HTTP Receiver that was not problem details, and because the browser's own checks showed elsewhere and differently from the server's.
 
 ## Sources
 
+- Yawar Amin, [Handling form errors in htmx](https://dev.to/yawaramin/handling-form-errors-in-htmx-3ncg), dev.to, October 2024: the server's violations set with `setCustomValidity` and reported with `reportValidity`, cleared when the field changes, listeners assigned so they do not stack, independent of htmx. It answers `422` with a `{field: message}` object; here it is `400` problem details, cleared on `input`.
 - the validation skill @544d9fe, [references/boundaries/http-json-vm.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/validation/references/boundaries/http-json-vm.md).
 - the tta Scaffolder's [validation templates for inbound-http-json-vm](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation/inbound-http-json-vm) @60e0702 (`ReservationActionReceiver`, `FormErrors`), and `ReservationUiTest` in the htmx-hono templates.
 - the supermarket demo @07dadee: `AdminReceiver` and `admin.ts` in [inbound-http-html](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/inbound-http-html), `AdminReceiverTest`; [validation.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/docs/architecture/validation.md), its admin-form paragraphs (they still describe the fragment as server-rendered HTML, `orderErrors.html`; the code at that commit answers the `OrderErrors` envelope).

@@ -18,7 +18,7 @@ The UI talks to the server in two kinds of request.
 **Reads: [Component routes](../../../GLOSSARY.md#ui).** Every UI component the browser can fetch has a name. `GET /uiroute/{name}` answers that component's [Envelope](../../../GLOSSARY.md#ui):
 
 ```json
-{"route": "ReservationPage", "vm": {"reservations": […], "form": {"name": "", "persons": "", "errors": {}}}}
+{"route": "ReservationPage", "vm": {"reservations": […], "form": {"constraints": {"name": {"required": "", "maxlength": "100"}, "persons": {…}}}}}
 ```
 
 The browser looks up the template named by `route`, runs it on `vm`, and swaps the resulting HTML into the page. Parameters travel as query parameters: `/uiroute/PersonDetails?id=5`.
@@ -31,7 +31,7 @@ A component route is not a REST resource. It is a URL for the view model of one 
 
 - `204` with `HX-Trigger: <event>` fires a [UI event](../../../GLOSSARY.md#ui). The components that show the changed data listen for it and re-fetch their own route. The header can carry details: `HX-Trigger: {"PERSON_UPDATED": {"id": 5}}` lets only the row of person 5 re-fetch (`hx-trigger="PERSON_UPDATED[detail.id === 5]"`).
 - `HX-Redirect: /` navigates.
-- Invalid input is a `400` whose body is the form's own envelope, with the submitted values and an error per field. See [HTTP JSON view models with validation](validation.md).
+- Invalid input is a `400` with [Problem details](../../../GLOSSARY.md#http-errors), one error per field; the browser shows each at its field. See [HTTP JSON view models with validation](validation.md).
 
 The header names are htmx's. A browser side without htmx would need its own equivalents; the split into empty-bodied actions and re-fetched component routes stays.
 
@@ -63,7 +63,7 @@ flowchart LR
 
 - **Two kinds of Receiver.** A `*UiReceiver` builds the view models of its feature's routes from Handler reads; it never changes state. A `*ActionReceiver` handles the feature's mutations. Both are thin and never call an SPI ([architecture: Who may call whom](../../architecture/README.md#who-may-call-whom)).
 - **View models belong to the module.** They are records named `*VM`, in the feature slice next to their Receiver. A page's view model composes those of its components. No view model appears in `core`, and none is shared with the JSON API's [Wire types](../../../GLOSSARY.md#validation).
-- **The route dispatch is cross-slice infrastructure.** The one `GET /uiroute/{name}` endpoint, the envelope type, the header names and the form-error mapping are shared by every feature, in a cross slice. The `404`, `405` and `5xx` answers come from the application's global error mappers ([HTTP JSON API: errors are problem details](../http-jsonapi/README.md#errors-are-problem-details)). Each feature only contributes its routes.
+- **The route dispatch is cross-slice infrastructure.** The one `GET /uiroute/{name}` endpoint, the envelope type, the header names and the [Field constraints](../../../GLOSSARY.md#validation) mapping are shared by every feature, in a cross slice. The `404`, `405` and `5xx` answers come from the application's global error mappers ([HTTP JSON API: errors are problem details](../http-jsonapi/README.md#errors-are-problem-details)). Each feature only contributes its routes.
 - **One Handler, many Receivers.** The same Handler serves the JSON API and, often, a Kafka Receiver ([architecture: One Handler, many Receivers](../../architecture/README.md#one-handler-many-receivers)).
 
 ## Rules
@@ -79,8 +79,10 @@ flowchart LR
 
 - **Success has no body to render.** It is `204` with `HX-Trigger` naming a UI event, or `HX-Redirect`. The components that show the changed data re-fetch on the event; the action never answers with their HTML or their view models.
 - **`HX-Redirect` goes to a page of the shell**, such as `/`. Redirecting to a component route would show the raw JSON in the address bar.
-- **Invalid input is a `400` with the form's envelope**, never `422` and never an error page. One template renders the form with and without errors, and htmx re-renders it into the same target ([with validation](validation.md)).
-- **Every other error is problem details, and is never swapped into the page.** A `404`, `405` or `5xx` answers `application/problem+json`, as on the JSON API ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md)). The browser marks the element failed in an error banner with a generic text and never shows the problem's `detail` (see [htmx-hono](../../techniques/htmx-hono/)). Only the `400` form answer is an envelope, because the browser renders it.
+- **Every error is problem details, and is never swapped into the page.** No Envelope carries a `4xx` or `5xx` status. An Action's error is built by the module's problem details builder, never in a Receiver; an architecture rule checks it ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md), [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)).
+  - **Invalid input** is a `400` (never `422`) with type `INVALID_INPUT` and a pointer per field, as on the JSON API. The [Form problems extension](../../../GLOSSARY.md#validation) shows each violation at its field through the browser's Constraint Validation API; the form is not re-rendered ([with validation](validation.md)).
+  - **A Business rule** is a `409` with its own Problem type; the extension shows its `detail` for the whole form.
+  - **A `404`, `405` or `5xx`** answers `application/problem+json` from the global mappers. The browser marks the element failed in an error banner with a generic text and never shows the problem's `detail` (see [htmx-hono](../../techniques/htmx-hono/)).
 - **Asynchronous processing needs a pushed event.** When an action only starts work (it publishes to Kafka, say), an immediate re-fetch would miss the result. The action's event then only resets the form, and the server pushes a second event over server-sent events once the result exists ([Kafka with Quarkus: With htmx-hono](../kafka/quarkus.md#with-htmx-hono)).
 
 ### Java is the source of truth
@@ -104,7 +106,7 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; the rows about the
 | 3 | a literal URL in a mutation attribute (`hx-post`, `hx-put`, `hx-patch`, `hx-delete`) instead of a generated client call | major | build |
 | 4 | an `hx-*` verb that differs from the HTTP annotation of the Java method behind its URL | major | build |
 | 5 | an action method returning anything but `Response` (`void`, `Uni<…>`, an entity) | major | build |
-| 6 | an action answering success with a body to swap instead of `204` + `HX-Trigger` (or `HX-Redirect`), or invalid input with anything but a `400` form envelope | minor | review |
+| 6 | an action answering success with a body to swap instead of `204` + `HX-Trigger` (or `HX-Redirect`), or invalid input with anything but `400` problem details (the Scaffolder's check still names the form envelope; [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)) | minor | review; from the arch rule `json_vm_answers_errors_through_problem_response`, build for the error half |
 | 7 | a literal URL in `hx-get`, or a literal event name in `hx-trigger`, instead of the typed helpers | minor | build |
 | 14 | the TypeScript type check is not part of the build, or runs after `verify` | major | build |
 | 16 | the generation driven by a script instead of typescript-generator's two executions | minor | review |
@@ -116,9 +118,9 @@ A page is a component route like any other, usually one that composes others. Fo
 
 1. **Handler.** In `core`, give the feature's Handler the reads and writes the page needs.
 2. **Names.** Add each route to the route-name enum and each event to the event-name enum, prefixed with `<X>`.
-3. **View models.** One `*VM` record per route, in the feature slice of `inbound-http-json-vm`. A page VM composes its components' VMs. A form VM carries the entered values as text, a `Map<String, String> errors`, and an `empty()` factory.
+3. **View models.** One `*VM` record per route, in the feature slice of `inbound-http-json-vm`. A page VM composes its components' VMs. A form VM carries its [Field constraints](../../../GLOSSARY.md#validation), derived from the domain record, and an `empty()` factory; no entered values, no errors.
 4. **Reads.** A `<X>UiReceiver` maps each new route to a function of the query parameters that builds its VM.
-5. **Writes.** A `<X>ActionReceiver` at a literal path `/<x>`. Each method carries the HTTP verb the browser will use and answers `204` + `HX-Trigger`, `HX-Redirect`, or a `400` with the form's envelope.
+5. **Writes.** A `<X>ActionReceiver` at a literal path `/<x>`. Each method carries the HTTP verb the browser will use and answers `204` + `HX-Trigger` or `HX-Redirect`; its errors are problem details from the module's builder (`400` for invalid input, `409` for a Business rule).
 6. **Generate** the TypeScript types and clients ([Quarkus](quarkus.md#java-to-typescript)). The type check fails until the browser side is done.
 7. **Browser side.** One template per route, wired into the route table and the API clients ([htmx-hono](../../techniques/htmx-hono/)).
 8. **Test** as below, then run the whole build.
@@ -128,7 +130,8 @@ A page is a component route like any other, usually one that composes others. Fo
 - **One `@QuarkusTest` per feature** in the assembly module, `<X>UiTest` (the scaffolder's `ReservationUiTest`, and `OrderUiTest` with Kafka). It drives the wire with RestAssured and asserts:
   - each route answers its envelope: `route`, and the VM's fields;
   - each action answers `204` with its event, or the redirect;
-  - each invalid input answers `400` with the form's envelope and its `errors`;
+  - each invalid input answers `400` problem details, with a pointer per field;
+  - each form route answers the Field constraints its template needs;
   - an unknown route name answers `404` as `application/problem+json`.
 - **A view model that calculates** (totals, percentages, grouping) gets a plain JUnit test next to it in `inbound-http-json-vm`. So does the route table (`UiRouteReceiverUnitTest` hands in its own routes and stub sources). Receivers themselves are tested only through `<X>UiTest`.
 - **The browser side** is tested end to end ([e2e testing](../../techniques/e2e-testing/README.md)).
