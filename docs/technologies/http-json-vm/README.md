@@ -135,14 +135,7 @@ A page is a component route like any other, usually one that composes others. Fo
 
 ## Trade-offs
 
-- **Rendering in the browser instead of on the server.** The server only serves JSON and static files: no template engine on the server, and a plain JDK. The hono repo's upstream variant ran the same Hono templates on the server, inside a pool of GraalVM JavaScript contexts, which needed a GraalVM JDK and the polyglot dependencies. The wire is also testable without a browser, because every answer is JSON. The cost: the UI needs JavaScript, the first paint flashes, and the Maven build gains a Node toolchain for the type check and the bundle.
-
-  | | Server-rendered (upstream) | Browser-rendered (this Technology) |
-  |---|---|---|
-  | `/uiroute/*` answers | an HTML fragment | the `{route, vm}` envelope |
-  | templates run | on the server, in a GraalVM context pool | in the browser, through an htmx extension |
-  | first paint | `GET /` → `303` → `/uiroute/Page`, rendered on the server | the static shell, then a fetch on load |
-  | runtime | GraalVM JDK | plain JDK |
+- **Rendering in the browser instead of on the server.** The server only serves JSON and static files, and the wire is testable without a browser. The cost: the UI needs JavaScript, the first paint waits for three round trips, the Maven build gains a Node toolchain, and navigation and version skew are not solved yet. The comparison, axis by axis (caching, navigation, version skew, first paint, typing, testing, …): [compared with server-rendered HTML](compared-with-server-html.md).
 - **The route name in the body, not in a header or attribute.** A header (`X-Route`) would need the browser to read headers, and an attribute per element would name the route twice, once in the URL and once beside it. The body is the one place that always comes with the data.
 - **Boot-time route table over a `switch`.** The hono repo dispatches with a `switch` over the route enum whose `default` throws. Moving a route out to a dedicated endpoint is then just deleting its `case`, but the compiler no longer checks that every route is served, and a missing one fails on request. The scaffolder builds a table from each feature's routes at startup and fails the boot instead, which also lets features add routes without touching a shared class.
 - **Generating action URLs with typescript-generator's JAX-RS client, not a script.** The hono repo had typescript-generator write only types, and a Groovy script (gmavenplus) reflect over a constants class (`HonoWebApiSharedConsts`) to write the URL templates as runtime strings. The scaffolder generates one client per action Receiver from its JAX-RS annotations instead: no script, no constants class, and the verb is visible to the conformance test.

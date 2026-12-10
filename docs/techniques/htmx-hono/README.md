@@ -83,7 +83,7 @@ A template knows its View model's type, the generated route and event names and 
 
   The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches. A `400` answers the form's own envelope, so the form re-renders with its errors into the same target.
 - **Form errors are typed** `Partial<Record<keyof <X>FormVM, string>>`. A field with an error gets `is-danger` on its input and a `<p class="help is-danger">` under it.
-- **Navigation** swaps the main area and pushes the URL: `hx-get="${nameUrl("<X>Page")}" hx-target="#app" hx-push-url="true"`.
+- **Navigation** swaps the main area: `hx-get="${nameUrl("<X>Page")}" hx-target="#app"`. It does not push the route's URL (`hx-push-url`): going back, a reload or a bookmark would get the envelope, not a page ([Navigation](../../technologies/http-json-vm/compared-with-server-html.md#navigation)).
 - **Stringify only in `render`.** A template returns its `HtmlResult`; calling `String(…)` on one elsewhere breaks nesting and escaping.
 
 **A row that re-fetches on its own event.** The hono repo uses an invisible listener inside a table row, so only the changed row re-fetches:
@@ -182,7 +182,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates).
 2. **Route table.** One entry per route in `routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. The `satisfies` check fails until every route has one.
 3. **API client.** One line in `api.ts` per Action Receiver: `export const <x>Api = new <X>ActionReceiverClient(urlOnly);`.
-4. **Navigation.** A link in an existing template (`hx-get="${nameUrl("<X>Page")}" hx-target="#app" hx-push-url="true"`), or make the page the start page in the shell's `<main id="app" hx-get=…>`.
+4. **Navigation.** A link in an existing template (`hx-get="${nameUrl("<X>Page")}" hx-target="#app"`), or make the page the start page in the shell's `<main id="app" hx-get=…>`. Do not push the route's URL into the history (`hx-push-url`): a reload of it shows the raw envelope ([Navigation](../../technologies/http-json-vm/compared-with-server-html.md#navigation)).
 5. **Build.** The type check runs before the bundle; a missing route, a renamed field or a changed Action breaks it.
 
 ## Testing
@@ -193,7 +193,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 
 ## Trade-offs
 
-- **Templates in the browser, not on the server.** The server stays a plain JSON service and a template is TypeScript, typed by the Java VM. The price: a bundle to build, a first paint that waits for one fetch, and templates testable only in a browser. The comparison with server rendering is in [HTTP with JSON view models: Trade-offs](../../technologies/http-json-vm/README.md#trade-offs).
+- **Templates in the browser, not on the server.** The server stays a plain JSON service and a template is TypeScript, typed by the Java VM. The price: a bundle to build, a first paint that waits for one fetch, and templates testable only in a browser. The comparison with server rendering: [HTTP with JSON view models compared with server-rendered HTML](../../technologies/http-json-vm/compared-with-server-html.md).
 - **One bundle, not lazy chunks.** At about 2.5 KB gzipped there is nothing to save, and synchronous hooks make splitting cost a `ctx.fetch` override. Revisit when the bundle grows past what a first load should carry.
 - **`hono/html` inlined, not a separate runtime.** One request, one cache entry, and no global to agree on.
 - **Vendored libraries, not npm or a CDN.** No network at runtime, no Sass build, and the version is in the URL, so a cached old copy cannot linger. The price: upgrading is by hand.
@@ -203,14 +203,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 
 ### Other hypermedia approaches
 
-htmx + Hono is the only hypermedia Technique TTA has. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) documents the earlier projects that led here. They render the same kind of htmx application in other ways:
-
-- **A Java template engine on the server**: JTE, JTE with View Components, Thymeleaf (Spring Boot) and Qute (Quarkus).
-- **Hono templates in a second process**: the Java application calls a separate Hono service over HTTP for the HTML.
-- **Hono templates inside the JVM**: GraalVM polyglot runs the same `html` templates in one process.
-- **Hono templates in the browser**: the projects this Technique comes from.
-
-Those approaches are not TTA Techniques yet, but they would fit: only the inbound HTTP Receivers and their Technology change, the core and outbound panels do not. Per the umbrella project, the server-rendering approaches give full HTML in the first response (working without JavaScript, friendlier to search engines) and keep the view models off the client; this Technique gives the slimmest server (a plain JRE serving JSON, the easiest native image) at the price of shipping templates and view models to the browser. The Hono variants share their templates and view models, so moving between them means swapping only the glue. Its [Variant-Comparison.md](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/blob/c936155/docs/Variant-Comparison.md) compares them, and its "When each model makes sense" table says which suits which use case. Adding one as a Technique means a new `docs/techniques/<technique>/`.
+htmx + Hono is the only hypermedia Technique TTA has. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) documents the earlier projects that led here, which render the same kind of htmx application on the server: with a Java template engine, or with the same Hono templates in a second process or inside the JVM. What each side gains and loses: [HTTP with JSON view models compared with server-rendered HTML](../../technologies/http-json-vm/compared-with-server-html.md). Adding one as a Technique means a new `docs/techniques/<technique>/`.
 
 ### How it got here
 

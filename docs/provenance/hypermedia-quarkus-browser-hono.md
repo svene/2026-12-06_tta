@@ -37,4 +37,4 @@ The hono repo: a person-list demo that first ran Hono templates in the browser o
 | README.md, Quarkus boilerplate (dev mode, packaging, native, Provided Code) | dropped: generic Quarkus text |
 | package.json, watch.ts, tsconfig.json, `index.html`, `js/dev.js`, `js/main.js` (Alpine dark mode), the vendored libraries | [with Quarkus: The hono repo's variant](../techniques/htmx-hono/quarkus.md#the-hono-repos-variant); why the scaffolder dropped them: [How it got here](../techniques/htmx-hono/README.md#how-it-got-here) |
 | the `*.ts` templates (`personpage.ts` … `personedit.ts`, `jtsperson.ts`) | patterns: [Rules: Templates](../techniques/htmx-hono/README.md#templates); the person markup itself: dropped, demo-specific |
-| VARIANT-COMPARISON.md | [Trade-offs](../technologies/http-json-vm/README.md#trade-offs) (the server- vs browser-rendered table) |
+| VARIANT-COMPARISON.md | [HTTP with JSON view models compared with server-rendered HTML](../technologies/http-json-vm/compared-with-server-html.md) (the server- vs browser-rendered table: fragments vs envelopes, the GraalVM context pool, the `303` first paint, GraalVM vs plain JDK) |
