@@ -140,7 +140,7 @@ The price: the module graph cannot keep feature slices apart, so feature indepen
 Every module shares one package tree. Below the root package each class sits in one of two buckets:
 
 - **`feature.<x>`**: one [Feature slice](../../GLOSSARY.md#structure) per feature. The same slice spans every module that has code for the feature: the Handler and SPIs in `core`, the Receivers in the inbound modules, the Services in the outbound modules. Feature slices never depend on each other.
-- **`cross.<y>`**: a [Cross slice](../../GLOSSARY.md#structure) holds what several features build on: shared value types, mappers, and Handlers that several features use. Every feature may use a cross slice.
+- **`cross.<y>`**: a [Cross slice](../../GLOSSARY.md#structure) holds what several features build on: shared value types, mappers, and Handlers that several features use. Every feature may use a cross slice; a cross slice uses no feature slice. The one exception is generated code that describes features, the [OpenAPI Contracts](../techniques/openapi/README.md#where-it-sits-in-tta).
 
 ```mermaid
 flowchart LR
