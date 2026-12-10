@@ -97,7 +97,7 @@ The [Contract test](../../../GLOSSARY.md#boundary) has five layers. Each catches
 How they are kept honest:
 
 - **Layers 2 and 3 are derived from the spec**, not written per feature. A new schema or a new required field is checked the moment it is in the spec.
-- **Layer 4 needs no new tests.** It rides on the booted tests each feature has anyway ([architecture: Testing](../../architecture/README.md)). A test that sends input the spec forbids on purpose (a missing field, a wrong type, an unknown path) is marked an Invalid-input test: its request is not validated, and its exchange does not count as undocumented. Its response is still validated, so a `400` must still be documented problem details or a documented form envelope.
+- **Layer 4 needs no new tests.** It rides on the booted tests each feature has anyway ([architecture: Testing](../../architecture/README.md)). A test that sends input the spec forbids on purpose (a missing field, a wrong type, an unknown path) is marked an Invalid-input test: its request is not validated, and its exchange does not count as undocumented. Its response is still validated where the spec documents it, so a `400` must still be documented problem details or a documented form envelope. A response no spec can document (a global mapper's `405`, an unknown path) is skipped.
 - **Layer 5 makes layer 4 complete.** Without it, a status no test produces would never be checked. It also fails when an exchange matches no operation of any spec, unless an Invalid-input test made it.
 - **Layer 1 plus layer 5** cover the server's side of a breaking change; the breaking-change check covers the callers' side.
 

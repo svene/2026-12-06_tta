@@ -46,7 +46,7 @@ As on the [Technology page](README.md#where-it-sits-in-tta): the Receiver maps, 
           pointer: {type: string}
   ```
 
-- **Each operation documents the errors a caller handles for it**: `400` when it reads a body or parameters, `409` once per Business rule it can reject, `404` when its path names a resource that may not exist. Each refers to `Problem`.
+- **Each operation documents the errors a caller handles for it**: `400` when it reads a body or parameters, `409` once per Business rule it can reject, `404` when its path names a resource that may not exist. The `400` refers to `InvalidInput` (below), the others to `Problem`.
 - **A Business rule's `409` has a schema of its own** that extends `ProblemDetail` with the rule's members, so a caller sees `shortages` and its item type:
 
   ```yaml
@@ -60,6 +60,22 @@ As on the [Technology page](README.md#where-it-sits-in-tta): the Receiver maps, 
   ```
 
   The record stays the one `ProblemDetail`, whose extension map carries `shortages`. The structural test checks an `allOf` over `ProblemDetail` as `ProblemDetail` and needs no record for it; `Shortage` has its record like any schema.
+- **Invalid input has a schema of its own too**, for the same reason: in `ProblemDetail`, `errors` is optional, so a `400` without it would pass the traffic check. `InvalidInputProblem` makes it required, and the reusable response `components.responses.InvalidInput` carries it:
+
+  ```yaml
+  responses:
+    InvalidInput:
+      description: invalid input; one error per violation
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/InvalidInputProblem'}
+  schemas:
+    InvalidInputProblem:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          required: [errors]
+  ```
 - **The errors every operation can give are not repeated per operation**: `405`, `406`, `415` and `500` come from the global mappers, for every path alike. The spec's `info.description` says so once, and that their body is `ProblemDetail` with `type: about:blank`. Their tests are [Invalid-input tests](../../../GLOSSARY.md#boundary), so the coverage layer does not count them as undocumented.
 - **`ProblemDetail` is not shared with the view models' spec.** They answer it too, for their `404`, `405` and `5xx`, but their only caller never shows it ([OpenAPI: Trade-offs](../../techniques/openapi/README.md#trade-offs)).
 

@@ -52,6 +52,7 @@ The contract test code is copied into each project, not shared as a library: it 
           <useJakartaEe>true</useJakartaEe>
           <useBeanValidation>false</useBeanValidation>
           <useSwaggerAnnotations>false</useSwaggerAnnotations>
+          <hideGenerationTimestamp>true</hideGenerationTimestamp>
           <sourceFolder>src/gen/java</sourceFolder>
         </configOptions>
       </configuration>
@@ -61,6 +62,7 @@ The contract test code is copied into each project, not shared as a library: it 
 ```
 
 - **`interfaceOnly`, `generateModels=false`** and the other `false`s: only the Contracts are generated.
+- **`hideGenerationTimestamp`**: no date in the Contracts' `@Generated`, so the build is reproducible and regenerating an unchanged spec changes no file.
 - **`useTags`**: one interface per tag, so one per feature; without it the generator groups by the first path segment.
 - **`apiNameSuffix`** is a parameter of the plugin, not a `configOption`; inside `configOptions` it is ignored. Tag `Purchase` gives `PurchaseContract`.
 - **`returnResponse`**: every method returns `jakarta.ws.rs.core.Response`, so the Receiver sets the status, headers and media type of each answer.
@@ -135,7 +137,7 @@ A plain JUnit test in the Technology module (needs `io.swagger.parser.v3:swagger
 
 - a record with the schema's name exists in the module, and every record of the module's feature and cross slices has a schema (records that are not Wire types are listed in the test as exceptions). A top-level record's name is its simple name; a nested record's is its enclosing records' names and its own, joined (`ProblemDetail.Error` → `ProblemDetailError`);
 - a schema that is an `allOf` starting with a `$ref` is checked as the referenced schema, and needs no record of its own (a Business rule's problem, [HTTP JSON API with OpenAPI](../../technologies/http-jsonapi/openapi.md#errors-in-the-spec));
-- the record's components are exactly the schema's properties. One exception: a `Map` component annotated `@JsonAnyGetter` stands for every property that is not a component, and is allowed only when the schema has `additionalProperties: true`;
+- the record's components are exactly the schema's properties. One exception: a `Map` component annotated `@JsonAnyGetter` stands for every property that is not a component, and is allowed only when the schema has `additionalProperties: true` (swagger-parser reads OpenAPI 3.1's `true` there as a schema, not a `Boolean`; the test accepts both);
 - each component's type is the one the schema implies:
 
   | Schema | Record the system reads | Record the system writes |
@@ -155,9 +157,9 @@ A plain JUnit test in the Technology module (needs `io.swagger.parser.v3:swagger
 The assembly module has the booted tests, so the rest is there, in its test slice `cross.contract`. Test dependencies: `com.atlassian.oai:openapi-request-validator-restassured` 3.0.0 (it brings the validator and swagger-parser).
 
 - **`Contract`**: one instance per spec, loaded from the classpath (`META-INF/resources/openapi/<module>.yaml`, the file the module packed). Each holds the parsed spec and an `OpenApiInteractionValidator`. It records the exchanges seen, as `<VERB> <path template> <status>`, and lists the documented ones (every operation × every response status of the spec).
-- **`ContractFilter`**: a RestAssured `Filter`. For each exchange it picks the spec whose paths match the request path, validates the request (unless the test is an [Invalid-input test](../../../GLOSSARY.md#boundary)) and the response, and records the exchange. A request that matches no spec is recorded as undocumented. The validator's RestAssured adapter drops form parameters, so a form request is handed over as a `SimpleRequest` with the urlencoded body.
+- **`ContractFilter`**: a RestAssured `Filter`. For each exchange it picks the spec whose paths match the request path, validates the request (unless the test is an [Invalid-input test](../../../GLOSSARY.md#boundary)) and the response, and records the exchange. A request that matches no spec is recorded as undocumented. Requests to `/openapi/*` (the served specs) and `/q/*` (Quarkus' own endpoints) are ignored: they belong to no module's API. The validator's RestAssured adapter drops form parameters, so a form request is handed over as a `SimpleRequest` with the urlencoded body.
 - **`ContractCallback`**: a `QuarkusTestBeforeEachCallback`, registered in `META-INF/services/io.quarkus.test.junit.callback.QuarkusTestBeforeEachCallback`. Before each `@QuarkusTest` method it adds the filter to RestAssured once and notes whether the test method or class is annotated `@InvalidInput`. So every booted test is validated without a change to it.
-- **`@InvalidInput`**: on a test method or class that sends input the spec forbids, on purpose. Its requests are not validated, and its exchanges are not counted as undocumented; its responses are validated.
+- **`@InvalidInput`**: on a test method or class that sends input the spec forbids, on purpose. Its requests are not validated, and its exchanges are not counted as undocumented; its responses are validated when the spec documents their operation and status, and skipped otherwise (a global mapper's `405`, an unknown path).
 - **`RequiredFieldsTest`** (layer 3, `@QuarkusTest @InvalidInput`): a `@TestFactory` that, for every operation with a request body and every required property of its schema, sends the schema's `example` without that property and expects `400`. What it then checks depends on the Technology: the problem's `errors[].pointer` names the property for the JSON API, the form envelope's `errors` has its key for the view models. A request schema without an `example` is a failing test of its own.
 - **`ContractCoverageTest`** (layer 5, `@QuarkusTest`, `@Order(Integer.MAX_VALUE)`): documented minus seen must be empty (no test exercised them), and seen minus documented must be empty (not in the spec). It runs after every other test class through `src/test/resources/junit-platform.properties`:
 
