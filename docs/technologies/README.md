@@ -8,4 +8,6 @@ A [Technology](../../GLOSSARY.md#the-architecture) is a wire the system talks ov
 | [HTTP with JSON view models](http-json-vm/README.md) | `inbound-http-json-vm` |
 | [Kafka](kafka/README.md) | `inbound-kafka`, `outbound-kafka` |
 
+[Hono in front of Quarkus](hono-quarkus/README.md) (module `ui-hono`) is not a wire of its own: it is how Quarkus and Maven realise the [Hono in front](../techniques/hono-in-front/README.md) Technique, a [Front server](../../GLOSSARY.md#ui) speaking HTTP with HTML to the browser and HTTP with JSON view models to the system.
+
 The [Techniques](../techniques/README.md) are the ways of building that fit into TTA.

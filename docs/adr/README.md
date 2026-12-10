@@ -7,3 +7,4 @@ Architecture decision records: hard-to-reverse, surprising trade-offs.
 - [HTTP errors are RFC 9457 problem details](0003-http-errors-are-problem-details.md)
 - [Spec-first OpenAPI: generated Contracts, hand-written Wire types](0004-spec-first-openapi.md)
 - [Form errors are problem details shown through the Constraint Validation API](0005-form-errors-are-problem-details.md)
+- [The Hono templates may render on a Front server in front of the system](0006-hono-in-front.md)

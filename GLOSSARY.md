@@ -48,7 +48,7 @@ A module that holds the adapters for one direction (inbound or outbound) and one
 _Avoid_: adapter module per feature
 
 **Module kind**:
-One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, External surrogate modules and end-to-end test modules. Only the first three are part of the system.
+One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, External surrogate modules and end-to-end test modules. Only the first three are part of the system. A [Front server](#ui) module is deployed with the system, but is not part of it.
 
 **Feature slice**:
 The code of one feature across all modules, under one shared package. Feature slices never depend on each other.
@@ -101,6 +101,18 @@ _Avoid_: command, form post (for the general case), mutation endpoint
 **UI event**:
 A named signal an Action or the server sends to the browser, on which the components showing the changed data fetch their Component route again.
 _Avoid_: domain event (for this kind), trigger
+
+**Front server**:
+A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
+_Avoid_: BFF, proxy, gateway (for this kind), Hono server
+
+**Page URL**:
+A URL the user navigates to, bookmarks and reloads, which answers a whole page: the path htmx pushes into the history. It names a page, not a Component route, and may share its path with an Action, which uses another method.
+_Avoid_: route (unqualified), page route
+
+**Page table**:
+The mapping from each Page URL to the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names; the Front server reads it.
+_Avoid_: route table (that one maps route names to templates), sitemap
 
 ## Messaging
 

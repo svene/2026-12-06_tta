@@ -9,10 +9,10 @@ Both sides build the same kind of htmx application: htmx makes the requests and 
 - **Browser-rendered** (this Technology): a [Component route](../../../GLOSSARY.md#ui) answers an [Envelope](../../../GLOSSARY.md#ui); a Hono `html` template in the browser bundle turns it into HTML.
 - **Server-rendered**: the same URL answers an HTML fragment, rendered by a template on the server. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) built it three ways:
   - a Java template engine: JTE, JTE with View Components, Thymeleaf (Spring Boot) and Qute (Quarkus);
-  - Hono templates in a second process: the Java application calls a separate Hono service over HTTP for the HTML;
+  - Hono templates in a second process: the Java application calls a separate Hono service over HTTP for the HTML (Hono behind the application);
   - Hono templates inside the JVM: GraalVM polyglot runs the same `html` templates in one process. The hono repo's upstream variant did this, in a pool of GraalVM JavaScript contexts.
 
-None of the server-rendered approaches is a TTA Technique yet, but each would fit: only the inbound HTTP Receivers and their Technology change; the core and the outbound modules do not.
+None of these is a TTA Technique yet, but each would fit: only the inbound HTTP Receivers and their Technology change; the core and the outbound modules do not. A fourth way, [Hono in front](../../techniques/hono-in-front/README.md), renders the same templates on a [Front server](../../../GLOSSARY.md#ui) in front of the system, which keeps answering Envelopes. It is server-rendered on every axis below except [Server and build](#server-and-build), where it adds Node to production as well.
 
 ## Compared, axis by axis
 
@@ -58,7 +58,7 @@ sequenceDiagram
     S-->>B: {route, vm}: shown as raw JSON
 ```
 
-The browser-rendered side needs page URLs that the shell answers, the shell then fetching the matching Component route, and htmx pushing the page URL instead of the route's (`hx-push-url="/orders"`). Which URL htmx fetches on back or forward when the pushed one differs from the requested one is not documented; test it. Until this is settled, do not push Component route URLs. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo).
+The browser-rendered side needs page URLs that the shell answers, the shell then fetching the matching Component route, and htmx pushing the page URL instead of the route's (`hx-push-url="/orders"`). Which URL htmx fetches on back or forward when the pushed one differs from the requested one is not documented; test it. Until this is settled, do not push Component route URLs. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo). [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) settles it for itself, and its prototype answered the question: htmx 4 re-fetches the pushed URL, as a `full` request without `HX-Request`.
 
 ### Version skew
 
@@ -67,7 +67,7 @@ After a deploy, a page that was already open keeps running its old code against 
 - **Server-rendered:** template and View model are rendered by the same, new server, so every fragment matches. Only the open page's htmx attributes can still name an old URL.
 - **Browser-rendered:** the open page keeps its old bundle, with the old templates and the old generated types, while envelopes come from the new server. A renamed or removed field renders as `undefined`; a template that throws marks the element failed. The bundle's path (`/js/hono/hx-hono.js`) names no version, so a browser may even keep an old copy across a reload.
 
-The usual fixes are a versioned bundle path, and a version on every envelope that the extension compares with its own, reloading the page when they differ. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo).
+The usual fixes are a versioned bundle path, and a version on every envelope that the extension compares with its own, reloading the page when they differ. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo). [Hono in front](../../techniques/hono-in-front/README.md#static-files) avoids it: its templates are deployed with the server.
 
 ### First paint
 

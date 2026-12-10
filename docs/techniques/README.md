@@ -1,12 +1,13 @@
 # Techniques
 
-A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something that fits into TTA. Each one has a concept page (`README.md`) and a page on how Quarkus and Maven realise it (`quarkus.md`).
+A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something that fits into TTA. Each one has a concept page (`README.md`) and a page on how Quarkus and Maven realise it (`quarkus.md`, or for Hono in front, [a Technology page](../technologies/hono-quarkus/README.md)).
 
 | Technique | What it does |
 |---|---|
 | [Validation: parse, don't validate](validation/README.md) | untrusted input becomes a domain value only through its parser |
 | [Virtual threads](virtual-threads/README.md) | request/response code is plain blocking code on a virtual thread |
 | [htmx + Hono](htmx-hono/README.md) | the browser side of [HTTP with JSON view models](../technologies/http-json-vm/README.md): Hono templates render View models in the browser |
+| [Hono in front](hono-in-front/README.md) | the browser side of [HTTP with JSON view models](../technologies/http-json-vm/README.md): the same Hono templates render on a Front server in front of the system, and the browser gets HTML |
 | [End-to-end testing](e2e-testing/README.md) | tests that drive the running system through a real browser |
 | [OpenAPI: spec-first Contracts](openapi/README.md) | an inbound HTTP module's API is written first as an OpenAPI spec, and the code and its tests are held to it |
 
