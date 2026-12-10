@@ -44,7 +44,7 @@ Changes the other repos need now that this repo holds the definition of TTA, and
   - the Form problems extension (`form-problems`) beside the htmx-hono extension, and the htmx-hono extension stops the swap of a form's problem details without marking the element failed;
   - remove `FormErrors`, the form View models' `errors` map and echoed values, and the `400` form envelope; the forms use `hx-swap="none"` and keep the submit button enabled;
   - the architecture test `json_vm_answers_errors_through_problem_response` ([Architecture tests](docs/architecture/quarkus-maven.md#architecture-tests)), Action tests that check the problem details, and with playwright one spec for a field the browser blocks and one the server reports;
-  - with openapi: the view-model spec gets its own copy of the problem schemas for the Actions' `400`, `spec.ts` drops `Bad<O>`, and Layer 3 checks each violation's pointer ([HTTP JSON view models with OpenAPI](docs/technologies/http-json-vm/openapi.md)).
+  - with openapi: the view-model spec gets its own copy of the problem schemas for the Actions' `400`, `spec.ts` drops `Bad<O>`, and Layer 3 checks each violation's pointer ([HTTP JSON view models with OpenAPI](docs/technologies/http-json-vm/openapi.md)). Waits for openapi together with htmx-hono (#4 item 5, on hold): the Scaffolder's choices forbid the combination today.
 - Validation templates and generated docs: say "Text wire type" / "Wire type" instead of "all-text DTO" / "DTO" ([glossary](GLOSSARY.md#validation)).
 
 ## Source repos
