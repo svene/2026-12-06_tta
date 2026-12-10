@@ -42,7 +42,8 @@ The contract test code is copied into each project, not shared as a library: it 
         <schemaMappings>
           PurchaseRequest=com.example.shop.feature.purchase.PurchaseRequest,
           PurchaseResult=com.example.shop.feature.purchase.PurchaseResult,
-          ProblemDetail=com.example.shop.cross.jsonapi.ProblemDetail
+          ProblemDetail=com.example.shop.cross.jsonapi.ProblemDetail,
+          InvalidInputProblem=com.example.shop.cross.jsonapi.ProblemDetail
         </schemaMappings>
         <typeMappings>integer=String,number=String,boolean=String,integer+typed=Integer</typeMappings>
         <configOptions>
@@ -66,7 +67,7 @@ The contract test code is copied into each project, not shared as a library: it 
 - **`useTags`**: one interface per tag, so one per feature; without it the generator groups by the first path segment.
 - **`apiNameSuffix`** is a parameter of the plugin, not a `configOption`; inside `configOptions` it is ignored. Tag `Purchase` gives `PurchaseContract`.
 - **`returnResponse`**: every method returns `jakarta.ws.rs.core.Response`, so the Receiver sets the status, headers and media type of each answer.
-- **`schemaMappings`** is the one place that links a schema to its record, by fully qualified name. The generated signature then names the record: `Response purchase(com.example.shop.feature.purchase.PurchaseRequest purchaseRequest)`. Map every schema an operation names directly, response bodies too: the Contract imports each of them, even though the method returns `Response`, and an unmapped one is imported from the generator's model package (`org.openapitools.model`), which does not exist. So a forgotten mapping fails the compile. Schemas only nested inside others need no mapping. The value may span lines, comma-separated.
+- **`schemaMappings`** is the one place that links a schema to its record, by fully qualified name. The generated signature then names the record: `Response purchase(com.example.shop.feature.purchase.PurchaseRequest purchaseRequest)`. Map every schema an operation names directly, response bodies too: the Contract imports each of them, even though the method returns `Response`, and an unmapped one is imported from the generator's model package (`org.openapitools.model`), which does not exist. So a forgotten mapping fails the compile. A problem schema that extends `ProblemDetail` (`InvalidInputProblem`, a Business rule's `409`) maps to the record `ProblemDetail`; unmapped, it would be generated as a model class. Schemas only nested inside others need no mapping. The value may span lines, comma-separated.
 - **`typeMappings`** apply to what the generator writes itself, the parameters: path, query, header and form parameters become `String` (the Text wire type), unless the spec says `format: typed`. Records are hand-written, so their field types are checked by the structural test instead.
 
 A generated Contract:
