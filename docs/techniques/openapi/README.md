@@ -65,7 +65,7 @@ flowchart LR
 
 - **The application serves the committed file itself, unchanged**, at `/openapi/<module>.yaml`, in every environment. Callers and tools read the same file the build checked.
 - **Nothing generates a second spec from the code.** No annotation scanning, so there is no second truth that could differ from the file.
-- **A viewer (Swagger UI) runs in development only**, listing every module's spec.
+- **A viewer (Swagger UI) never runs in production**, only in development and tests, listing every module's spec.
 
 ### Breaking changes
 
