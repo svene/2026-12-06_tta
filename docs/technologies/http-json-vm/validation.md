@@ -88,6 +88,12 @@ An htmx 4 extension, `form-problems`, registered with `htmx.defineExtension`, in
 
 A field keeps its server message until the user types in it, so the browser blocks the next submit of the same value. That is right: `parse()` is pure, so the same value fails the same way.
 
+Verified in the Scaffolder prototype for [#5](https://github.com/svene/2026-12-06_tta/issues/5) (htmx 4.0.2, Chromium only; Firefox and WebKit not tested):
+
+- an invalid submit sends no request, by a click or by Enter in a field. The browser blocks it before the `submit` event, and htmx 4 checks too: for a form without `novalidate` it calls `form.reportValidity()` before collecting the form data and gives up if that fails;
+- a server-reported field shows its `detail` as the native message, gets the focus and matches `:user-invalid`, also when the user never touched it (the submit attempt sets user validity); the other fields do not match; the typed value stays;
+- typing clears the message, and the next submit reaches the server.
+
 The Hono renderer still never swaps a problem details response; for a request from a form it leaves the message to this extension and shows no banner of its own ([htmx + Hono: The extension](../../techniques/htmx-hono/README.md#the-extension)).
 
 ## With Quarkus
@@ -132,7 +138,7 @@ public record ReservationFormVM(Map<String, Map<String, String>> constraints) {
   | `@Pattern` | `pattern`, only if the regex means the same in Java and in the browser (see [In the browser](../../techniques/validation/README.md#in-the-browser)) |
 
   Any other constraint, a custom one included, is checked on the server only. The text overload's constraints ("must be a number") are not read: they are on a private constructor, and `type="number"` covers them.
-- **The problem details builder** is the JSON API's `ProblemResponse.invalidInput`, the same type URIs and the same pointers from `FieldViolation`. Where `ProblemDetail`, `ProblemType` and `ProblemResponse` live so that both HTTP modules use one copy is for the Scaffolder to settle ([FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+- **The problem details builder** is the JSON API's `ProblemResponse.invalidInput`, the same type URIs and the same pointers from `FieldViolation`. `ProblemDetail`, `ProblemType` and `ProblemResponse` live once, in the cross slice `cross.problem` of a module of their own, `inbound-http-problem`, which both inbound HTTP modules and the assembly module depend on ([Modules](../../architecture/quarkus-maven.md)). A copy per module would let the type URIs drift apart; the view-model module depending on the JSON API module would tie two Technologies together.
 - **An architecture rule** keeps it so: `json_vm_answers_errors_through_problem_response` ([Architecture tests](../../architecture/quarkus-maven.md#architecture-tests)).
 
 Because the Field constraints come with each Envelope, a page always checks the rules of the server it talks to; there is no generated copy in the bundle to go stale ([Version skew](compared-with-server-html.md#version-skew)).

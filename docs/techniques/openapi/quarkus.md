@@ -42,8 +42,8 @@ The contract test code is copied into each project, not shared as a library: it 
         <schemaMappings>
           PurchaseRequest=com.example.shop.feature.purchase.PurchaseRequest,
           PurchaseResult=com.example.shop.feature.purchase.PurchaseResult,
-          ProblemDetail=com.example.shop.cross.jsonapi.ProblemDetail,
-          InvalidInputProblem=com.example.shop.cross.jsonapi.ProblemDetail
+          ProblemDetail=com.example.shop.cross.problem.ProblemDetail,
+          InvalidInputProblem=com.example.shop.cross.problem.ProblemDetail
         </schemaMappings>
         <typeMappings>integer=String,number=String,boolean=String,integer+typed=Integer</typeMappings>
         <configOptions>

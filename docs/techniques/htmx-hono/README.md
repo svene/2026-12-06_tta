@@ -112,6 +112,7 @@ It also used three small devices the scaffolder does not carry:
       const contentType: string = ctx.response?.headers?.get?.("content-type") ?? "";
       if (contentType.includes("application/problem+json")) {
           ctx.swap = "none";
+          if (elt instanceof HTMLFormElement) { succeeded(elt); return; } // form-problems shows it
           failed(elt, `Request failed (${status}). Please try again.`);
           return;
       }
@@ -119,6 +120,7 @@ It also used three small devices the scaffolder does not carry:
       // … render the envelope
   },
   ```
+  The hook runs before htmx applies `hx-status` and before the swap, and htmx's `noSwap` holds only `204`, `304` and the added `5xx`, so nothing sets `ctx.swap` back for a `4xx`. One exception: an `hx-status:4xx` attribute on the element would override it, so an element never carries one. For a form, the hook marks the element succeeded rather than failed, which hides the banner, and the Form problems extension's own `htmx_after_request`, registered after this one, still runs. Verified for the form case in the Scaffolder prototype for [#5](https://github.com/svene/2026-12-06_tta/issues/5) (htmx 4.0.2, Chromium).
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
 - **A form's problem details are not its business.** A second extension, `form-problems`, in the same bundle, shows them at the form's fields through the browser's Constraint Validation API. It is part of the [validation Technique](../validation/README.md#in-the-browser), not of this one, and works the same with server-rendered HTML ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension)).
 
