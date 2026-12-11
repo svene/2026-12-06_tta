@@ -36,14 +36,17 @@ The generated Contracts go into `cross.htmlrender.app`, the slice that held the 
 ### Component routes
 
 - **One path per route, `/uiroute/<Route>`, one Envelope schema per route, `<Route>Envelope`, with `route: {const: <Route>}`.** The set of route names is the set of these consts: the browser derives `UiRouteName` from them.
-- **The Envelope is a record per route**, `record ReservationPageEnvelope(String route, ReservationPageVM vm)`, in the feature slice next to its VM, and mapped to its schema like any record an operation names directly. The Receiver sets `route` to the route's name; the traffic layer checks it against the `const`.
+- **The Envelope is a record per route**, `record ReservationPageEnvelope(String route, ReservationPageVM vm)`, in the feature slice next to its VM, and mapped to its schema like any record an operation names directly. A convenience constructor sets `route` to the route's name, so the Receiver writes `new ReservationPageEnvelope(vm)`; the traffic layer checks it against the `const`.
 - **A route's parameters are declared on its operation**, `in: query`. The generated method takes them as `String`; a missing required one is a `400` from the validator in tests, and from the Receiver's own parse at runtime.
 - **An unknown route is an unknown path**: no operation matches, and the global mapper answers `404` with problem details, as before.
 
 ### Actions
 
 - **Form fields are the request body's properties**, `application/x-www-form-urlencoded`, with an `example`. The spec states the type the browser must send (`persons: {type: integer}`); the generated method reads each field as `String` (`@FormParam`), as the form VM's text fields need ([OpenAPI: Wire types](../../techniques/openapi/README.md#wire-types)).
-- **`204` declares `HX-Trigger` as a required header** with an `enum` of the event names the Action fires, or `HX-Redirect` with the target page. The browser derives `UiEventName` from these enums; the traffic layer checks the header's value against them.
+- **`204` declares `HX-Trigger` as a required header** with an `enum` of the event names the Action fires, or `HX-Redirect` with the target page. The browser derives `UiEventName` from these enums; the traffic layer checks the header's value against them. A header the spec marks optional is still read: `spec.ts` takes the enum from an optional header too.
+- **Events the server pushes are a schema of their own**, `UiPushEvent`, a string `enum`. The push endpoint (`/ui-events`, see [Choosing server push](../../techniques/choosing-server-push.md)) is not in the spec; the enum is, so `eventName` knows the pushed events too.
+- **The browser's `Accept` for an Action allows problem details.** The generated Contract produces only `application/problem+json` (its `204` has no body), and Quarkus answers `406` to an `Accept` that does not allow it. htmx 4 sends `text/html`; the UI's error handling adds `application/problem+json` for every non-`GET` request. The Action rule does not change: success is still `204` with no body.
+- **Required strings carry `minLength: 1` and `pattern: '\S'`**, so a blank field is invalid in the spec as it is in `parse()`.
 - **`400` answers problem details**, `application/problem+json`, type `INVALID_INPUT`, with the module's own copy of the JSON API's problem schemas ([HTTP JSON API with OpenAPI: Errors in the spec](../http-jsonapi/openapi.md#errors-in-the-spec)); a Business rule's `409` likewise. Layer 3 of the Contract test expects an error whose pointer names the missing field ([OpenAPI with Quarkus: The contract test](../../techniques/openapi/quarkus.md#the-contract-test)). Before [ADR 0005](../../adr/0005-form-errors-are-problem-details.md) it answered the form's Envelope.
 - **The form's Field constraints are not read from the spec.** The spec states the Domain constraints for the caller ([OpenAPI: The spec](../../techniques/openapi/README.md#the-spec)); the form View model's `constraints` is a map of strings in the spec, filled at runtime from the domain record, the one copy `parse()` checks.
 - **The other problem details are not in this spec.** The view models answer `404`, `405` and `5xx` as problem details too, but the browser never shows them ([OpenAPI: Trade-offs](../../techniques/openapi/README.md#trade-offs)). Tests of them are [Invalid-input tests](../../../GLOSSARY.md#boundary).
@@ -58,7 +61,7 @@ The generated Contracts go into `cross.htmlrender.app`, the slice that held the 
   | `nameUrl(route, query?)` | `/uiroute/<Route>?…` | the route exists; its required query parameters are given |
   | `action.post(path, params?)` (and `put`, `patch`, `delete`) | the Action's URL, path parameters filled in | the path has an operation for that verb; its path parameters are given |
   | `field(verb, path, name)` | a form field's name | the Action reads a field of that name |
-  | `eventName(name)` | the event name | some Action fires it |
+  | `eventName(name)` | the event name | some Action fires it, or the server pushes it (`UiPushEvent`) |
   | `VmOf<"Route">` | the route's view-model type | the route exists |
   | `UiRouteName` | the union of route names | the route table: `routes satisfies Record<UiRouteName, RouteDefinition>` |
 
@@ -71,7 +74,7 @@ With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques
 
 - **The Page table is TypeScript in the module**, `cross.htmlrender.app/pages.ts`, next to the route table, typed against `spec.ts`. A page naming an unknown route, a route without its required query, or an unknown query parameter fails the type check, which the Java `UiPage` did not catch for queries. Two pages with the same path are an object literal with a duplicate key, also a type error. The boot check in Quarkus goes, as the route table's does.
 - **The spec owns the Page URLs that Java sends.** An Action that redirects declares `HX-Redirect` with an `enum` of Page URLs, and the table must have an entry for each (`satisfies Record<RedirectTarget, PageEntry>`). Java sends no other Page URL.
-- **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table.
+- **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table and its types through `inbound.ts`, and turns the object into a list, `pageList`, of `Page = PageEntry & {path}`.
 
 ### What goes away
 
@@ -81,7 +84,7 @@ With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques
 | `UiRouteSource`, `UiRouteReceiver` and its boot-time table | one `<X>UiReceiver implements <X>UiContract`; the compiler demands every route's method, JAX-RS dispatches |
 | the boot check "a route served twice or by nobody" | a route nobody serves fails the coverage layer, because no test can produce it; a Contract is implemented by its feature's one Receiver, which review checks |
 | `UiResponse(UiRoute, Object)` | one Envelope record per route |
-| `UiEventName` as the TypeScript source | the `HX-Trigger` enums; the Java enum may stay as constants for the Receivers, the traffic layer holds it to the spec |
+| `UiEventName` as the TypeScript source | the `HX-Trigger` enums and `UiPushEvent`; the Java enum stays as constants for the Receivers, and a structural test holds it to the spec both ways |
 | typescript-generator's two executions, `urlOnly`, `api.ts` bindings | `npm run generate` (openapi-typescript) and `spec.ts` |
 | with hono-in-front: the `UiPage` enum, its generation and its boot check | `pages.ts`, typed against `spec.ts`; the `HX-Redirect` enums for the Page URLs Java sends |
 
@@ -112,7 +115,7 @@ public class ReservationUiReceiver implements ReservationUiContract {
     @Override
     public Response reservationPage() {
         var vm = new ReservationPageVM(list(), ReservationFormVM.empty());
-        return Response.ok(new ReservationPageEnvelope("ReservationPage", vm)).build();
+        return Response.ok(new ReservationPageEnvelope(vm)).build();
     }
 
     @Override
@@ -135,7 +138,7 @@ public class ReservationActionReceiver implements ReservationActionContract {
 ```json
 {
   "scripts": {
-    "generate": "openapi-typescript ../src/main/openapi/inbound-http-json-vm.yaml -o generated/types/api.d.ts",
+    "generate": "openapi-typescript src/main/openapi/inbound-http-json-vm.yaml -o src/main/java/<root>/cross/htmlrender/generated/types/api.d.ts",
     "typecheck": "npm run generate && node node_modules/tsc7/bin/tsc --noEmit"
   },
   "devDependencies": {
@@ -146,12 +149,12 @@ public class ReservationActionReceiver implements ReservationActionContract {
 }
 ```
 
-(The spec's path is relative to the directory of `package.json`.) The generation reads the spec, not compiled classes, so the `typecheck` execution of [Node in the Maven build](quarkus.md#node-in-the-maven-build) no longer has to wait for `process-classes`; it can run in `generate-sources` and fail the build before Java compiles.
+(`package.json` is at the module's root; the generated types sit next to the TypeScript sources, in `cross.htmlrender.generated`.) The generation reads the spec, not compiled classes, so the `typecheck` execution of [Node in the Maven build](quarkus.md#node-in-the-maven-build) no longer has to wait for `process-classes`; it can run in `generate-sources` and fail the build before Java compiles.
 
 **The helpers.** `spec.ts`, written once per project:
 
 ```ts
-import type { paths } from "../../generated/types/api";
+import type { components, paths } from "../generated/types/api";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
 type Op<P extends keyof paths, M extends Method> = NonNullable<paths[P][M]>;
@@ -185,10 +188,13 @@ type QueryOf<R extends string> = `/uiroute/${R}` extends keyof paths
 export const nameUrl = <R extends UiRouteName>(route: R, ...q: [QueryOf<R>] extends [undefined] ? [] : [query: NonNullable<QueryOf<R>>]) =>
   `/uiroute/${route}` + (q[0] ? "?" + new URLSearchParams(q[0] as Record<string, string>) : "");
 
-/** Event names, from the HX-Trigger header enums. */
+/** A header's enum, required or optional; unknown is what the headers' index signature gives when it is absent. */
+type Present<T> = unknown extends T ? never : Exclude<T, undefined>;
+
+/** Event names, from the HX-Trigger header enums and the UiPushEvent enum (events pushed over server-sent events). */
 type Trig<O> = O extends { responses: infer R }
-  ? { [S in keyof R]: R[S] extends { headers: { "HX-Trigger": infer T } } ? T : never }[keyof R] : never;
-export type UiEventName = Trig<Ops>;
+  ? { [S in keyof R]: R[S] extends { headers: { "HX-Trigger"?: infer T } } ? Present<T> : never }[keyof R] : never;
+export type UiEventName = Trig<Ops> | components["schemas"]["UiPushEvent"];
 export const eventName = <E extends UiEventName>(e: E) => e;
 ```
 
@@ -197,7 +203,7 @@ With hono-in-front, `spec.ts` also gives the Page table its types: the Page URLs
 ```ts
 /** Page URLs an Action redirects to, from the HX-Redirect header enums. */
 type Redir<O> = O extends { responses: infer R }
-  ? { [S in keyof R]: R[S] extends { headers: { "HX-Redirect": infer T } } ? T : never }[keyof R] : never;
+  ? { [S in keyof R]: R[S] extends { headers: { "HX-Redirect"?: infer T } } ? Present<T> : never }[keyof R] : never;
 export type RedirectTarget = Redir<Ops>;
 
 /** One Component route of a page; its query is required when the route has a required parameter. */
@@ -256,6 +262,8 @@ And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-
 - **`<X>UiTest` stays** and becomes layer 4: each exchange it makes is validated against the spec, the Envelope's `route` const and the `HX-Trigger` enum included.
 - **Layer 3** sends each Action's form `example` without one field and expects `400` problem details with an error whose pointer is `#/<field>`.
 - **The route table's unit test** (`UiRouteReceiverUnitTest`) goes with the table.
+- **A structural test** (`WireTypeStructureTest`) holds the Java `UiEventName` constants to the spec's `HX-Trigger` enums and `UiPushEvent`, both ways.
+- **The conventions test** reads the TypeScript and checks that the route table is `satisfies Record<UiRouteName, RouteDefinition>` and, with hono-in-front, that `pages.ts` is typed against the spec.
 - **A test of an unknown route** is an Invalid-input test: no operation matches it on purpose.
 
 ## Trade-offs
@@ -269,3 +277,5 @@ And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-
 ## Sources
 
 See the [Technique](../../techniques/openapi/README.md#sources). The helpers and the template above were type-checked against a prototype spec (openapi-typescript 7.13.0, TypeScript 5.9.3; TypeScript 7.0.2 for the type check in the json-vm prototype). The Page table's types were checked the same way on 2026-12-11 (TypeScript 7.0.2): an unknown route, a missing required query, an unknown query parameter, a missing redirect target, a duplicate path and an unknown `pageUrl` each fail the type check.
+
+The [tta Scaffolder](https://github.com/svene/2026-11-29_tta-scaffolder) builds all of this with `openapi` and htmx-hono or hono-in-front, since [PR #16](https://github.com/svene/2026-11-29_tta-scaffolder/pull/16) (2026-12-11); its generated projects pass `mvn verify` and their Playwright tests.
