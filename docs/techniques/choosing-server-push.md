@@ -83,7 +83,8 @@ The push carries Envelopes, which the UI renders as it does a fetch answer.
 A push does not have to be global. A request can answer with a stream:
 
 - htmx 4's hx-sse takes over any request whose answer is `text/event-stream`;
-- hx-multipart takes over any request whose answer is `multipart/mixed`.
+- hx-multipart takes over any request whose answer is `multipart/mixed`;
+- the third-party extension hx-streaming reads a chunked HTML answer that carries the header `HX-Stream-Partials: true`. The answer is the main `<body>` plus `<hx-partial hx-target=… hx-swap=…>` elements, which arrive as they become ready. It also streams a full page load (BigPipe style). It is one-shot, with no reconnect, and it is not part of htmx 4.0.2.
 
 A long-running Action could answer its progress and its result over its own response. That is Valim's remedy 1 for the user's own changes: one stream, in order, with no second channel. It conflicts with the current rule that an Action answers nothing to render ([Action](../../GLOSSARY.md#ui)), so it would need its own decision.
 
@@ -234,4 +235,5 @@ Before any of these becomes a rule of a Technique:
 - @hono/node-server 2.1.11 (`listener.ts`, `utils.ts`, `websocket.ts`); hono 5.0.1 (`helper/proxy`, `utils/compress.ts`); undici `Client` (`bodyTimeout`).
 - ingress-nginx docs: annotations (`proxy-buffering`), ConfigMap (`proxy-read-timeout`, `http2-max-concurrent-streams`), miscellaneous (WebSockets); README (retirement).
 - MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
+- Michael West, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
 - The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575.
