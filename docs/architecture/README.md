@@ -110,7 +110,8 @@ The direction says who starts an exchange: in an inbound module the outside does
 | `core` | domain, Handlers, SPIs | nothing in the project | yes |
 | `inbound-<technology>` | the Receivers for one inbound Technology | `core` | yes |
 | `outbound-<technology>` | the Services for one outbound Technology | `core` | yes |
-| assembly (`app-server`) | no code of its own: wiring, configuration, the tests that need the whole system | `core` and every Technology module | yes |
+| `lib-<technology>` | a [Library module](../../GLOSSARY.md#structure): code that several Technology modules share, in Cross slices only ([ADR 0007](../adr/0007-library-modules.md)) | `core` and the Technology's framework, never a Technology module | yes |
+| assembly (`app-server`) | no code of its own: wiring, configuration, the tests that need the whole system | `core`, every Technology module and every Library module | yes |
 | `external-<direction>-<technology>` | [External surrogates](#external-surrogates) | nothing in the system | no |
 | `e2e-<tool>` | end-to-end tests that drive the running system from outside | nothing in the system | no |
 
@@ -226,6 +227,7 @@ A JSON API pays off here even when no external client needs it. Driving a new Ha
 1. Create the module `<direction>-<technology>`, depending on `core` only, and wire it into the build and the assembly module.
 2. Reuse the existing SPI for the concern rather than declaring a new one. For outbound: SPI first (if new), then the Service, then the Handler method that uses it. For inbound: the Receiver maps the Technology's own message types to domain values before it calls the Handler; those message types stay in the module.
 3. Configure it in the assembly module, and test it there through the Technology itself.
+4. If it needs code that another module of the same Technology already has, move that code into the Technology's Library module (`lib-<technology>`, create it if needed) rather than copying it or depending on the other Technology module ([ADR 0007](../adr/0007-library-modules.md)).
 
 ## Trade-offs
 

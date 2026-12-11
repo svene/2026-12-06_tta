@@ -48,7 +48,11 @@ A module that holds the adapters for one direction (inbound or outbound) and one
 _Avoid_: adapter module per feature
 
 **Module kind**:
-One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, External surrogate modules and end-to-end test modules. Only the first three are part of the system. A [Front server](#ui) module is deployed with the system, but is not part of it.
+One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, Library modules, External surrogate modules and end-to-end test modules. Core, the Technology modules, Library modules and the assembly module are part of the system; core, inbound and outbound are the three parts of the triptych. A [Front server](#ui) module is deployed with the system, but is not part of it.
+
+**Library module**:
+A module, `lib-<technology>`, that holds code which several Technology modules of one project share, inbound or outbound alike. Not a part of the triptych and not a Technology module: it has only Cross slices, no Receivers, SPIs, Handlers or Services, and depends on core and the Technology's framework, never on a Technology module. Example: `lib-http`, the Problem details of the inbound HTTP modules. See [ADR 0007](docs/adr/0007-library-modules.md).
+_Avoid_: shared module, common module, `inbound-http-problem`
 
 **Feature slice**:
 The code of one feature across all modules, under one shared package. Feature slices never depend on each other.

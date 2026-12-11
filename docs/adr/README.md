@@ -8,3 +8,4 @@ Architecture decision records: hard-to-reverse, surprising trade-offs.
 - [Spec-first OpenAPI: generated Contracts, hand-written Wire types](0004-spec-first-openapi.md)
 - [Form errors are problem details shown through the Constraint Validation API](0005-form-errors-are-problem-details.md)
 - [The Hono templates may render on a Front server in front of the system](0006-hono-in-front.md)
+- [Code shared by Technology modules goes into a library module of the project](0007-library-modules.md)

@@ -58,7 +58,7 @@ Every `4xx` and `5xx` the API answers has the content type `application/problem+
 
 ### Quarkus
 
-The types live in the [Cross slice](../../../GLOSSARY.md#structure) `cross.problem` of `inbound-http-problem`, a module shared with the view models' module and the global mappers ([ADR 0005](../../adr/0005-form-errors-are-problem-details.md); before it, `cross.jsonapi` of `inbound-http-jsonapi`). They are written by hand, without a problem-details library: the Quarkiverse `quarkus-resteasy-problem` extension builds problems from thrown exceptions, which clashes with the Receiver building its response itself (see the ADR). Spring's `ProblemDetail` is the equivalent there, with the same members.
+The types live in the [Cross slice](../../../GLOSSARY.md#structure) `cross.problem` of the Library module `lib-http` ([ADR 0007](../../adr/0007-library-modules.md)), shared with the view models' module and the global mappers ([ADR 0005](../../adr/0005-form-errors-are-problem-details.md); before it, `cross.jsonapi` of `inbound-http-jsonapi`). They are written by hand, without a problem-details library: the Quarkiverse `quarkus-resteasy-problem` extension builds problems from thrown exceptions, which clashes with the Receiver building its response itself (see the ADR). Spring's `ProblemDetail` is the equivalent there, with the same members.
 
 ```java
 // the body
