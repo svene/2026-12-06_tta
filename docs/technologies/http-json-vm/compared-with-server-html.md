@@ -12,7 +12,7 @@ Both sides build the same kind of htmx application: htmx makes the requests and 
   - Hono templates in a second process: the Java application calls a separate Hono service over HTTP for the HTML (Hono behind the application);
   - Hono templates inside the JVM: GraalVM polyglot runs the same `html` templates in one process. The hono repo's upstream variant did this, in a pool of GraalVM JavaScript contexts.
 
-None of these is a TTA Technique yet, but each would fit: only the inbound HTTP Receivers and their Technology change; the core and the outbound modules do not. A fourth way, [Hono in front](../../techniques/hono-in-front/README.md), renders the same templates on a [Front server](../../../GLOSSARY.md#ui) in front of the system, which keeps answering Envelopes. It is server-rendered on every axis below except [Server and build](#server-and-build), where it adds Node to production as well.
+None of these is a TTA Technique yet, but each would fit: only the inbound HTTP Receivers and their Technology change; the core and the outbound modules do not. A fourth way, [Hono in front](../../techniques/hono-in-front/README.md), renders the same templates on a [Front server](../../../GLOSSARY.md#ui) in front of the system, which keeps answering Envelopes. It is server-rendered on every axis below except [Server and build](#server-and-build), where it adds Node to production as well. All five approaches, with deployment, security and the team's skills, and when each one fits: [Choosing a UI approach](../../techniques/choosing-a-ui.md).
 
 ## Compared, axis by axis
 

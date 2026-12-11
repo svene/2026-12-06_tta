@@ -11,4 +11,6 @@ A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something
 | [End-to-end testing](e2e-testing/README.md) | tests that drive the running system through a real browser |
 | [OpenAPI: spec-first Contracts](openapi/README.md) | an inbound HTTP module's API is written first as an OpenAPI spec, and the code and its tests are held to it |
 
+Which UI approach fits a project, among these two and the server-rendered ones that are not Techniques yet: [Choosing a UI approach](choosing-a-ui.md).
+
 The [Technologies](../technologies/README.md) are the wires a Technique may work with.

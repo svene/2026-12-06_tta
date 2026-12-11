@@ -206,7 +206,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 
 ### Other hypermedia approaches
 
-[Hono in front](../hono-in-front/README.md) keeps these templates but renders them on a [Front server](../../../GLOSSARY.md#ui) in front of the system, so the browser gets HTML; the browser keeps this extension's error rules. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) documents the earlier projects that led here, which render the same kind of htmx application on the server: with a Java template engine, or with the same Hono templates in a second process or inside the JVM. What each side gains and loses: [HTTP with JSON view models compared with server-rendered HTML](../../technologies/http-json-vm/compared-with-server-html.md). Adding another as a Technique means a new `docs/techniques/<technique>/`.
+[Hono in front](../hono-in-front/README.md) keeps these templates but renders them on a [Front server](../../../GLOSSARY.md#ui) in front of the system, so the browser gets HTML; the browser keeps this extension's error rules. The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) documents the earlier projects that led here, which render the same kind of htmx application on the server: with a Java template engine, or with the same Hono templates in a second process or inside the JVM. What each side gains and loses: [HTTP with JSON view models compared with server-rendered HTML](../../technologies/http-json-vm/compared-with-server-html.md); when each approach fits: [Choosing a UI approach](../choosing-a-ui.md). Adding another as a Technique means a new `docs/techniques/<technique>/`.
 
 ### How it got here
 
