@@ -22,7 +22,7 @@ None of these is a TTA Technique yet, but each would fit: only the inbound HTTP 
 | [Navigation](#navigation) | a pushed URL answers a full page | a pushed `/uiroute/…` answers JSON; not solved yet | server |
 | [Version skew](#version-skew) | template and View model deploy together | an open page's old bundle meets the new View model; not solved yet | server |
 | [First paint](#first-paint) | one response | shell, then bundle, then envelope | server |
-| [Without JavaScript](#without-javascript) | works, indexable | blank | server |
+| [Without JavaScript](#without-javascript) | pages read and are indexable; changes still need htmx | blank | server |
 | [Data exposure](#data-exposure) | only what is rendered | the whole View model | server |
 | [Typing](#typing) | JTE, Qute checked at build; Thymeleaf at runtime | TypeScript checked against the Java View model | browser, or a tie with JTE and Qute |
 | [Testing and contracts](#testing-and-contracts) | assert on HTML | assert on JSON; OpenAPI and the Contract test apply | browser |
@@ -76,7 +76,7 @@ The usual fixes are a versioned bundle path, and a version on every envelope tha
 
 ### Without JavaScript
 
-- **Server-rendered:** every URL answers HTML, so the pages work without JavaScript, links and forms degrade to full page loads (`hx-boost`), and search engines can index them.
+- **Server-rendered:** every URL answers HTML, so pages can be read without JavaScript, links (made with `hx-boost`) degrade to full page loads, and search engines can index them. Changes do not degrade: an Action answers `204` and a UI event, which only htmx turns into a new page, so a form that changes something still needs JavaScript.
 - **Browser-rendered:** without JavaScript the shell stays empty, and a search engine sees no content.
 
 For an application's own UI behind a login this rarely matters; for public pages it does.
@@ -109,7 +109,7 @@ Hono templates are TypeScript template literals: `${…}` for a value, `.map(…
 
 ## Trade-offs
 
-Neither side is the clear winner. Browser rendering loses nothing in HTTP caching, and it wins on typing (where the engine is Thymeleaf), wire tests and contracts, the lean server and the template syntax. Server rendering wins on first paint, working without JavaScript, and keeping the View model on the server; where the UI is behind a login and the View models hold only what the user may see, those weigh little.
+Neither side is the clear winner. Browser rendering loses nothing in HTTP caching, and it wins on typing (where the engine is Thymeleaf), wire tests and contracts, the lean server and the template syntax. Server rendering wins on first paint, reading without JavaScript, and keeping the View model on the server; where the UI is behind a login and the View models hold only what the user may see, those weigh little.
 
 Two costs of browser rendering are real and not solved yet: navigation and version skew. Both have known fixes, and both are open topics in [FOLLOW-UPS](../../../FOLLOW-UPS.md#open-topics-in-this-repo). Navigation is settled before the Scaffolder combines htmx-hono with OpenAPI.
 
