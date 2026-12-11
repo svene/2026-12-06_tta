@@ -24,6 +24,7 @@ Changes the other repos need now that this repo holds the definition of TTA, and
 ## svene/2026-11-29_tta-scaffolder
 
 - README "Background" and references: link here ([README](README.md)) as the definition of TTA.
+- Hono 5: bump `"hono"` in `templates/htmx-hono/inbound-http-json-vm/package.json.mustache` from 4.13.19 to 5.0.1, and the hono-in-front module (#6) to `hono` 5.0.1 with `@hono/node-server` 2.1.11 and Node 22.12 or later ([htmx + Hono with Quarkus](docs/techniques/htmx-hono/quarkus.md), [Hono in front of Quarkus](docs/technologies/hono-quarkus/README.md#dependencies)). Run `typecheck` and `build`: the bundle and the TypeScript 7 check are not yet tried on Hono 5.
 - The generated README's `## Architecture` link for htmx-hono points at [htmx + Hono](docs/techniques/htmx-hono/README.md); `HtmxHonoConventionsTest` (row 17) follows.
 - The generated README's `## Architecture` link for playwright points at [End-to-end testing](docs/techniques/e2e-testing/README.md) instead of the hono repo's `development.md#end-to-end-tests`; `PlaywrightConventionsTest.end_to_end_guide_stays_linked_from_the_architecture_section` follows.
 - The generated `docs/kafka-messaging.md` links to [Kafka](docs/technologies/kafka/README.md) for the rules and the failure-strategy trade-off (standard DLQ vs fail-stop).

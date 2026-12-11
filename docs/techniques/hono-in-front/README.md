@@ -150,7 +150,7 @@ Four layers:
 
 ## Sources
 
-- The hono-in-front prototype (2026-12-10, a throwaway project from the tta Scaffolder 0.11.0 with htmx-hono, validation and playwright; htmx 4.0.2, hono 4.13.19 with `@hono/node-server`, Node 26.2.0, Chromium): the three handlers, the fragment rule, the history-restore headers, the pass-through and its traps, the forwarded headers, the `401`/`403` behaviour in htmx, the versioned static files, the dev loop and the end-to-end specs through Hono.
+- The hono-in-front prototype (2026-12-10, a throwaway project from the tta Scaffolder 0.11.0 with htmx-hono, validation and playwright; htmx 4.0.2, hono 4.13.19 with `@hono/node-server`, Node 26.2.0, Chromium; the pass-through, the specific routes before it, `hono/html` escaping and `serve` re-checked on hono 5.0.1 with `@hono/node-server` 2.1.11): the three handlers, the fragment rule, the history-restore headers, the pass-through and its traps, the forwarded headers, the `401`/`403` behaviour in htmx, the versioned static files, the dev loop and the end-to-end specs through Hono.
 - The design was settled by grilling on 2026-12-10, recorded in [FOLLOW-UPS](../../../FOLLOW-UPS.md) (commit d830678).
 - htmx 4.0.2, `htmx.js`: `#restoreHistory` (the history-restore request's headers and swap).
 - The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) @c936155: docs/Variants.md and docs/History.md (Hono templates in a second process, behind the Java application).

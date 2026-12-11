@@ -17,7 +17,7 @@ The prototype's `ui-hono` had 181 lines, 138 without comments and blank lines: `
 
 ### Dependencies
 
-Node LTS (the prototype ran 26.2.0), `hono` 4.13.19 and `@hono/node-server`; dev: `tsx` (runs the TypeScript), `esbuild` 0.28.2 (the browser bundle), `typescript` 7.0.2.
+Node 22.12 or later (the prototype ran 26.2.0), `hono` 5.0.1 and `@hono/node-server` 2.1.11; dev: `tsx` (runs the TypeScript), `esbuild` 0.28.2 (the browser bundle), `typescript` 7.0.2. Hono 5 ships ESM only, so `package.json` has `"type": "module"`. Of its breaking changes ([migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)) the unified wildcard rule could touch the Front server: a `*` at the end of a path matches anything, including nothing. The pass-through `app.all("*")` still matches every path, and a specific route such as `/uiroute/:name` still wins over it (checked on 5.0.1, together with `hono/html` escaping and `serve` from `@hono/node-server`).
 
 | Script | What it runs |
 |---|---|

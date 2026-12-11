@@ -39,7 +39,7 @@ registerHonoExtension(routes);
 | `build` | `esbuild …/cross/htmlrender/app/main.ts --bundle --platform=browser --format=iife --minify --sourcemap --outfile=target/classes/META-INF/resources/js/hono/hx-hono.js` |
 | `watch` | the same without `--minify`, plus `--watch=forever` |
 
-Dependencies: `hono` 4.13.19; dev: `esbuild` 0.28.2, `typescript` 7.0.2. `tsconfig.json`: `strict`, target `es2022`, module `esnext`, `moduleResolution: bundler`, `noEmit`, `skipLibCheck`, include `src/main/java/**/*.ts`.
+Dependencies: `hono` 5.0.1; dev: `esbuild` 0.28.2, `typescript` 7.0.2. `tsconfig.json`: `strict`, target `es2022`, module `esnext`, `moduleResolution: bundler`, `noEmit`, `skipLibCheck`, include `src/main/java/**/*.ts`. Hono 5 ships ESM only and needs `moduleResolution` `bundler`, `node16` or `nodenext`; `bundler` already fits.
 
 The bundle is written into `target/classes`, so it is a build output, never committed, and lands in the jar like any resource. Maven runs `typecheck` and then `build` in `process-classes`, after the TypeScript generation ([Node in the Maven build](../../technologies/http-json-vm/quarkus.md#node-in-the-maven-build)). Set `quarkus.http.enable-compression=true` to serve it gzipped.
 
