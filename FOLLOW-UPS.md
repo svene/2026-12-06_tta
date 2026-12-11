@@ -67,6 +67,16 @@ Changes the other repos need now that this repo holds the definition of TTA, and
 - **svene/2026-09-03_hypermedia-quarkus-browser-hono**: note that its general docs moved here (architecture.md, development.md: htmx + Hono and end-to-end tests). Its hono extension never swaps an `application/problem+json` response and marks the element failed ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)); this matters once its server answers problem details. Port it after the Scaffolder has it: the code is in [htmx + Hono: The extension](docs/techniques/htmx-hono/README.md#the-extension) (`ctx.swap = "none"` in `htmx_after_request`), plus `#error-banner` in `index.html`. With forms, also the Form problems extension and the extension's form exception ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
   Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)): `hono` from ^4.13.5 to 5.0.1 (`package.json`, both lock files); the bundle, the type check and the end-to-end tests pass.
 
+## Other hypermedia repos
+
+Not TTA, but orchestrated from here: the repos [svene/2026-09-05_hypermedia-htmx-umbrella-project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) references.
+
+- **Hono 5** ([#7](https://github.com/svene/2026-12-06_tta/issues/7)): `hono` to 5.0.1 and lock files regenerated in each repo that uses it.
+  - The Bun servers import `serveStatic` and friends from `hono/bun`, which Hono 5 dropped; they take `@hono/bun` 1.0.1 instead: 2025-12-27_hypermedia-patterns-hono-htmx, 2025-12-31-springboot-hono-poc (`hono/`), 2026-01-24_hypermedia-dynapage-demo (`hono/`).
+  - The GraalVM Polyglot repos bundle Hono's templates for GraalJS; check that the bundle still runs there: 2026-03-07_springboot-graalvm-jsx-poc (`hono/jsx`, `hono/jsx/dom/server`), 2026-03-09_hypermedia-springboot-graalvm-hono-demo and 2026-03-15_hypermedia-quarkus-graalvm-hono-demo (`hono/html`).
+  - 2026-09-03_hypermedia-springboot-browser-hono: as its Quarkus twin under Source repos.
+  - Then the umbrella project refreshes its docs with its `update-docs` skill.
+
 ## Open topics in this repo
 
 - **AsyncAPI.** The [OpenAPI Technique](docs/techniques/openapi/README.md) covers the inbound HTTP modules only. The messaging Technologies' API is their message shapes ([Receivers are the API of the system](docs/architecture/README.md#receivers-are-the-api-of-the-system)); whether they get an AsyncAPI document held to the code the same way (spec-first, a structural test of the message records, a Contract test of the consumed and produced messages) is open.
