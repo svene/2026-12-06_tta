@@ -13,4 +13,6 @@ A [Technique](../../GLOSSARY.md#the-architecture) is a way of building something
 
 Which UI approach fits a project, among these two and the server-rendered ones that are not Techniques yet: [Choosing a UI approach](choosing-a-ui.md).
 
+How the server tells an open page that something changed, compared without a choice yet (polling, SSE, WebSockets, streamed multipart; signals or content): [Choosing how the server pushes to the browser](choosing-server-push.md).
+
 The [Technologies](../technologies/README.md) are the wires a Technique may work with.

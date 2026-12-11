@@ -1,0 +1,237 @@
+# Choosing how the server pushes to the browser
+
+This is a guide, not a Technique. It compares the ways a TTA system can tell an open page that something changed when the page did not ask, and when each way fits. It recommends none of them yet. Which one fits depends on what the push carries, how often it comes, which UI approach the project uses ([Choosing a UI approach](choosing-a-ui.md)), and what runs between the browser and the system. This page collects what is known so the choice can be made later, one case at a time.
+
+## What it is
+
+An [Action](../../GLOSSARY.md#ui) usually answers a [UI event](../../GLOSSARY.md#ui) in its own response, and the components showing the changed data fetch their [Component route](../../GLOSSARY.md#ui) again. This needs nothing more, as long as the change is done when the response leaves. Three cases do not fit:
+
+- **asynchronous completion**: the Action only starts the change (for example, a Kafka message), and the result exists only later;
+- **changes made elsewhere**: another user, another system or a scheduled job changes data that an open page shows;
+- **progress**: a long-running job reports its steps before it is done.
+
+For these, the server needs a [Push channel](../../GLOSSARY.md#ui): a long-lived connection on which it sends the page messages without a request. Polling is the alternative that needs none.
+
+Every way of doing it answers two questions independently:
+
+1. **What the push carries**:
+   - **a signal**: a UI event, on which components fetch again;
+   - **content**: rendered HTML;
+   - **content**: [Envelopes](../../GLOSSARY.md#ui) that the UI renders.
+2. **How it travels**: polling, server-sent events (SSE), a WebSocket, or a streamed `multipart/mixed` response.
+
+### Where TTA stands today
+
+The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEventReceiver` observes `OrderReceived` and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes `data: <event name>`. `js/ui-events.js` opens a plain `EventSource` and fires each name as an event on `document.body`. The list fetches again with `hx-trigger="OrderReceived from:body"` ([Kafka with htmx-hono](../technologies/kafka/quarkus.md#with-htmx-hono)). Several open questions below apply to this setup, whichever approach is chosen later:
+
+- it sends no heartbeat, so a proxy timeout cuts an idle stream (see [Keep-alive](#keep-alive-and-proxies));
+- it does not catch up after a reconnect;
+- it leaves `hx-sync` at its default;
+- its Kafka group id is the default, so it reaches only one replica's pages (see [Fan-out across replicas](#fan-out-across-replicas)).
+
+## What the push carries
+
+### The ordering problem
+
+José Valim ([WebSockets vs. SSE should be about ordering and correctness](https://dashbit.co/blog/websockets-vs-sse), 2026-08-25) argues that the choice of transport matters less than the **ordering** of data that reaches a page over two paths:
+
+- the answers to its own requests;
+- the pushed updates.
+
+If a pushed update carries data and overtakes a response, or a response overtakes it, the page can show stale data and nothing will correct it. This can happen with any transport. He lists these remedies:
+
+1. send every update over the one stream;
+2. long polling;
+3. one WebSocket for requests and updates;
+4. push only a **refresh signal**, on which the client fetches again;
+5. reorder on the client.
+
+TTA's UI event is remedy 4.
+
+### Signal: a UI event, components fetch again
+
+The push says only "X changed", optionally with an id. The components listening for X fetch their Component route, exactly as they do after an Action.
+
+- **Converges**: every fetch reads the whole current state, so a late or reordered signal costs a superfluous fetch, never a wrong page. Two conditions apply:
+  - **The last fetch wins.** An older answer must never be swapped in after a newer one. htmx 4.0.2 does not guarantee this by default: without `hx-sync`, the source uses `queue first` (the running request, plus one waiting). The docs say `drop`, which disagrees with the source. After a burst of events, either default can end on an answer that predates the last event. `hx-sync="this:replace"` aborts the running fetch and runs the newest one. `queue last` also ends on the newest, but only after the running fetch is done. It is not confirmed whether an aborted fetch that has already read its body can still swap.
+  - **Catch up after a gap.** Events sent while the channel was down are lost. When the channel reopens, the page must fetch again everything that listens.
+- **Load**: one event makes every listening component on every open page fetch once. A busy event with many viewers becomes a burst of reads on the system.
+- **Security**: the push carries no data, so it needs no authorisation per message. Each fetch is authorised as usual. At most, the event name tells a user that something changed.
+- **UI approaches**: it works the same for all of them. Only the Component route the component fetches differs.
+- **Latency**: one extra round trip after the event.
+
+### Content: rendered HTML
+
+The push carries the HTML to swap, for example an out-of-band fragment.
+
+- **Ordering**: Valim's problem applies in full. A fragment pushed before a slower fetch answer is overwritten by stale HTML; a fragment that arrives after a newer fetch answer overwrites it. Only a single stream, or versions that the client compares, prevent this.
+- **Load**: no extra fetch. The server renders once per message, or once per user when the content differs between users.
+- **Security**: each message is data, so it must be rendered for the user of that connection, with the identity the connection opened with. Broadcasting one rendering to everyone is right only when everyone may see it.
+- **UI approaches**: this fits a server that renders HTML: a Java template engine, Hono behind, Hono inside the JVM ([Choosing a UI approach](choosing-a-ui.md)). With htmx + Hono the system has no templates, and with Hono in front only the Front server has them, so the system cannot push HTML in either.
+- **Latency**: none beyond the push itself.
+
+### Content: Envelopes
+
+The push carries Envelopes, which the UI renders as it does a fetch answer.
+
+- **Ordering, load, security**: the same as for HTML.
+- **htmx + Hono**: the browser extension would render a pushed Envelope the way it renders a fetched one. hx-sse swaps a message's data as HTML, so the extension would have to catch the message first (`htmx:sse:before:message`). Not tried.
+- **Hono in front**: the Front server would have to read the stream, render each Envelope, and stream HTML on. That would be a fourth handler next to the three generic ones, and it would break the pass-through rule. Not tried.
+
+### Scoped to one request
+
+A push does not have to be global. A request can answer with a stream:
+
+- htmx 4's hx-sse takes over any request whose answer is `text/event-stream`;
+- hx-multipart takes over any request whose answer is `multipart/mixed`.
+
+A long-running Action could answer its progress and its result over its own response. That is Valim's remedy 1 for the user's own changes: one stream, in order, with no second channel. It conflicts with the current rule that an Action answers nothing to render ([Action](../../GLOSSARY.md#ui)), so it would need its own decision.
+
+## How it travels
+
+The facts below were checked on 2026-12-11 against:
+
+- htmx 4.0.2;
+- Quarkus 3.40.2;
+- hono 5.0.1 and @hono/node-server 2.1.11;
+- the ingress-nginx docs.
+
+Points marked *not confirmed* are inferred and have not been verified.
+
+| Axis | Polling | SSE | WebSocket | Streamed multipart | Remarks |
+|---|---|---|---|---|---|
+| Direction | browser asks | server → browser | both ways | server → browser | |
+| htmx 4 | ✓ core: `hx-trigger="every 10s"` | ✓ extension `hx-sse` ① | ✓ extension `hx-ws` | ✓ extension `hx-multipart` ① | ① fetch-based, not `EventSource`: any method, any headers |
+| Per-message steering | ✗ | ~ `data:` swaps into the element's target; `event: x` fires a DOM event | ~ JSON `{content, target, swap, select}` | ✓ each part has its own `HX-Target`, `HX-Swap`, `HX-Trigger`, … | |
+| Quarkus | ✓ any GET | ✓ ② | ✓ websockets-next | ~ hand-written: a `Multi<byte[]>` that writes its own boundaries ([the multistream demo](#sources)) | ② `Multi<T>` with `@RestStreamElementType`, `Sse.newBroadcaster()`, or a Vert.x route as today |
+| Reconnect | — | ✓ ③; `Last-Event-ID` | ~ ③, but only on close codes 1001, 1005, 1006, 1011–1014 | ✓ ③; `HX-Last-Part-ID` | ③ 500 ms, doubling to 60 s, with jitter, unlimited attempts; paused while the tab is hidden |
+| Resume after a gap | — | ~ the server must keep and replay events by id; replays are not deduplicated | ✗ none built in | ~ like SSE, by part id | catch-up by fetching again works with all of them |
+| Heartbeat | — | ~ comment lines the server writes; Quarkus has none built in | ~ server ping: `auto-ping-interval`, off by default; no client ping | ~ none defined; an empty part would have to do (*not confirmed*) | see [Keep-alive and proxies](#keep-alive-and-proxies) |
+| Connections per browser | ✓ none held | ~ ④ | ✓ its own connection (*not confirmed*) | ~ ④ | ④ HTTP/1.1: six per host, shared by all tabs; HTTP/2: about 100 streams on one connection |
+| Through the Front server | ✓ | ✓ streams chunk by chunk ⑤ | ✗ a `fetch` pass-through cannot carry an upgrade ⑥ | ✓ ⑤ | ⑤ @hono/node-server pipes the body with backpressure and cancels upstream when the browser leaves; Node's `fetch` gives up after 300 s without a chunk<br>⑥ needs an upgrade handler that pipes sockets, or an Ingress rule that sends the path straight to the system |
+| Security | ✓ ⑦ | ~ ⑦, checked once, when the stream opens | ~ identity from the upgrade request, for the whole connection; with OIDC, closed when the token expires; check `Origin` | ~ like SSE | ⑦ an ordinary request; whether Quarkus ends an SSE stream when the session expires is not confirmed |
+| Testing | ✓ plain HTTP | ✓ plain HTTP client reads the stream | ~ needs a WebSocket client | ✓ plain HTTP; test that parts arrive spaced, as the demo does | |
+| Standard outside htmx | ✓ | ✓ WHATWG | ✓ RFC 6455 | ~ `multipart/mixed` is standard; the `HX-*` part headers are htmx's | |
+
+✓ an advantage, ~ a cost most projects can live with, ✗ a real cost or an open problem. A circled number points to the remark of the same number in its row.
+
+### Keep-alive and proxies
+
+Every hop between the browser and the system has its own idle limit, and a long-lived stream must send something before the shortest one runs out:
+
+- **ingress-nginx**: `proxy-read-timeout` and `proxy-send-timeout` are 60 s between two reads. Proxy buffering is off by default. WebSockets need nothing more than these timeouts. ingress-nginx itself is retired (no releases after March 2026), so a project chooses another Ingress controller, whose limits must be checked again.
+- **Front server**: Node's `fetch` gives up after 300 s without a chunk.
+- **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself.
+
+A heartbeat every 30 s or so keeps all of these open. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
+
+### Fan-out across replicas
+
+This holds for every transport. A page's stream ends at one replica, and the event must reach every replica:
+
+- **Kafka**: the group id defaults to `quarkus.application.name`, so the replicas share one group and each message reaches **one** replica. Only that replica's pages hear about it. A group per replica (`group.id=${quarkus.uuid}`) gives each replica every message. For a live push, keep `auto.offset.reset=latest`. Each restart leaves an abandoned group until the broker expires it (*not confirmed*).
+- **Redis pub/sub** works too, with no replay and no failover on the pub/sub connection.
+- **The Vert.x event bus** (`@ConsumeEvent`) is local, so it does not cross replicas.
+- **Inside one JVM**, a channel with `broadcast=true`, or a broadcasting `Multi`, feeds every open stream.
+
+Polling needs none of this: each poll reads the current state from whichever replica answers.
+
+### Threads
+
+A stream holds no thread while it waits, so it stays a `Multi` on the event loop ([Virtual threads with Quarkus](virtual-threads/quarkus.md)). websockets-next and Quarkus REST accept `@RunOnVirtualThread` on their methods, for code that blocks.
+
+## Choose it when…
+
+These are the combinations that make sense. The others (Envelopes over a WebSocket, say) follow from the two tables above.
+
+### Polling with signals
+
+Choose it when updates are rare or a delay of seconds is fine, the page shows few components, and the project wants no long-lived connections, no heartbeat, no fan-out and nothing new in the Front server. It works through every proxy and in every UI approach.
+
+Accept load that grows with the number of open pages, whether anything changed or not, and a delay of up to one interval.
+
+### SSE with signals
+
+This is TTA's setup today. Choose it when changes made elsewhere or asynchronous completions must show within a second, and one event leads to a few fetches. It keeps every data path a fetch of a Component route, so security and tests stay where they are, and it works unchanged with htmx + Hono and Hono in front.
+
+Accept:
+
+- the rules that make it converge (last fetch wins, catch-up on reconnect);
+- a heartbeat;
+- HTTP/2 at the Ingress, or a limit of six streams per browser across all tabs;
+- a fan-out across replicas;
+- a burst of fetches for every event.
+
+### SSE or streamed multipart with content
+
+Choose it for progress and streams where fetching again would cost too much or come too late: token-by-token output, a log tail, steps of a long job. Prefer scoping it to one request, so the user's own Action answers its stream in order. Choose multipart when each part should name its own target, swap or trigger, and SSE when a standard format and Quarkus's own support matter more.
+
+Accept:
+
+- the ordering problem for anything that a fetch can also change;
+- rendering for each connection's user;
+- for htmx + Hono and Hono in front, rendering that is still undesigned (see [Content: Envelopes](#content-envelopes));
+- a departure from the rule that an Action answers nothing to render.
+
+### WebSocket
+
+Choose it when the browser sends often too, as in chat, collaborative editing or presence, or when a single ordered channel for requests and updates is worth giving up htmx's request model.
+
+Accept:
+
+- a protocol of its own;
+- a Front server that cannot pass it through with `fetch`;
+- an `Origin` check;
+- reconnecting only on some close codes;
+- a client with no ping.
+
+### Quick picker
+
+```mermaid
+flowchart TD
+    Q1{Must the browser send<br/>often over the same channel?}
+    Q1 -->|yes| WS[WebSocket]
+    Q1 -->|no| Q2{Is a delay of seconds fine<br/>and are open pages few?}
+    Q2 -->|yes| P[Polling with signals]
+    Q2 -->|no| Q3{Would fetching again on each update<br/>cost too much or come too late?<br/>progress, token streams}
+    Q3 -->|no| S[SSE with signals]
+    Q3 -->|yes| Q4{Should each message<br/>name its own target and swap?}
+    Q4 -->|yes| M[Streamed multipart with content,<br/>scoped to one request if possible]
+    Q4 -->|no| C[SSE with content,<br/>scoped to one request if possible]
+```
+
+## Still to find out
+
+Before any of these becomes a rule of a Technique:
+
+- **hx-sync under a burst**:
+  - Which strategy, on a list that fetches again on each event, ends on the newest answer every time?
+  - Can an aborted fetch still swap?
+  - The docs and the source of htmx 4.0.2 disagree on the default.
+- **Catch-up**: does a page fire one event on reopen that every listener fetches on, or does each component listen for it itself? Does hx-sse's `htmx:sse:after:connection` fire on a reconnect too?
+- **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
+- **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
+- **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
+- **hx-multipart in Quarkus**: a small helper for the boundaries; an event-only part (`HX-Trigger` with `HX-Reswap: none`); a heartbeat.
+- **Load**: how many fetches a burst of events causes with many open pages, and whether to debounce on the client (`hx-trigger="X from:body delay:200ms"`).
+- **The Ingress controller** that replaces ingress-nginx, and its idle limits.
+- **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
+
+## Sources
+
+- José Valim, [WebSockets vs. SSE should be about ordering and correctness](https://dashbit.co/blog/websockets-vs-sse), Dashbit, 2026-08-25: the ordering problem and its five remedies.
+- [svene/2026-08-02_quarkus-multistream-mixed-response](https://github.com/svene/2026-08-02_quarkus-multistream-mixed-response/tree/6c38826d3584a13469e21c5332f27b2cff93ea35) @ 6c38826: Quarkus 3.15.1 streams a `multipart/mixed` answer as `Multi<byte[]>` of Qute-rendered parts, which htmx 4's `hx-multipart` swaps one by one; `MultipartMixedResourceStreamingTest` checks that the answer streams.
+- htmx 4.0.2:
+  - `src/htmx.js`: the core buffers the answer; `__determineSyncStrategy`;
+  - `src/ext/hx-sse.js`, `hx-ws.js` and `hx-multipart.js`;
+  - [hx-sse](https://four.htmx.org/extensions/hx-sse), [hx-ws](https://four.htmx.org/extensions/hx-ws), [hx-multipart](https://four.htmx.org/extensions/hx-multipart), [hx-sync](https://four.htmx.org/reference/attributes/hx-sync).
+- Quarkus 3.40.2 guides:
+  - REST: Server-Sent Event support;
+  - WebSockets Next: security, broadcast, `auto-ping-interval`;
+  - Kafka: "Using unique consumer groups", "Broadcasting messages on multiple consumers";
+  - Redis: pub/sub;
+  - OIDC code flow: `java-script-auto-redirect`.
+- @hono/node-server 2.1.11 (`listener.ts`, `utils.ts`, `websocket.ts`); hono 5.0.1 (`helper/proxy`, `utils/compress.ts`); undici `Client` (`bodyTimeout`).
+- ingress-nginx docs: annotations (`proxy-buffering`), ConfigMap (`proxy-read-timeout`, `http2-max-concurrent-streams`), miscellaneous (WebSockets); README (retirement).
+- MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
+- The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575.

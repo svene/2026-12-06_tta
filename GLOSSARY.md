@@ -102,6 +102,10 @@ _Avoid_: command, form post (for the general case), mutation endpoint
 A named signal an Action or the server sends to the browser, on which the components showing the changed data fetch their Component route again.
 _Avoid_: domain event (for this kind), trigger
 
+**Push channel**:
+A long-lived connection on which the server sends an open page messages it did not ask for: UI events, or content to swap. SSE, a WebSocket and a streamed multipart answer are push channels; polling is not one.
+_Avoid_: socket, live connection, subscription
+
 **Front server**:
 A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
 _Avoid_: BFF, proxy, gateway (for this kind), Hono server
