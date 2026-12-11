@@ -1,6 +1,6 @@
 # Follow-ups
 
-Changes the other repos need now that this repo holds the definition of TTA, and topics this repo itself will take up later. This file holds the detail; the tracking issues hold one checkbox per item of the other repos: [#1](https://github.com/svene/2026-12-06_tta/issues/1) (done) for pointing them here, [#2](https://github.com/svene/2026-12-06_tta/issues/2) for the validation wire types and unreadable-body mappers, [#3](https://github.com/svene/2026-12-06_tta/issues/3) for the problem details of [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md), [#4](https://github.com/svene/2026-12-06_tta/issues/4) for the OpenAPI Technique of [ADR 0004](docs/adr/0004-spec-first-openapi.md), [#5](https://github.com/svene/2026-12-06_tta/issues/5) for the form errors of [ADR 0005](docs/adr/0005-form-errors-are-problem-details.md), [#6](https://github.com/svene/2026-12-06_tta/issues/6) for Hono in front of [ADR 0006](docs/adr/0006-hono-in-front.md), and [#7](https://github.com/svene/2026-12-06_tta/issues/7) for the upgrade to Hono 5. A session working in that repo makes the change and reports its commit; the coordinating session in this repo ticks the box.
+Changes the other repos need now that this repo holds the definition of TTA, and topics this repo itself will take up later. This file holds the detail; the tracking issues hold one checkbox per item of the other repos: [#1](https://github.com/svene/2026-12-06_tta/issues/1) (done) for pointing them here, [#2](https://github.com/svene/2026-12-06_tta/issues/2) for the validation wire types and unreadable-body mappers, [#3](https://github.com/svene/2026-12-06_tta/issues/3) for the problem details of [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md), [#4](https://github.com/svene/2026-12-06_tta/issues/4) for the OpenAPI Technique of [ADR 0004](docs/adr/0004-spec-first-openapi.md), [#5](https://github.com/svene/2026-12-06_tta/issues/5) for the form errors of [ADR 0005](docs/adr/0005-form-errors-are-problem-details.md), [#6](https://github.com/svene/2026-12-06_tta/issues/6) for Hono in front of [ADR 0006](docs/adr/0006-hono-in-front.md), and [#7](https://github.com/svene/2026-12-06_tta/issues/7) (done) for the upgrade to Hono 5. A session working in that repo makes the change and reports its commit; the coordinating session in this repo ticks the box.
 
 ## svene/2026-11-17_ai-skills
 
@@ -44,21 +44,21 @@ Changes the other repos need now that this repo holds the definition of TTA, and
 ## Source repos
 
 - **svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech**: note that its general docs moved here, including `docs/architecture/virtual-threads-*.md`; the Javadoc of `AsyncEvents` points at `virtual-threads-in-this-project.md`.
-  Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)): `inbound-http-html`'s `hono` from 4.13.12 to 5.0.1; may go with the adaptation below.
+  Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)), done: `inbound-http-html`'s `hono` from 4.13.12 to 5.0.1.
   Later, once the validation topic here is stable: adapt the demo to it, including the Text wire type and problem details for its JSON API errors ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)) in place of `JsonResponses.badRequest`'s message array. Its order form follows [ADR 0005](docs/adr/0005-form-errors-are-problem-details.md): drop the `OrderErrors` route and the `200`-empty answer, derive the quantity's `min`/`max` through Field constraints, and enable the submit button again. Not tracked in an issue until then.
 - **svene/2026-07-03_quarkus_triptych-architecture-demo-sm**: note that its general docs moved here.
 - **svene/2026-09-03_hypermedia-quarkus-browser-hono**: note that its general docs moved here (architecture.md, development.md: htmx + Hono and end-to-end tests). Its hono extension never swaps an `application/problem+json` response and marks the element failed ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)); this matters once its server answers problem details. Port it after the Scaffolder has it: the code is in [htmx + Hono: The extension](docs/techniques/htmx-hono/README.md#the-extension) (`ctx.swap = "none"` in `htmx_after_request`), plus `#error-banner` in `index.html`. With forms, also the Form problems extension and the extension's form exception ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
-  Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)): `hono` from ^4.13.5 to 5.0.1 (`package.json`, both lock files); the bundle, the type check and the end-to-end tests pass.
+  Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)), done: `hono` from ^4.13.5 to 5.0.1 (`package.json`, both lock files); the bundle, the type check and the end-to-end tests pass.
 
 ## Other hypermedia repos
 
 Not TTA, but orchestrated from here: the repos [svene/2026-09-05_hypermedia-htmx-umbrella-project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) references.
 
-- **Hono 5** ([#7](https://github.com/svene/2026-12-06_tta/issues/7)): `hono` to 5.0.1 and lock files regenerated in each repo that uses it.
+- **Hono 5** ([#7](https://github.com/svene/2026-12-06_tta/issues/7)), done 2026-12-11: `hono` to 5.0.1 and lock files regenerated in each repo that uses it. Each repo's `tsconfig` needed `moduleResolution: "bundler"`, and Hono 5's Node ≥ 22.12 moved the Docker build stages from `node:20` to `node:22`.
   - The Bun servers import `serveStatic` and friends from `hono/bun`, which Hono 5 dropped; they take `@hono/bun` 1.0.1 instead: 2025-12-27_hypermedia-patterns-hono-htmx, 2025-12-31-springboot-hono-poc (`hono/`), 2026-01-24_hypermedia-dynapage-demo (`hono/`).
-  - The GraalVM Polyglot repos bundle Hono's templates for GraalJS; check that the bundle still runs there: 2026-03-07_springboot-graalvm-jsx-poc (`hono/jsx`, `hono/jsx/dom/server`), 2026-03-09_hypermedia-springboot-graalvm-hono-demo and 2026-03-15_hypermedia-quarkus-graalvm-hono-demo (`hono/html`).
+  - The GraalVM Polyglot repos bundle Hono's templates for GraalJS; the Hono 5 bundles run there unchanged: 2026-03-07_springboot-graalvm-jsx-poc (`hono/jsx`, `hono/jsx/dom/server`), 2026-03-09_hypermedia-springboot-graalvm-hono-demo and 2026-03-15_hypermedia-quarkus-graalvm-hono-demo (`hono/html`).
   - 2026-09-03_hypermedia-springboot-browser-hono: as its Quarkus twin under Source repos.
-  - Then the umbrella project refreshes its docs with its `update-docs` skill.
+  - Then the umbrella project refreshes its docs with its `update-docs` skill. Its docs list only the repos that don't follow TTA; the TTA repos are covered here.
 
 ## Open topics in this repo
 
