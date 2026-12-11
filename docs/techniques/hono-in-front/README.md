@@ -56,7 +56,7 @@ The browser now speaks HTTP with HTML to the Front server, and the Front server 
 
 ### URLs
 
-- **Java owns the names.** The route names and the Page URLs are declared on the system's side and generated into TypeScript. The Front server holds no literal route name or Page URL.
+- **Java owns the names.** The route names and the Page URLs are declared on the system's side and generated into TypeScript. The Front server holds no literal route name or Page URL. With an OpenAPI spec of the view models, the spec owns the route names and the Page URLs the system redirects to, and the Page table is TypeScript in the system's UI module, typed against the spec ([HTTP JSON view models with OpenAPI: With hono-in-front](../../technologies/http-json-vm/openapi.md#with-hono-in-front)).
 - **A Page URL is a plain path** (`/reservations`, `/reservations/new`), never `/uiroute/…`. It may share its path with an Action: the Page URL is a `GET`, the Action a `POST`, and the pass-through takes what the Page table does not match.
 - **htmx pushes Page URLs only**: `hx-get="/reservations/list" hx-target="#app" hx-push-url="true"`. A Component route's URL answers a fragment, so pushing one breaks back, reload and bookmarks.
 
@@ -118,7 +118,7 @@ Version skew ([compared with server-rendered HTML](../../technologies/http-json-
 
 The system's side first, as for htmx + Hono: the View models, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature)), and the templates and route table ([htmx + Hono: Applying it to a new feature](../htmx-hono/README.md#applying-it-to-a-new-feature), steps 1–3). Then:
 
-1. **Page URLs.** One entry per page the user can navigate to, on the system's side: its path and its Component routes. Build once, so the Page table is generated.
+1. **Page URLs.** One entry per page the user can navigate to, on the system's side: its path and its Component routes. Build once, so the Page table is generated. With OpenAPI: an entry in `pages.ts`.
 2. **Navigation.** A link in a template: `hx-get` with the Page URL, `hx-target="#app"`, `hx-push-url="true"`.
 3. **Build.** The type check fails until every page names known routes.
 

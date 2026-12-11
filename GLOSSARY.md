@@ -115,7 +115,7 @@ A URL the user navigates to, bookmarks and reloads, which answers a whole page: 
 _Avoid_: route (unqualified), page route
 
 **Page table**:
-The mapping from each Page URL to the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names; the Front server reads it.
+The mapping from each Page URL to the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it.
 _Avoid_: route table (that one maps route names to templates), sitemap
 
 ## Messaging

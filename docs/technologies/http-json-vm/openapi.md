@@ -65,6 +65,14 @@ The generated Contracts go into `cross.htmlrender.app`, the slice that held the 
   A template writes `hx-post="${action.post("/reservations")}"`. The verb is now in the helper's name, so `action.post` on a path that has only a `PUT` fails the type check. The attribute (`hx-post`) and the helper (`action.post`) still have to agree; the conventions test checks that.
 - **Templates name literal paths only as helper arguments.** `"/reservations"` in `action.post("/reservations")` is checked against the spec; the same string in `hx-post="/reservations"` is not.
 
+### With hono-in-front
+
+With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques/hono-in-front/README.md)), the [Page table](../../../GLOSSARY.md#ui) loses its Java source: the `UiPage` enum named `UiRouteName`s and was generated with them, and both go. The Page URLs are not in the spec either: Quarkus does not serve them, the Front server does.
+
+- **The Page table is TypeScript in the module**, `cross.htmlrender.app/pages.ts`, next to the route table, typed against `spec.ts`. A page naming an unknown route, a route without its required query, or an unknown query parameter fails the type check, which the Java `UiPage` did not catch for queries. Two pages with the same path are an object literal with a duplicate key, also a type error. The boot check in Quarkus goes, as the route table's does.
+- **The spec owns the Page URLs that Java sends.** An Action that redirects declares `HX-Redirect` with an `enum` of Page URLs, and the table must have an entry for each (`satisfies Record<RedirectTarget, PageEntry>`). Java sends no other Page URL.
+- **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table.
+
 ### What goes away
 
 | Before (Java is the source of truth) | With OpenAPI |
@@ -75,6 +83,7 @@ The generated Contracts go into `cross.htmlrender.app`, the slice that held the 
 | `UiResponse(UiRoute, Object)` | one Envelope record per route |
 | `UiEventName` as the TypeScript source | the `HX-Trigger` enums; the Java enum may stay as constants for the Receivers, the traffic layer holds it to the spec |
 | typescript-generator's two executions, `urlOnly`, `api.ts` bindings | `npm run generate` (openapi-typescript) and `spec.ts` |
+| with hono-in-front: the `UiPage` enum, its generation and its boot check | `pages.ts`, typed against `spec.ts`; the `HX-Redirect` enums for the Page URLs Java sends |
 
 ### What enforces them
 
@@ -183,6 +192,38 @@ export type UiEventName = Trig<Ops>;
 export const eventName = <E extends UiEventName>(e: E) => e;
 ```
 
+With hono-in-front, `spec.ts` also gives the Page table its types: the Page URLs Java redirects to, and a page's routes with their queries.
+
+```ts
+/** Page URLs an Action redirects to, from the HX-Redirect header enums. */
+type Redir<O> = O extends { responses: infer R }
+  ? { [S in keyof R]: R[S] extends { headers: { "HX-Redirect": infer T } } ? T : never }[keyof R] : never;
+export type RedirectTarget = Redir<Ops>;
+
+/** One Component route of a page; its query is required when the route has a required parameter. */
+export type PageRoute = { [R in UiRouteName]:
+  [QueryOf<R>] extends [undefined] ? { name: R } :
+  {} extends NonNullable<QueryOf<R>> ? { name: R; query?: NonNullable<QueryOf<R>> } :
+  { name: R; query: NonNullable<QueryOf<R>> } }[UiRouteName];
+export type PageEntry = { title: string; routes: PageRoute[] };
+```
+
+`pages.ts`:
+
+```ts
+import type { PageEntry, RedirectTarget } from "../infra/spec";
+
+export const pages = {
+  "/reservations": { title: "Reservations", routes: [{ name: "ReservationPage" }] },
+  "/reservations/new": { title: "New reservation", routes: [{ name: "ReservationForm" }] },
+} satisfies Record<string, PageEntry> & Record<RedirectTarget, PageEntry>;
+
+export type PageUrl = keyof typeof pages;
+export const pageUrl = <P extends PageUrl>(path: P) => path;
+```
+
+A link: `hx-get="${pageUrl("/reservations")}" hx-target="#app" hx-push-url="true"`.
+
 A template:
 
 ```ts
@@ -206,6 +247,7 @@ The Technology's [steps](README.md#applying-it-to-a-new-feature) change in three
 - **Step 2, names**: add the routes' paths and Envelope schemas, and the Actions' `HX-Trigger` enums, to the spec, not to Java enums.
 - **Step 4, reads**: `<X>UiReceiver implements <X>UiContract`, one method per route.
 - **Step 6, generate**: `npm run generate` (or the build). The type check fails until the browser side is done.
+- **With hono-in-front, Page URLs**: add the page to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
 
 And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-new-feature) apply: an `example` for each Action's form, `schemaMappings` for each new Envelope, the structural test for each new record.
 
@@ -226,4 +268,4 @@ And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-
 
 ## Sources
 
-See the [Technique](../../techniques/openapi/README.md#sources). The helpers and the template above were type-checked against a prototype spec (openapi-typescript 7.13.0, TypeScript 5.9.3; TypeScript 7.0.2 for the type check in the json-vm prototype).
+See the [Technique](../../techniques/openapi/README.md#sources). The helpers and the template above were type-checked against a prototype spec (openapi-typescript 7.13.0, TypeScript 5.9.3; TypeScript 7.0.2 for the type check in the json-vm prototype). The Page table's types were checked the same way on 2026-12-11 (TypeScript 7.0.2): an unknown route, a missing required query, an unknown query parameter, a missing redirect target, a duplicate path and an unknown `pageUrl` each fail the type check.

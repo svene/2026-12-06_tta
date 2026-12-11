@@ -43,6 +43,8 @@ export const pages: Record<string, PageEntry> = {
 
 Java owns it, as it owns `UiRouteName`: a `UiPage` enum in `cross.htmlrender.app`, one constant per page, giving its path, its title and its `UiRouteName`s with their queries. The `typescript-generator-maven-plugin` execution that writes `UiRouteName` ([Java to TypeScript](../http-json-vm/quarkus.md#java-to-typescript)) writes it too, and `ui-hono`'s table is checked with `satisfies Record<…>`, so a page naming an unknown route breaks `tsc --noEmit`. Quarkus checks it at boot, as `UiRouteReceiver` checks its route table: every route a page names has a source, and no two pages share a path.
 
+With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the view models, `UiPage` goes with `UiRouteName`: the table is `pages.ts` in the module, typed against the spec, and the spec's `HX-Redirect` enums name the Page URLs Java sends ([HTTP JSON view models with OpenAPI: With hono-in-front](../http-json-vm/openapi.md#with-hono-in-front)).
+
 ## The server
 
 [`@hono/node-server`](https://github.com/honojs/node-server) runs the Hono app. Its handlers, in this order:
