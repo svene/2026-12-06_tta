@@ -235,5 +235,5 @@ Before any of these becomes a rule of a Technique:
 - @hono/node-server 2.1.11 (`listener.ts`, `utils.ts`, `websocket.ts`); hono 5.0.1 (`helper/proxy`, `utils/compress.ts`); undici `Client` (`bodyTimeout`).
 - ingress-nginx docs: annotations (`proxy-buffering`), ConfigMap (`proxy-read-timeout`, `http2-max-concurrent-streams`), miscellaneous (WebSockets); README (retirement).
 - MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
-- Michael West, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
+- MichaelWest22, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
 - The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575.
