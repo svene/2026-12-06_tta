@@ -35,8 +35,9 @@ Java owns it, as it owns `UiRouteName`: a `UiPage` enum in `cross.htmlrender.app
 
 ```java
 public enum UiPage implements UiPageDefinition {
-    Reservations("/reservations", "Reservations", PageRoute.of(UiRouteName.ReservationPage)),
-    NewReservation("/reservations/new", "New reservation", PageRoute.of(UiRouteName.ReservationForm)),
+    Restaurant("/restaurant", "Restaurant",
+        PageRoute.of(UiRouteName.ReservationPage), PageRoute.of(UiRouteName.OrderPage)),
+    FrontendDemo("/frontend-demo", "Frontend demo", PageRoute.of(UiRouteName.FrontendDemoPage)),
     ;
     // path(), title(), routes(), and a UiPageCatalog bean handing values() to infra
 }
@@ -74,9 +75,10 @@ With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the 
 1. `GET /assets/<version>/*`: the static files, `Cache-Control: public, max-age=31536000, immutable`.
 2. `GET /uiroute/:name`: fetches the Envelope with `Accept: application/json`, answers `c.html(render(routes, route, vm))`.
 3. `GET <Page URL>`, one per row of the Page table: fetches the page's routes in parallel, renders them, answers the fragment or the shell around it ([Page or fragment](../../techniques/hono-in-front/README.md#page-or-fragment)), with `Vary: HX-Request, HX-Request-Type`. A fragment starts with a `<title>` element holding the page's title, so htmx sets the document's title on a swap.
-4. `app.all("*")`: the pass-through.
+4. `GET /`: a `302` to the [Default page](../../../GLOSSARY.md#ui), `defaultPage` in `pages.ts` (the table's first entry).
+5. `app.all("*")`: the pass-through.
 
-In development a fifth, `GET /__dev-reload`, comes before the pass-through ([The dev loop](#the-dev-loop)).
+In development a sixth, `GET /__dev-reload`, comes before the pass-through ([The dev loop](#the-dev-loop)).
 
 The upstream call, in short:
 

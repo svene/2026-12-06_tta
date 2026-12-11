@@ -74,7 +74,7 @@ With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques
 
 - **The Page table is TypeScript in the module**, `cross.htmlrender.app/pages.ts`, next to the route table, typed against `spec.ts`. A page naming an unknown route, a route without its required query, or an unknown query parameter fails the type check, which the Java `UiPage` did not catch for queries. Two pages with the same path are an object literal with a duplicate key, also a type error. The boot check in Quarkus goes, as the route table's does.
 - **The spec owns the Page URLs that Java sends.** An Action that redirects declares `HX-Redirect` with an `enum` of Page URLs, and the table must have an entry for each (`satisfies Record<RedirectTarget, PageEntry>`). Java sends no other Page URL.
-- **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table and its types through `inbound.ts`, and turns the object into a list, `pageList`, of `Page = PageEntry & {path}`.
+- **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table and its types through `inbound.ts`, and turns the object into a list, `pageList`, of `Page = PageEntry & {path}`. The key written first is the [Default page](../../../GLOSSARY.md#ui) (`defaultPage = pageList[0]`).
 
 ### What goes away
 

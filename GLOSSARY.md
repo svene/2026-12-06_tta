@@ -122,6 +122,14 @@ _Avoid_: route (unqualified), page route
 The mapping from each Page URL to the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it.
 _Avoid_: route table (that one maps route names to templates), sitemap
 
+**Default page**:
+The page an HTML UI shows for `/`. With a Front server it is the first entry of the Page table, by rule, and `/` redirects to its Page URL. With browser rendering it is the page the shell loads into its main area.
+_Avoid_: home page, start page
+
+**Menu**:
+The navigation bar of an HTML UI, one entry per page, the Default page first. With a Front server it is drawn from the Page table, in the table's order, and an entry pushes its Page URL. With browser rendering it is written in the shell, and an entry swaps the main area without pushing a URL.
+_Avoid_: nav, navigation bar (in prose)
+
 ## Messaging
 
 **Unprocessable message**:
