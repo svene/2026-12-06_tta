@@ -41,6 +41,9 @@ Changes the other repos need now that this repo holds the definition of TTA, and
   - htmx-hono templates: the extension never swaps an `application/problem+json` response and marks the element failed; verify which htmx 4 hook stops the swap of a `4xx`. `HtmxHonoConventionsTest` row 10 as far as it can check it.
 - hono-in-front, what [#6](https://github.com/svene/2026-12-06_tta/issues/6) left after [svene/2026-11-29_tta-scaffolder#15](https://github.com/svene/2026-11-29_tta-scaffolder/pull/15): a Kubernetes example with two containers in one pod ([Hono in front of Quarkus: Deployment](docs/technologies/hono-quarkus/README.md#deployment)), tried on kind or k3d; it needs `quarkus-smallrye-health` for Quarkus's readiness probe.
 - Library modules ([ADR 0007](docs/adr/0007-library-modules.md)): the module `inbound-http-problem` becomes the [Library module](GLOSSARY.md#structure) `lib-http`, with the same cross slice `cross.problem`; the architecture test checks that a library module has only Cross slices, no Receivers, SPIs, Handlers or Services, and no dependency on a Technology module. Breaks generated projects, so 0.14.0. With it, the generated README's "Build and run" puts each command in a block of its own, so an IDE offers one run action per command.
+- Faster local matrix (`bin/matrix`, about 1 hour for 41 states plus about 55 planted cases; the time comes from the number of states, not from Java 21 vs 25):
+  - a smaller default set for `bin/matrix` (for example one state per option plus all-yes), with all 41 states left to CI;
+  - planted verify-fails cases that run only the step they target (for example only the ArchitectureTest) instead of a full `./mvnw verify`.
 - Validation templates and generated docs: say "Text wire type" / "Wire type" instead of "all-text DTO" / "DTO" ([glossary](GLOSSARY.md#validation)).
 
 ## Source repos
