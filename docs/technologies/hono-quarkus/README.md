@@ -2,46 +2,68 @@
 
 How a Quarkus and Maven project realises [Hono in front](../../techniques/hono-in-front/README.md): a Hono [Front server](../../../GLOSSARY.md#ui) on Node, in front of the Quarkus application of [HTTP JSON view models with Quarkus](../http-json-vm/quarkus.md). The name lists the servers in the order a request reaches them (Hono, then Quarkus); a Spring version would be `hono-spring`.
 
-The tta Scaffolder does not offer it yet. What is here was verified in a throwaway prototype, except where a section says it is proposed.
+The tta Scaffolder offers it as `--hono-in-front` from 0.12.0, as an alternative to `--htmx-hono` (`./ttaw diff --add hono-in-front` for an existing project). What is here was verified first in a throwaway prototype, then in the Scaffolder; a section that is still only proposed says so.
 
 ## What a project consists of
 
 | Module | What it holds |
 |---|---|
-| `inbound-http-json-vm` | unchanged: the View models, `UiRouteReceiver`, the Actions, the templates, `render.ts`, the route table and the generated `vm-types.d.ts` and `web-api.ts`; plus the Page table's source (proposed, below) |
-| `ui-hono` | the Front server: `src/server.ts` (the three handlers, the pass-through, the static files), `src/shell.ts` (the shell, formerly `index.html`), the Page table's lookup, `browser/main.ts` (the browser bundle's entry) |
+| `inbound-http-json-vm` | unchanged: the View models, `UiRouteReceiver`, the Actions, the templates, `render.ts`, the route table and the generated `vm-types.d.ts` and `web-api.ts`; plus the Page table's source, its writer and its boot check (below) |
+| `ui-hono` | the Front server: `src/server.ts` (the three handlers, the pass-through, the static files), `src/shell.ts` (the shell, formerly `index.html`), `src/pages.ts` (the Page table), `src/main.ts` and `src/dev.ts` (the entries for production and development), `browser/main.ts` (the browser bundle's entry) with `browser/error-rules.ts`, `scripts/build.ts` (the bundles), `test/server.test.ts` |
 
 `ui-hono` imports the templates, `render.ts` and the route table from `inbound-http-json-vm` in place, so the generated types keep working without a copy. Quarkus no longer serves `index.html`, htmx, Bulma or the bundle.
 
-The prototype's `ui-hono` had 181 lines, 138 without comments and blank lines: `server.ts` 128, `shell.ts` 29, the hard-coded Page table 17, `browser/main.ts` 7.
+The prototype's `ui-hono` had 181 lines, 138 without comments and blank lines: `server.ts` 128, `shell.ts` 29, the hard-coded Page table 17, `browser/main.ts` 7. The Scaffolder's has 589 lines besides its tests (228), comments included: `src/` 389 (`server.ts` 207, `shell.ts` 83, `dev.ts` 51), `browser/` 126, `scripts/` 74.
 
 ### Dependencies
 
-Node 22.12 or later (the prototype ran 26.2.0), `hono` 5.0.1 and `@hono/node-server` 2.1.11; dev: `tsx` (runs the TypeScript), `esbuild` 0.28.2 (the browser bundle), `typescript` 7.0.2. Hono 5 ships ESM only, so `package.json` has `"type": "module"`. Of its breaking changes ([migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)) the unified wildcard rule could touch the Front server: a `*` at the end of a path matches anything, including nothing. The pass-through `app.all("*")` still matches every path, and a specific route such as `/uiroute/:name` still wins over it (checked on 5.0.1, together with `hono/html` escaping and `serve` from `@hono/node-server`).
+Node 22.12 or later (the prototype ran 26.2.0, the Maven build installs 26.13.1), `hono` 5.0.1 and `@hono/node-server` 2.1.11; dev: `tsx` 4.23.15 (runs the TypeScript), `esbuild` 0.28.2 (the bundles), `typescript` 7.0.2. `inbound-http-json-vm` and `ui-hono` each have their own `package.json` and `node_modules`, and both import `hono`: pin it to the same version in both. Hono 5 ships ESM only, so `package.json` has `"type": "module"`. Of its breaking changes ([migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)) the unified wildcard rule could touch the Front server: a `*` at the end of a path matches anything, including nothing. The pass-through `app.all("*")` still matches every path, and a specific route such as `/uiroute/:name` still wins over it (checked on 5.0.1, together with `hono/html` escaping and `serve` from `@hono/node-server`).
 
 | Script | What it runs |
 |---|---|
-| `bundle` | `esbuild browser/main.ts --bundle --platform=browser --format=iife --minify --sourcemap --outfile=dist/assets/js/front.js` |
 | `typecheck` | `tsc --noEmit` |
-| `start` | `tsx src/server.ts` |
-| `dev` | `tsx watch --include ../inbound-http-json-vm/src/main/java src/server.ts` |
+| `build` | `tsx scripts/build.ts`: esbuild bundles `browser/main.ts` into `dist/assets/js/front.js` and the server into `dist/server.mjs`, and copies the static files |
+| `test` | `tsx --test test/*.test.ts` |
+| `start` | `node dist/server.mjs` |
+| `dev` | `tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java src/dev.ts` |
 
-`tsx` does not type-check; the `typecheck` script runs in the Maven build, through `frontend-maven-plugin` as in [Node in the Maven build](../http-json-vm/quarkus.md#node-in-the-maven-build), and beside `dev` in watch mode.
+`tsx` does not type-check; `typecheck` runs in the Maven build, through `frontend-maven-plugin` 2.0.2 as in [Node in the Maven build](../http-json-vm/quarkus.md#node-in-the-maven-build), in the order `npm ci`, `typecheck`, `build`, `test`. `ui-hono` is a `pom`-packaged module. The asset version is the Maven project version (`ASSET_VERSION`); a `-SNAPSHOT` version gets a hash of the assets appended, since it changes without a new version.
 
 ## The Page table
 
-Proposed, not yet built. The prototype's Page table was hard-coded in `ui-hono`:
+Java owns it, as it owns `UiRouteName`: a `UiPage` enum in `cross.htmlrender.app`, one constant per page, giving its path, its title and its routes with their queries:
 
-```ts
-export type PageEntry = {title: string; routes: {name: UiRouteName; query?: string}[]};
-
-export const pages: Record<string, PageEntry> = {
-    "/reservations": {title: "Reservations", routes: [{name: "ReservationPage"}]},
-    "/reservations/new": {title: "New reservation", routes: [{name: "ReservationForm"}]},
-};
+```java
+public enum UiPage implements UiPageDefinition {
+    Reservations("/reservations", "Reservations", PageRoute.of(UiRouteName.ReservationPage)),
+    NewReservation("/reservations/new", "New reservation", PageRoute.of(UiRouteName.ReservationForm)),
+    ;
+    // path(), title(), routes(), and a UiPageCatalog bean handing values() to infra
+}
 ```
 
-Java owns it, as it owns `UiRouteName`: a `UiPage` enum in `cross.htmlrender.app`, one constant per page, giving its path, its title and its `UiRouteName`s with their queries. The `typescript-generator-maven-plugin` execution that writes `UiRouteName` ([Java to TypeScript](../http-json-vm/quarkus.md#java-to-typescript)) writes it too, and `ui-hono`'s table is checked with `satisfies Record<…>`, so a page naming an unknown route breaks `tsc --noEmit`. Quarkus checks it at boot, as `UiRouteReceiver` checks its route table: every route a page names has a source, and no two pages share a path.
+`UiPageDefinition`, `PageRoute` (a route and an optional fixed query such as `id=42`), `UiPageCatalog`, `PageTableWriter` and `PageTableCheck` sit in `cross.htmlrender.infra` and never name `UiPage` or `UiRouteName`; `PageRoute` takes the `UiRoute` interface the route name enum implements.
+
+Two steps turn it into TypeScript, both in `process-classes`:
+
+1. the `typescript-generator-maven-plugin` execution that writes `UiRouteName` ([Java to TypeScript](../http-json-vm/quarkus.md#java-to-typescript)) writes the `UiPage` union too;
+2. an `exec-maven-plugin` execution runs `PageTableWriter`, which writes the table into `generated/types/ui-pages.ts`, keyed by the constant's name, `as const`.
+
+```ts
+// generated/types/ui-pages.ts
+export const uiPages = {
+    Reservations: {path: "/reservations", title: "Reservations", routes: [{name: "ReservationPage"}]},
+    NewReservation: {path: "/reservations/new", title: "New reservation", routes: [{name: "ReservationForm"}]},
+} as const;
+
+// ui-hono/src/pages.ts
+export type PageEntry = {path: string; title: string; routes: readonly {name: UiRouteName; query?: string}[]};
+export const pages = uiPages satisfies Record<UiPage, PageEntry>;
+```
+
+A page naming an unknown route, or a page missing from the table, breaks `tsc --noEmit`. `PageTableCheck` checks the table at boot, as `UiRouteReceiver` checks its route table, and fails the boot when a page names a route no `UiRouteSource` serves, two pages share a path, a page names no route, or a path is not a plain path (it must start with `/`, carry no `?` or `#`, and lie outside the Front server's own `/uiroute/` and `/assets/`). A page may share its path with an Action: `GET /reservations` is the page, `POST /reservations` the Action.
+
+The Front server registers one `GET` per page. A page's fixed query wins over a parameter of the same name in the request; the request's other parameters reach every route. `/` redirects to the first page.
 
 With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the view models, `UiPage` goes with `UiRouteName`: the table is `pages.ts` in the module, typed against the spec, and the spec's `HX-Redirect` enums name the Page URLs Java sends ([HTTP JSON view models with OpenAPI: With hono-in-front](../http-json-vm/openapi.md#with-hono-in-front)).
 
@@ -51,8 +73,10 @@ With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the 
 
 1. `GET /assets/<version>/*`: the static files, `Cache-Control: public, max-age=31536000, immutable`.
 2. `GET /uiroute/:name`: fetches the Envelope with `Accept: application/json`, answers `c.html(render(routes, route, vm))`.
-3. `GET *` whose path is in the Page table: fetches the page's routes in parallel, renders them, answers the fragment or the shell around it ([Page or fragment](../../techniques/hono-in-front/README.md#page-or-fragment)), with `Vary: HX-Request, HX-Request-Type`.
+3. `GET <Page URL>`, one per row of the Page table: fetches the page's routes in parallel, renders them, answers the fragment or the shell around it ([Page or fragment](../../techniques/hono-in-front/README.md#page-or-fragment)), with `Vary: HX-Request, HX-Request-Type`. A fragment starts with a `<title>` element holding the page's title, so htmx sets the document's title on a swap.
 4. `app.all("*")`: the pass-through.
+
+In development a fifth, `GET /__dev-reload`, comes before the pass-through ([The dev loop](#the-dev-loop)).
 
 The upstream call, in short:
 
@@ -98,7 +122,9 @@ With both, Quarkus believes whoever reaches it: called directly with `X-Forwarde
 quarkus.http.proxy.trusted-proxies=127.0.0.1
 ```
 
-Nothing else in Quarkus changes. Authentication, authorisation and CSRF stay where they are; a `401` or `403` it answers reaches the browser unchanged.
+Authentication, authorisation and CSRF stay where they are; a `401` or `403` Quarkus answers reaches the browser unchanged.
+
+One more change: the Actions carry no `@Produces(APPLICATION_JSON)`. The browser's `Accept` reaches them unchanged, and htmx 4 sends `Accept: text/html`, which such an Action answers with `406`. Their answer is a `204` or problem details, whose media type `ProblemResponse` sets itself.
 
 ## Deployment
 
@@ -116,7 +142,7 @@ flowchart LR
 - the Quarkus container listens on `localhost`; its readiness probe is `/q/health/ready` (with `quarkus-smallrye-health`);
 - both come from one Maven build and carry the same version; `/assets/<version>/` takes it from the build (the Maven project version, or a manifest esbuild writes), not from a hash computed at startup as in the prototype.
 
-Proposed, not yet tried on a cluster: the prototype ran both as local processes.
+Proposed, not yet tried on a cluster: the prototype and the Scaffolder's tests run both as local processes. The Scaffolder generates no Kubernetes files, and its projects do not have `quarkus-smallrye-health` yet.
 
 ## The dev loop
 
@@ -125,15 +151,20 @@ Two processes, each in its own watch mode:
 - `mvn quarkus:dev` on Quarkus's port;
 - `npm run dev` in `ui-hono` on the public port, pointing at Quarkus with `UPSTREAM=http://127.0.0.1:<port>`.
 
-A template change restarts the Front server in about 250 ms (measured 226 and 275 ms); requests during the restart are refused. The browser does not reload by itself: Quarkus's dev reload watched the bundle, which is gone, so `ui-hono` needs a live-reload endpoint of its own, in the dev profile only. A View model change needs Maven to regenerate `vm-types.d.ts` (`mvn process-classes`); `tsx watch` then restarts. Not tried: `quarkus:dev` behind Hono (the prototype used the packaged jar).
+`src/dev.ts` starts the Front server with the version `dev`, assets revalidated on every load, the browser bundle rebuilt on change, and a live reload. A template change restarts the Front server in about 250 ms (measured 226 and 275 ms in the prototype); requests during the restart are refused.
+
+The live reload exists in development only. Quarkus's own dev reload watched the bundle, which is gone, so `ui-hono` serves `GET /__dev-reload`: server-sent events (`streamSSE` from `hono/streaming`, `retry: 500`) whose data is an id that changes on each restart. The shell includes the `EventSource` script only in development; the browser reloads when the id it gets after a reconnect differs.
+
+A Java change reaches the browser through the Front server once Quarkus has reloaded it; Quarkus scans for changes at most every 2 s. A View model change needs Maven to regenerate `vm-types.d.ts` and `ui-pages.ts` (`mvn process-classes`); `tsx watch` then restarts.
 
 ## Testing
 
 - **`tsc --noEmit`** in the build.
 - **Quarkus's own tests**, unchanged ([HTTP JSON view models with Quarkus: Testing](../http-json-vm/quarkus.md#testing)).
-- **`ui-hono`'s tests** (proposed), against a stub upstream on a free port: the pass-through rows, the forwarded headers, the fragment rule and the `401` trap of [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
-- **Playwright** ([End-to-end testing with Quarkus](../../techniques/e2e-testing/quarkus.md)), with `baseURL` on the Front server and both processes started. The prototype's run: the existing `reservation.spec.ts` unchanged apart from its start URL (`/reservations` instead of `/`), plus specs for back, forward and reload, the cookie and `302`, and `401`/`403`; 8 tests passed on Chromium.
+- **`ui-hono`'s tests**, `node:test` run by `tsx --test` against a stub upstream on a free port: the verbatim pass-through (`Set-Cookie`, `Location`, `HX-Trigger`, problem details, `204`), a redirect passed on and not followed, the client's `X-Forwarded-*` dropped and fresh ones set, page or fragment with `Vary`, history restore, a `401`/`403` passed through and not rendered as a `200`, a `5xx` and a render failure, the versioned static files and the `/` redirect. These are [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
+- **A conventions test** (`HonoInFrontConventionsTest` in the assembly module) for what can be checked statically: no literal route name or Page URL in `ui-hono`, no `raw(` on View model data, no `hx-push-url` on a `/uiroute/` URL, Quarkus no longer serving the shell, htmx or Bulma.
+- **Playwright** ([End-to-end testing with Quarkus](../../techniques/e2e-testing/quarkus.md)), with `baseURL` on the Front server. `webServer` is an array, started in order: Quarkus, then `ui-hono`. The existing specs run unchanged apart from their start URL (a Page URL instead of `/`), plus `navigation.spec.ts`: link navigation, back, forward and reload, a component swap that pushes nothing, `401` and `403`. The cookie and the `302` are left to `ui-hono`'s tests. In the Scaffolder: 10 tests on Chromium, 12 with Kafka, and 10 against `quarkus:dev` with `npm run dev`.
 
 ## Sources
 
-See [the Technique](../../techniques/hono-in-front/README.md#sources). The prototype: a project generated by the tta Scaffolder 0.11.0 (`--htmx-hono --validation --playwright`, Java 25), Quarkus as a packaged jar on one port and `ui-hono` on another, with a fake login (`302` + `Set-Cookie`) and a filter answering `401`/`403` on one route.
+See [the Technique](../../techniques/hono-in-front/README.md#sources). The prototype: a project generated by the tta Scaffolder 0.11.0 (`--htmx-hono --validation --playwright`, Java 25), Quarkus as a packaged jar on one port and `ui-hono` on another, with a fake login (`302` + `Set-Cookie`) and a filter answering `401`/`403` on one route. The Scaffolder's `--hono-in-front` ([svene/2026-11-29_tta-scaffolder#15](https://github.com/svene/2026-11-29_tta-scaffolder/pull/15), 2026-12-11): projects generated with and without Kafka, built with `./mvnw verify`, their Playwright suites run on the packaged jar and on `quarkus:dev`, and `diff --add hono-in-front` applied to an existing project.
