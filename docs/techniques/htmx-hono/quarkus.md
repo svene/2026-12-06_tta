@@ -45,6 +45,16 @@ The bundle is written into `target/classes`, so it is a build output, never comm
 
 `.gitignore` holds `generated/`, `node/` and `node_modules/` (row 15).
 
+## Version skew
+
+As decided ([Version skew](README.md#version-skew)), not yet generated ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)):
+
+- **The build**: esbuild writes `js/hono/hx-hono-<hash>.js` instead of `hx-hono.js`, and the npm build writes that name into `index.html` in `target/classes`. The extension needs the same hash to compare with; how it gets into the bundle (a hash of esbuild's output cannot be inside that output) is left to the Scaffolder.
+- **Quarkus serves** the hashed bundle with `Cache-Control: public, max-age=31536000, immutable`, and the shell, at every Page URL, with `Cache-Control: no-cache`.
+- **One place sets the header**, `TTA-Bundle: <hash>`, on every answer of the module's Component routes and Actions; a JAX-RS response filter in `cross.htmlrender.infra` is the natural place.
+- **A unit test** checks that `index.html` names a bundle file that exists. A Playwright spec checks that a different `TTA-Bundle` causes a reload and that a second mismatch shows the banner.
+- **Dev mode**: the dev reload stays; the watch build writes the hashed name and rewrites the shell, and `JsBundleWatcher` watches what it writes. If that does not work with `--watch=forever`, dev keeps `hx-hono.js`, documented.
+
 ## Dev reload
 
 `./mvnw quarkus:dev -pl app-server -am` in one terminal, `npm run watch` in `inbound-http-json-vm` in another. Java changes need nothing more: Quarkus dev mode restarts on the next request. For the bundle, `cross.devreload`:
