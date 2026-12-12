@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "DeliveryNotification",
+  "namespace": "org.acme.shop.feature.delivery",
+  "doc": "PROTOTYPE (Avro channel). The supplier's own schema (writer schema), version 1.",
+  "fields": [
+    {"name": "productName", "type": "string"},
+    {"name": "quantity", "type": "int"}
+  ]
+}

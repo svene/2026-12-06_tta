@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "DeliveryNotification",
+  "namespace": "org.acme.shop.feature.delivery",
+  "doc": "PROTOTYPE (Avro channel). The consumer's copy (reader schema) of the supplier's schema for topic deliveries. Version 2: adds the optional deliveryNote.",
+  "fields": [
+    {"name": "productName", "type": "string"},
+    {"name": "quantity", "type": "int"},
+    {"name": "deliveryNote", "type": ["null", "string"], "default": null}
+  ]
+}
