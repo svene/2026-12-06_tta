@@ -68,6 +68,16 @@ The generated Contracts go into their feature slices, one generator run per feat
   A template writes `hx-post="${action.post("/reservations")}"`. The verb is now in the helper's name, so `action.post` on a path that has only a `PUT` fails the type check. The attribute (`hx-post`) and the helper (`action.post`) still have to agree; the conventions test checks that.
 - **Templates name literal paths only as helper arguments.** `"/reservations"` in `action.post("/reservations")` is checked against the spec; the same string in `hx-post="/reservations"` is not.
 
+### Page URLs
+
+The spec describes what Quarkus serves. So with htmx-hono, where Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with the static shell ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)), the Page URLs are in the spec; with hono-in-front, where the Front server answers them, they are not ([With hono-in-front](#with-hono-in-front)). Decided in [#20](https://github.com/svene/2026-12-06_tta/issues/20); the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)).
+
+- **Each Page URL is a path in the spec**, whose `GET` answers `200` with `text/html`: the shell. One Receiver serves all of them, implementing the generated Contract.
+- **The Page table is `cross.htmlrender.app/pages.ts`**, typed against `spec.ts` as with hono-in-front, and it must have exactly one entry per page path: a page path without an entry, or an entry without a page path, fails the type check. The [Default page](../../../GLOSSARY.md#ui) is the entry written first. The `UiPage` enum goes.
+- **An Action that navigates names a Page URL**: `HX-Redirect` declares an `enum` of Page URLs (`HX-Location`, if ever used, likewise), never a Component route.
+
+Rejected: Page URLs only in `pages.ts`, with Quarkus reading a list generated from it. It would make TypeScript the source of a Java fact, a direction found nowhere else in TTA.
+
 ### With hono-in-front
 
 With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques/hono-in-front/README.md)), the [Page table](../../../GLOSSARY.md#ui) loses its Java source: the `UiPage` enum named `UiRouteName`s and was generated with them, and both go. The Page URLs are not in the spec either: Quarkus does not serve them, the Front server does.
@@ -87,6 +97,7 @@ With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques
 | `UiEventName` as the TypeScript source | the `HX-Trigger` enums and `UiPushEvent`; the Java enum stays as constants for the Receivers, and a structural test holds it to the spec both ways |
 | typescript-generator's two executions, `urlOnly`, `api.ts` bindings | `npm run generate` (openapi-typescript) and `spec.ts` |
 | with hono-in-front: the `UiPage` enum, its generation and its boot check | `pages.ts`, typed against `spec.ts`; the `HX-Redirect` enums for the Page URLs Java sends |
+| with htmx-hono, as decided ([Page URLs](#page-urls)): the `UiPage` enum and its generation | the page paths in the spec, `GET` → `text/html`, served by one Receiver; `pages.ts` with exactly one entry per page path |
 
 ### What enforces them
 
@@ -254,6 +265,7 @@ The Technology's [steps](README.md#applying-it-to-a-new-feature) change in three
 - **Step 4, reads**: `<X>UiReceiver implements <X>UiContract`, one method per route.
 - **Step 6, generate**: `npm run generate` (or the build). The type check fails until the browser side is done.
 - **With hono-in-front, Page URLs**: add the page to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
+- **With htmx-hono, Page URLs** ([Page URLs](#page-urls)): add the page's path to the spec, `GET` → `text/html`, and its method to the Receiver that serves the shell; add the page to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
 
 And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-new-feature) apply: an `example` for each Action's form, `schemaMappings` for each new Envelope, the structural test for each new record.
 
@@ -263,7 +275,7 @@ And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-
 - **Layer 3** sends each Action's form `example` without one field and expects `400` problem details with an error whose pointer is `#/<field>`.
 - **The route table's unit test** (`UiRouteReceiverUnitTest`) goes with the table.
 - **A structural test** (`WireTypeStructureTest`) holds the Java `UiEventName` constants to the spec's `HX-Trigger` enums and `UiPushEvent`, both ways.
-- **The conventions test** reads the TypeScript and checks that the route table is `satisfies Record<UiRouteName, RouteDefinition>` and, with hono-in-front, that `pages.ts` is typed against the spec.
+- **The conventions test** reads the TypeScript and checks that the route table is `satisfies Record<UiRouteName, RouteDefinition>` and, with hono-in-front (with htmx-hono once [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27) is done), that `pages.ts` is typed against the spec.
 - **A test of an unknown route** is an Invalid-input test: no operation matches it on purpose.
 
 ## Trade-offs

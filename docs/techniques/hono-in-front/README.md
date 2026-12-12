@@ -58,9 +58,11 @@ The browser now speaks HTTP with HTML to the Front server, and the Front server 
 
 - **Java owns the names.** The route names and the Page URLs are declared on the system's side and generated into TypeScript. The Front server holds no literal route name or Page URL. With an OpenAPI spec of the view models, the spec owns the route names and the Page URLs the system redirects to, and the Page table is TypeScript in the system's UI module, typed against the spec ([HTTP JSON view models with OpenAPI: With hono-in-front](../../technologies/http-json-vm/openapi.md#with-hono-in-front)).
 - **A Page URL is a plain path** (`/restaurant`, `/frontend-demo`), never `/uiroute/…`. It may share its path with an Action: the Page URL is a `GET`, the Action a `POST`, and the pass-through takes what the Page table does not match.
-- **htmx pushes Page URLs only**: `hx-get="/reservations/list" hx-target="#app" hx-push-url="true"`. A Component route's URL answers a fragment, so pushing one breaks back, reload and bookmarks.
+- **htmx pushes Page URLs only**: a link in a template is `hx-get="/reservations/list" hx-target="#app" hx-push-url="true"`. A Component route's URL answers a fragment, so pushing one breaks back, reload and bookmarks.
 - **The first entry of the Page table is the [Default page](../../../GLOSSARY.md#ui).** The Front server answers `/` with a `302` to its Page URL. An empty Page table fails the boot.
-- **The [Menu](../../../GLOSSARY.md#ui) is drawn from the Page table**, in its order, by the shell: an entry per page, each pushing its Page URL. A new page gets its entry without a template change.
+- **The [Menu](../../../GLOSSARY.md#ui) is drawn from the Page table**, in its order, by the shell: an entry per page, each a real link, `<a class="navbar-item" href="<Page URL>">`. A new page gets its entry without a template change.
+- **Whether htmx loads the Menu's links is the project's choice**, as with htmx + Hono: `hx-boost:inherited="true"` on the `<nav>`, or nothing. Plain `hx-boost="true"` boosts nothing in htmx 4, silently: inheritance is explicit there. Boosted is smoother: htmx does not load again, and it swaps the `body` with the full page it gets back, its title included. Real links are simplest: back and forward never depend on htmx's history restore. Either way the Front server needs no change: a boosted request is `full` ([Page or fragment](#page-or-fragment)). The Scaffolder will generate the boosted form; until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27) its Menu entries are `hx-get` + `hx-target="#app"` + `hx-push-url`. Decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18), which rejected a client-side router (`pushState`/`popstate`).
+- **What must run once belongs in the `<head>` or the bundle**, never inline in the `<body>`: a boosted swap replaces the `body` and runs its inline scripts again.
 
 ### Page or fragment
 
@@ -71,7 +73,7 @@ A Page URL answers a fragment only when both hold:
 
 Every other request gets the full page: a plain browser request (a reload, a bookmark, a link in an email), and htmx's own history restore. The answer carries `Vary: HX-Request, HX-Request-Type`.
 
-The second header matters. On back or forward, htmx 4 re-fetches the pushed Page URL with `HX-History-Restore-Request: true` and `HX-Request-Type: full`, and swaps the answer into the whole `body` (htmx 4.0.2, `#restoreHistory`). In htmx 4.0.2 that request carries no `HX-Request` at all, so a rule keyed on `HX-Request` alone works only by accident. A request that targets the `body` is `full` as well.
+The second header matters. On back or forward, htmx 4 re-fetches the pushed Page URL with `HX-History-Restore-Request: true` and `HX-Request-Type: full`, and swaps the answer into the whole `body` (htmx 4.0.2, `#restoreHistory`). In htmx 4.0.2 that request carries no `HX-Request` at all, so a rule keyed on `HX-Request` alone works only by accident. A request that targets the `body` is `full` as well: a boosted link sends `HX-Request: true`, `HX-Boosted: true`, `HX-Request-Type: full` and `HX-Target: body`, and gets the full page (prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19)).
 
 ### Rendering
 
@@ -121,7 +123,7 @@ Version skew ([compared with server-rendered HTML](../../technologies/http-json-
 The system's side first, as for htmx + Hono: the View models, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature)), and the templates and route table ([htmx + Hono: Applying it to a new feature](../htmx-hono/README.md#applying-it-to-a-new-feature), steps 1–3). Then:
 
 1. **Page URLs.** One entry per page the user can navigate to, on the system's side: its path and its Component routes. Build once, so the Page table is generated. With OpenAPI: an entry in `pages.ts`.
-2. **Navigation.** The Menu gets the page's entry from the Page table. Put the entry first only if the page becomes the Default page. A link from another page's template: `hx-get` with the Page URL, `hx-target="#app"`, `hx-push-url="true"`.
+2. **Navigation.** The Menu gets the page's entry, a link to its Page URL, from the Page table. Put the entry first only if the page becomes the Default page. A link from another page's template: `hx-get` with the Page URL, `hx-target="#app"`, `hx-push-url="true"`.
 3. **Build.** The type check fails until every page names known routes.
 
 The Front server's code does not change.
@@ -137,7 +139,7 @@ Four layers:
   - the client's `X-Forwarded-*` and `Forwarded` are dropped, and fresh ones are set;
   - the page-or-fragment rule, `Vary` included;
   - a `401` or `403` from the system is passed through, not rendered as a `200` (the `instanceof Response` trap).
-- **End to end** ([End-to-end testing](../e2e-testing/README.md)), through the Front server. The htmx + Hono specs run unchanged apart from their start URL. Add a spec for back, forward and reload on pushed Page URLs, and one for the `401`/`403` rule in the browser.
+- **End to end** ([End-to-end testing](../e2e-testing/README.md)), through the Front server. The htmx + Hono specs run unchanged apart from their start URL. Add a spec for back, forward and reload on pushed Page URLs, through the Menu's links, and one for the `401`/`403` rule in the browser.
 
 ## Trade-offs
 
@@ -157,4 +159,5 @@ Four layers:
 - [svene/2026-11-29_tta-scaffolder#19](https://github.com/svene/2026-11-29_tta-scaffolder/pull/19) (2026-12-11): the Default page with the `302` from `/`, and the Menu drawn from the Page table.
 - The design was settled by grilling on 2026-12-10, recorded in [FOLLOW-UPS](../../../FOLLOW-UPS.md) (commit d830678).
 - htmx 4.0.2, `htmx.js`: `#restoreHistory` (the history-restore request's headers and swap).
+- The map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) (2026-12-12) and its prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19) (branch `prototype/page-urls`, `prototypes/page-urls/FINDINGS.md`; htmx 4.0.2, Hono 5.0.1): the Menu as links with `hx-boost:inherited="true"`, the boosted request's headers, the Front server unchanged, inline `<body>` scripts re-run.
 - The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) @c936155: docs/Variants.md and docs/History.md (Hono templates in a second process, behind the Java application).

@@ -30,7 +30,7 @@ A component route is not a REST resource. It is a URL for the view model of one 
 **Writes: [Actions](../../../GLOSSARY.md#ui).** A mutation goes to its own REST-like URL, never under `/uiroute`: `POST /reservations`, `PUT /person/{id}`, `DELETE /delete`. On success, its answer carries no content to render. Its headers tell the browser what to do next:
 
 - `204` with `HX-Trigger: <event>` fires a [UI event](../../../GLOSSARY.md#ui). The components that show the changed data listen for it and re-fetch their own route. The header can carry details: `HX-Trigger: {"PERSON_UPDATED": {"id": 5}}` lets only the row of person 5 re-fetch (`hx-trigger="PERSON_UPDATED[detail.id === 5]"`).
-- `HX-Redirect: /` navigates.
+- `HX-Redirect: <Page URL>` navigates to a page, such as `HX-Redirect: /orders`.
 - Invalid input is a `400` with [Problem details](../../../GLOSSARY.md#http-errors), one error per field; the browser shows each at its field. See [HTTP JSON view models with validation](validation.md).
 
 The header names are htmx's. A browser side without htmx would need its own equivalents; the split into empty-bodied actions and re-fetched component routes stays.
@@ -49,7 +49,7 @@ sequenceDiagram
     U-->>B: {route, vm} → template → swap
 ```
 
-**First paint.** `GET /` serves a static HTML shell, not a server-rendered page. An element in it fetches the start page's route on load (`<main id="app" hx-get="/uiroute/ReservationPage" hx-trigger="load">`). The area stays empty until that fetch returns, a brief flash; inlining the first envelope into the shell on the server would remove it.
+**First paint.** Every [Page URL](../../../GLOSSARY.md#ui) answers a static HTML shell, not a server-rendered page, and `/` redirects to the [Default page](../../../GLOSSARY.md#ui). The browser bundle fills the shell's main area from the [Page table](../../../GLOSSARY.md#ui): one element per Component route of the page, each fetching its route on load (`<div hx-get="/uiroute/ReservationPage" hx-trigger="load">`). The area stays empty until those fetches return, a brief flash; inlining the first envelope into the shell on the server would remove it. This is the decided design ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)); until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27) the Scaffolder serves the shell for `/` only and loads a static page fragment into the main area.
 
 ## Where it sits in TTA
 
@@ -78,7 +78,7 @@ flowchart LR
 ### Actions
 
 - **Success has no body to render.** It is `204` with `HX-Trigger` naming a UI event, or `HX-Redirect`. The components that show the changed data re-fetch on the event; the action never answers with their HTML or their view models.
-- **`HX-Redirect` goes to a page of the shell**, such as `/`. Redirecting to a component route would show the raw JSON in the address bar.
+- **Navigation from an Action names a Page URL**, never a component route, whatever header carries it: `HX-Redirect`, or `HX-Location` if ever used. Redirecting to a component route would show the raw JSON. With an OpenAPI spec, the header's schema is an `enum` of the spec's Page URLs ([Page URLs](openapi.md#page-urls)). An Action may instead, or also, fire a UI event.
 - **Every error is problem details, and is never swapped into the page.** No Envelope carries a `4xx` or `5xx` status. An Action's error is built by the module's problem details builder, never in a Receiver; an architecture rule checks it ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md), [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)).
   - **Invalid input** is a `400` (never `422`) with type `INVALID_INPUT` and a pointer per field, as on the JSON API. The [Form problems extension](../../../GLOSSARY.md#validation) shows each violation at its field through the browser's Constraint Validation API; the form is not re-rendered ([with validation](validation.md)).
   - **A Business rule** is a `409` with its own Problem type; the extension shows its `detail` for the whole form.

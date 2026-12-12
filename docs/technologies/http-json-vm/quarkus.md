@@ -8,7 +8,7 @@ How the [HTTP with JSON view models Technology](README.md) is realised with Quar
 |---|---|---|
 | `core` | the Handler and the domain type | `ReservationHandler`, `Reservation` |
 | `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the [Field constraints](../../../GLOSSARY.md#validation) mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `FieldConstraints` (until [ADR 0005](../../adr/0005-form-errors-are-problem-details.md): `FormErrors`) |
-| `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName` |
+| `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName`; as decided, without OpenAPI, `UiPage` ([The static shell](#the-static-shell)) |
 | `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
 | `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `api.ts` |
 | `inbound-http-json-vm`, `META-INF/resources` | the static shell and the vendored browser libraries | `index.html` |
@@ -156,16 +156,21 @@ So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loo
 
 ## The static shell
 
-`index.html` is a static resource in `inbound-http-json-vm`'s `META-INF/resources`, served as the welcome file for `/`; there is no resource class for `/`. Each top-level section fetches its start route on load:
+`index.html` is a static resource in `inbound-http-json-vm`'s `META-INF/resources`. It holds the error banner, the `<nav>` of the [Menu](../../../GLOSSARY.md#ui) and the main area:
 
 ```html
 <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
-<main id="app" hx-get="/uiroute/ReservationPage" hx-trigger="load"></main>
-<!-- with Kafka -->
-<section id="orders" class="mt-6" hx-get="/uiroute/OrderPage" hx-trigger="load"></section>
+<main id="app"></main>
 ```
 
 The scripts it loads, and their order, belong to [htmx-hono](../../techniques/htmx-hono/).
+
+**As decided** ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)), Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with this one file, and the bundle fills `#app` and the Menu from the [Page table](../../../GLOSSARY.md#ui):
+
+- **One Receiver serves the shell** for every Page URL: a `GET` per page path, each answering `index.html` as `text/html`. With an OpenAPI spec the paths come from the spec ([Page URLs](openapi.md#page-urls)); without one, from a Java enum `UiPage` in `cross.htmlrender.app`, generated into TypeScript beside `UiRouteName`. A path that is no Page URL stays a `404`: no catch-all.
+- **`GET /` answers `302`** with `Location` set to the [Default page](../../../GLOSSARY.md#ui)'s Page URL, the Page table's first entry, instead of serving the welcome file.
+
+**What the Scaffolder generates until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27):** `index.html` is served as the welcome file for `/`, with no resource class for it. `<main id="app">` loads the Default page's static fragment, `pages/<page>.html`, on load; each fragment holds the page's `<title>` and one `<div hx-get="/uiroute/<X>Page" hx-trigger="load">` per Component route, and the Menu swaps them into `#app` without pushing a URL.
 
 ## Testing
 

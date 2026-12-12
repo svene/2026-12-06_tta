@@ -9,7 +9,7 @@ The TypeScript lives in `src/main/java`, next to the Java of its slice:
 | Path (under `src/main/java/<pkg>/`) | Holds |
 |---|---|
 | `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`) |
-| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `UiRouteName`, `UiEventName` |
+| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `UiRouteName`, `UiEventName`; as decided, not yet generated ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): `pages.ts` (the Page table) and, without OpenAPI, `UiPage` ([Pages and navigation](README.md#pages-and-navigation)) |
 | `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`; generated, git-ignored |
 | `feature/<x>/` | `<x>-<component>.ts` templates beside the `*VM` records and Receivers |
 | `cross/devreload/` | `DevReloadSSE`, `JsBundleWatcher` |

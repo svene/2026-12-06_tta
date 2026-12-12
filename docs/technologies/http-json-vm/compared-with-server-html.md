@@ -19,7 +19,7 @@ None of these is a TTA Technique yet, but each would fit: only the inbound HTTP 
 | Axis | Server-rendered | Browser-rendered | Who wins |
 |---|---|---|---|
 | [HTTP caching](#http-caching) | the same rules | the same rules; templates cached once, smaller answers | browser, slightly |
-| [Navigation](#navigation) | a pushed URL answers a full page | a pushed `/uiroute/…` answers JSON; not solved yet | server |
+| [Navigation](#navigation) | a pushed URL answers a full page | every Page URL answers the static shell, which fills itself from the address | a tie |
 | [Version skew](#version-skew) | template and View model deploy together | an open page's old bundle meets the new View model; not solved yet | server |
 | [First paint](#first-paint) | one response | shell, then bundle, then envelope | server |
 | [Without JavaScript](#without-javascript) | pages read and are indexable; changes still need htmx | blank | server |
@@ -44,21 +44,45 @@ Back, forward, reload, bookmarks and shared links all need a URL that answers a 
 htmx 4 keeps no snapshot of the page. When the user goes back or forward to an entry it pushed (`hx-push-url`), it requests that URL again with `HX-History-Restore-Request: true` and swaps the answer into the `body` (`htmx.config.history`; a client-side cache is the opt-in `hx-history-cache` extension). Its docs: "If you push a URL into the history, you must be able to navigate to that URL and get a full page back!" A reload, a bookmark or a link in an email is a plain browser `GET` of the same URL, with no htmx involved.
 
 - **Server-rendered:** a page URL answers the whole page to a plain `GET` and a fragment to an htmx request. One URL, two renderings, chosen by a request header.
-- **Browser-rendered:** a link to a page route with `hx-push-url="true"` pushes `/uiroute/XPage`. Going back fetches it again and gets an envelope, not a page; whether the extension renders it, and what replacing the whole `body` (the shell's `#app` and `#error-banner` with it) does, is untested. A reload shows the raw JSON.
+- **Browser-rendered:** a page URL answers the static shell, the same file for every page, and the shell fills its main area from the address. A Component route URL is never pushed: it answers an Envelope, and a reload of it would show the raw JSON.
+
+The browser-rendered side, as decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18):
+
+- **The shell answers every [Page URL](../../../GLOSSARY.md#ui).** The server answers each Page URL of its [Page table](../../../GLOSSARY.md#ui) with the one static shell. A path that is no Page URL stays a real `404`; there is no catch-all answering `200`.
+- **The shell fills the main area from `location.pathname`.** The bundle looks the path up in the Page table and puts one placeholder per Component route into the empty main area, each loading its route; it sets `document.title` from the table.
+- **`/` answers a `302`** to the [Default page](../../../GLOSSARY.md#ui).
+- **The [Menu](../../../GLOSSARY.md#ui) is links to Page URLs**, boosted by htmx or plain, as the project chooses ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)).
 
 ```mermaid
 sequenceDiagram
     participant B as browser
     participant S as server
-    B->>S: GET /  (the static shell)
-    B->>S: GET /uiroute/OrderPage (htmx, hx-push-url="true")
+    B->>S: GET /  (plain browser request)
+    S-->>B: 302 Location: /orders  (the Default page)
+    B->>S: GET /orders
+    S-->>B: the static shell
+    Note over B: the bundle fills #app from the Page table for /orders
+    B->>S: GET /uiroute/OrderPage (htmx, hx-trigger="load")
     S-->>B: {route, vm} → template → swap
-    Note over B: address bar: /uiroute/OrderPage
-    B->>S: reload: GET /uiroute/OrderPage (plain browser request)
-    S-->>B: {route, vm}: shown as raw JSON
+    B->>S: Menu link, boosted: GET /reservations (HX-Request-Type: full)
+    S-->>B: the static shell; htmx pushes /reservations, swaps the body
+    Note over B: the bundle fills #app for /reservations
+    B->>S: back: GET /orders (HX-Request-Type: full, HX-History-Restore-Request: true)
+    S-->>B: the static shell; swapped, filled for /orders
+    B->>S: reload or bookmark: GET /orders (plain browser request)
+    S-->>B: the static shell
 ```
 
-The browser-rendered side needs page URLs that the shell answers, the shell then fetching the matching Component route, and htmx pushing the page URL instead of the route's (`hx-push-url="/orders"`). Which URL htmx fetches on back or forward when the pushed one differs from the requested one is not documented; test it. Until this is settled, do not push Component route URLs. It is open: [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18). [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) settles it for itself, and its prototype answered the question: htmx 4 re-fetches the pushed URL, as a `full` request without `HX-Request`.
+What htmx 4 does, measured in the prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19) (htmx 4.0.2, Quarkus 3.40.1.2, Hono 5.0.1, Chromium through Playwright 1.65.1):
+
+- A boosted click sends `HX-Request: true`, `HX-Boosted: true`, `HX-Request-Type: full` and `HX-Target: body`. htmx drops the answer's `<head>` but keeps its `<title>`, and swaps the `body`.
+- The URL is pushed before the swapped body is processed (`htmx:before:swap`, then `htmx:after:history:push`, then `htmx:after:swap`), so the fill already sees the new path. htmx and the bundle do not run again; inline scripts in the `<body>` do, on every boosted swap.
+- Back and forward re-fetch the pushed Page URL with `HX-Request-Type: full` and `HX-History-Restore-Request: true`, without `HX-Request` and without `HX-Boosted`, and swap the `body`. This works even for an entry first loaded as a plain page, because htmx stamps that entry with `replaceState`.
+- Without boost, every case is a plain page load, and all are correct.
+
+Two rules follow, for both sides. What must run once belongs in the `<head>` or the bundle, never inline in the `<body>`. A server treats a request without `HX-Request`, or with `HX-Request-Type: full`, as a request for the full page. [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) already did; its Front server needed no change for boosted links.
+
+The Scaffolder does not generate this yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): its htmx-hono projects keep the address at `/` and swap static page fragments into the main area without pushing a URL.
 
 ### Version skew
 
