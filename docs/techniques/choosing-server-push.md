@@ -95,7 +95,8 @@ The facts below were checked on 2026-12-11 against:
 - htmx 4.0.2;
 - Quarkus 3.40.2;
 - hono 5.0.1 and @hono/node-server 2.1.11;
-- the ingress-nginx docs.
+- the ingress-nginx docs;
+- on 2026-12-12, Traefik 3.8.2, Envoy Gateway 1.10.1, NGINX Gateway Fabric 2.9.2 and F5 NGINX Ingress Controller 5.8.2.
 
 Points marked *not confirmed* are inferred and have not been verified.
 
@@ -120,11 +121,15 @@ Points marked *not confirmed* are inferred and have not been verified.
 
 Every hop between the browser and the system has its own idle limit, and a long-lived stream must send something before the shortest one runs out:
 
-- **ingress-nginx**: `proxy-read-timeout` and `proxy-send-timeout` are 60 s between two reads. Proxy buffering is off by default. WebSockets need nothing more than these timeouts. ingress-nginx itself is retired (no releases after March 2026), so a project chooses another Ingress controller, whose limits must be checked again.
+- **Ingress controller**: ingress-nginx is retired (announced 2025-11-11, last release March 2026, repository archived). The Kubernetes project names no single successor, only the Gateway API and a list of controllers; none is a drop-in replacement. Their defaults for a long-lived response differ:
+  - **ingress-nginx** (for reference): `proxy-read-timeout` and `proxy-send-timeout` are 60 s between two reads. Proxy buffering is off by default. WebSockets need nothing more than these timeouts.
+  - **Traefik** (k3s and k3d ship it; it serves Ingress and the Gateway API): no default timer cuts a silent response (`writeTimeout` and the backend `readTimeout` are 0 s, off). Streaming responses are flushed at once. 250 HTTP/2 streams per connection.
+  - **Envoy Gateway**: Envoy's route request timeout of 15 s ends any response that lasts longer, and a heartbeat does not reset it. It must be turned off per route (`HTTPRoute` `timeouts.request: 0s`, or `BackendTrafficPolicy` `requestTimeout`). After that, the stream idle timeout is 300 s. 100 HTTP/2 streams per connection.
+  - **NGINX Gateway Fabric** and **F5 NGINX Ingress Controller**: NGINX's `proxy_read_timeout` of 60 s between two reads, and proxy buffering on. F5's controller sets both with annotations (`nginx.org/proxy-read-timeout`, `nginx.org/proxy-buffering`); NGINX Gateway Fabric has no setting for either yet. With buffering on, an SSE answer needs `X-Accel-Buffering: no`.
 - **Front server**: Node's `fetch` gives up after 300 s without a chunk.
 - **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself.
 
-A heartbeat every 30 s or so keeps all of these open. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
+A heartbeat every 30 s or so keeps all of these open: the shortest idle limit is 60 s. Envoy Gateway's request timeout is not an idle limit and must be turned off. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
 
 ### Fan-out across replicas
 
@@ -215,7 +220,6 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
 - **hx-multipart in Quarkus**: a small helper for the boundaries; an event-only part (`HX-Trigger` with `HX-Reswap: none`); a heartbeat.
 - **Load**: how many fetches a burst of events causes with many open pages, and whether to debounce on the client (`hx-trigger="X from:body delay:200ms"`).
-- **The Ingress controller** that replaces ingress-nginx, and its idle limits.
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
 
 ## Sources
@@ -234,6 +238,7 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
   - OIDC code flow: `java-script-auto-redirect`.
 - @hono/node-server 2.1.11 (`listener.ts`, `utils.ts`, `websocket.ts`); hono 5.0.1 (`helper/proxy`, `utils/compress.ts`); undici `Client` (`bodyTimeout`).
 - ingress-nginx docs: annotations (`proxy-buffering`), ConfigMap (`proxy-read-timeout`, `http2-max-concurrent-streams`), miscellaneous (WebSockets); README (retirement).
+- The Ingress controllers that replace ingress-nginx, read 2026-12-12: [research/ingress-idle-limits.md](https://github.com/svene/2026-12-06_tta/blob/research/ingress-idle-limits/research/ingress-idle-limits.md) on a research branch, answering the ticket [The Ingress controller that replaces ingress-nginx, and its idle limits](https://github.com/svene/2026-12-06_tta/issues/27). Its primary sources: Kubernetes blog, [Ingress NGINX Retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) and the [statement of 2026-01-29](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/); Traefik [EntryPoints](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/), [ServersTransport](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/serverstransport/) and [Service](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/) references; Envoy Gateway [HTTP Timeouts](https://gateway.envoyproxy.io/docs/tasks/traffic/http-timeouts/) and [API types](https://gateway.envoyproxy.io/docs/api/extension_types/); NGINX [ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html); F5 NGINX Ingress `config_params.go`; NGINX Gateway Fabric [#2164](https://github.com/nginx/nginx-gateway-fabric/issues/2164).
 - MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
 - MichaelWest22, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
 - The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575.
