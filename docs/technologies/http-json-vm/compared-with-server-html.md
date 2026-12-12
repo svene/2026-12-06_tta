@@ -51,7 +51,7 @@ The browser-rendered side, as decided in the map [htmx-hono navigation and versi
 - **The shell answers every [Page URL](../../../GLOSSARY.md#ui).** The server answers each Page URL of its [Page table](../../../GLOSSARY.md#ui) with the one static shell. A path that is no Page URL stays a real `404`; there is no catch-all answering `200`.
 - **The shell fills the main area from `location.pathname`.** The bundle looks the path up in the Page table and puts one placeholder per Component route into the empty main area, each loading its route; it sets `document.title` from the table.
 - **`/` answers a `302`** to the [Default page](../../../GLOSSARY.md#ui).
-- **The [Menu](../../../GLOSSARY.md#ui) is links to Page URLs**, boosted by htmx or plain, as the project chooses ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)).
+- **The [Menu](../../../GLOSSARY.md#ui) is links to Page URLs**, boosted by htmx (the default) or plain, as the project chooses ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)).
 
 ```mermaid
 sequenceDiagram
