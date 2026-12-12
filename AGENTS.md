@@ -10,3 +10,17 @@ This repo defines the Triptych architecture (TTA) and the Technologies and Techn
 - **Decisions**: a hard-to-reverse, surprising trade-off gets an ADR in `docs/adr/`.
 - **Diagrams**: Mermaid.
 - **Other repos** that must change because of this one: add them to [FOLLOW-UPS.md](FOLLOW-UPS.md). It holds only what is still to do: move a done item to [HISTORY.md](HISTORY.md).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues of svene/2026-12-06_tta, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
