@@ -95,6 +95,24 @@ What follows:
 
 In the terms of DDD's strategic design: the API and the published contracts are the system's *Published Language*, offered as an *Open Host Service*. On a schema another system owns, the system is a *Conformist* on the wire. The adapter still keeps the foreign model out of the core by mapping the foreign wire types to domain values, which makes it an *Anticorruption Layer*.
 
+### Code generated from an API description
+
+Each API has an [API description](../../GLOSSARY.md#boundary): an OpenAPI spec for an HTTP API, an Avro schema for the messages on a channel. A module's code is held to it by generating code from it. One rule covers every format:
+
+> Code is generated from the API description, and what is generated depends on the format: generate what the module implements or decodes into; hand-write a [Wire type](../../GLOSSARY.md#validation) only when the module needs one the generator can't give.
+
+| Format | Generated | Hand-written | Why |
+|---|---|---|---|
+| OpenAPI | [Contracts](../../GLOSSARY.md#boundary) (interfaces) | Wire types (records) | the module needs a [Text wire type](../../GLOSSARY.md#validation), and JSON decodes into any record |
+| Avro | Wire types (`SpecificRecord` classes) | none | a binary, typed format: the decoder needs its class, and a schema has no operations to make a Contract from |
+
+What follows:
+
+- **A Contract sits in its feature slice**, next to the Receiver that implements it and the Wire types it names ([ADR 0008](../adr/0008-contracts-in-their-feature-slice.md)).
+- **A generated Wire type is a Wire type, not a Contract.** It stays in its Technology module, in both directions: a Receiver decodes into it, an outbound Service fills it from Domain values. An architecture test keeps it there: it is generated in an inbound or outbound module, only those modules use it, and no Handler or SPI sees it. The module graph already keeps one module's class out of `core`; the test catches a schema put into `core` to share it.
+- **A generated Wire type is a [Typed wire type](../../GLOSSARY.md#validation).** A Structure error is a decode failure: on a channel it goes to the dead-letter topic, as any message that does not deserialize. `parse()` still checks the values, which no schema can express.
+- **Other formats follow the same rule.** Protobuf or JSON Schema in a registry generate Wire types like Avro. The docs describe and test OpenAPI and Avro: [OpenAPI](../techniques/openapi/README.md) and [Kafka: messages to and from an external system](../technologies/kafka/README.md#schemas).
+
 ### Synchronous and asynchronous SPIs look the same
 
 An SPI hides whether its Service answers at once or later. In the demo some suppliers take an order over synchronous REST or SOAP, and one takes it over a Kafka topic. Every supplier delivers later on Kafka, and an inbound Receiver picks the delivery up. The SPI for the Kafka supplier has the same shape as the one for a REST supplier: the asynchrony lives entirely inside the Service.
@@ -141,7 +159,7 @@ The price: the module graph cannot keep feature slices apart, so feature indepen
 Every module shares one package tree. Below the root package each class sits in one of two buckets:
 
 - **`feature.<x>`**: one [Feature slice](../../GLOSSARY.md#structure) per feature. The same slice spans every module that has code for the feature: the Handler and SPIs in `core`, the Receivers in the inbound modules, the Services in the outbound modules. Feature slices never depend on each other.
-- **`cross.<y>`**: a [Cross slice](../../GLOSSARY.md#structure) holds what several features build on: shared value types, mappers, and Handlers that several features use. Every feature may use a cross slice; a cross slice uses no feature slice. The one exception is generated code that describes features, the [OpenAPI Contracts](../techniques/openapi/README.md#where-it-sits-in-tta).
+- **`cross.<y>`**: a [Cross slice](../../GLOSSARY.md#structure) holds what several features build on: shared value types, mappers, and Handlers that several features use. Every feature may use a cross slice; a cross slice uses no feature slice, without exception. Generated [Contracts](../../GLOSSARY.md#boundary) therefore sit in their feature slice, not in a shared cross slice ([ADR 0008](../adr/0008-contracts-in-their-feature-slice.md)).
 
 ```mermaid
 flowchart LR
@@ -162,6 +180,8 @@ flowchart LR
 Code that two features share moves to a cross slice; neither feature imports the other. In the demo the cart Handler (`cross.cart`) hands a checked-out cart to the purchase Handler (`cross.purchase`), which is allowed because both are cross slices.
 
 Every role class (Handler, SPI, Receiver, Service) sits under `feature` or `cross`, never directly below the root.
+
+Slices are free of cycles: no two slices, feature or cross, depend on each other in a ring, also when each single dependency is allowed.
 
 ## External surrogates
 
@@ -185,6 +205,9 @@ Every rule, and what enforces it:
 | SPIs are public interfaces | architecture test |
 | every role class sits under `feature` or `cross` | architecture test |
 | feature slices do not depend on each other | architecture test |
+| no cross slice depends on a feature slice | architecture test |
+| slices are free of cycles | architecture test |
+| a generated Wire type (an Avro class) lives in a Technology module and is used only there; no Handler or SPI sees it | architecture test |
 | a Handler calls no Handler in a feature slice | review |
 | one Technology lives in exactly one module per direction | review |
 | the assembly module has no code of its own | review |

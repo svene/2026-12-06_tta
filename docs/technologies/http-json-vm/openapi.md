@@ -29,7 +29,7 @@ The tags are `<X>Ui` for a feature's routes and `<X>Action` for its Actions, so 
 
 As on the [Technology page](README.md#where-it-sits-in-tta), with one change: **there is no shared `/uiroute/{name}` dispatch any more.** Each `<X>UiReceiver` implements its Contract, so JAX-RS dispatches to it by path. The route table, its boot-time check and the route-name enum on the Java side go; the compiler and the Contract test take over their jobs ([What goes away](#what-goes-away)).
 
-The generated Contracts go into `cross.htmlrender.app`, the slice that held the application's names. `HtmxHeaders` and `FieldConstraints` stay in `cross.htmlrender.infra`.
+The generated Contracts go into their feature slices, one generator run per feature, like every module's Contracts ([ADR 0008](../../adr/0008-contracts-in-their-feature-slice.md)), although these name no feature type: form parameters in, a plain `Response` out. `HtmxHeaders` and `FieldConstraints` stay in `cross.htmlrender.infra`.
 
 ## Rules
 
@@ -131,7 +131,7 @@ public class ReservationActionReceiver implements ReservationActionContract {
 }
 ```
 
-**The generator** is configured as on [OpenAPI with Quarkus](../../techniques/openapi/quarkus.md#the-generator), with `inputSpec` `inbound-http-json-vm.yaml`, `apiPackage` `<root>.cross.htmlrender.app`, and a `schemaMappings` entry per Envelope. The VMs are nested in the Envelopes, so they need none.
+**The generator** is configured as on [OpenAPI with Quarkus](../../techniques/openapi/quarkus.md#the-generator), with `inputSpec` `inbound-http-json-vm.yaml`, a `schemaMappings` entry per Envelope, and one execution per feature whose `apisToGenerate` names both its tags (`ReservationUi,ReservationAction`) and whose `apiPackage` is `<root>.feature.<x>`. The VMs are nested in the Envelopes, so they need none.
 
 **The browser's types.** openapi-typescript 7.13 needs TypeScript 5's compiler API, which TypeScript 7 no longer ships. The project keeps TypeScript 5 for the generator and runs the type check with TypeScript 7 under an npm alias:
 

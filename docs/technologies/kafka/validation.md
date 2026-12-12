@@ -41,7 +41,9 @@ It goes to the dead-letter topic and is not written to the invalid log. The DLQ 
 
 ## With a schema (Avro)
 
-The demo has one channel that carries Avro instead of JSON. The schema sits in a schema registry (Apicurio), which Dev Services starts in dev and test, like Kafka. That channel shows what a schema changes at this boundary, and what it doesn't.
+A channel to an external system carries Avro, with its schema in a schema registry; a channel inside the system carries JSON ([Schemas](README.md#schemas)). The demo has one such Avro channel. Its registry is Apicurio, which Dev Services starts in dev and test, like Kafka. That channel shows what a schema changes at this boundary, and what it doesn't.
+
+The class generated from the schema is the module's [Wire type](../../../GLOSSARY.md#validation), inbound and outbound, and nothing about the message shape is written by hand. It is a [Typed wire type](../../../GLOSSARY.md#validation): a [Text wire type](../../../GLOSSARY.md#validation) is not possible, so a field of the wrong type is a Structure error, and the message goes to the dead-letter topic ([architecture: Code generated from an API description](../../architecture/README.md#code-generated-from-an-api-description)).
 
 - **What stays the same: the Receiver.** It receives the class generated from the schema instead of a raw record, and it calls `parse()` exactly like the JSON Receivers. The domain type, its constraints, the tombstone check and the [parse ArchUnit rule](../../techniques/validation/) are unchanged.
 - **What the schema takes over: structure.** A message that decodes against the schema has every field, with the right type, and has nothing `null` that the schema doesn't allow.
@@ -50,10 +52,18 @@ The demo has one channel that carries Avro instead of JSON. The schema sits in a
 
 So the consumer validates twice, and both checks are its own: deserializing checks the structure, and `parse()` checks the values. Avro moves structural errors to the producer's side, before the message is sent, for a producer who does use the schema. That, and controlled schema evolution, is what a schema adds.
 
+What the schema does not cover gets its own rules:
+
+- **`parse()` on every channel**, with or without a schema.
+- **Keys are strings.** A key with structure gets an Avro key schema of its own, under the registry subject `<topic>-key` (the value's subject is `<topic>-value`).
+- **A header the code reads goes through `parse()`**, like any other untrusted input. A header nobody reads needs nothing.
+- **The DLQ reason says what happened**, such as "no schema id" or "unknown schema id 42". Today the deserializer's own message ends up in `dead-letter-reason`, and it does not: plain JSON gives `artifact reference cannot be null`, an unknown schema id gives `ProblemDetails`. The failure handler that already tells a registry outage apart (below) is where the reason gets its text.
+- **Our own outbound schema is registered on purpose.** The producer auto-registers it only in dev and test. Everywhere else it is registered at deployment, under BACKWARD compatibility, and the build checks it offline against the last released schema, so an incompatible change fails before the registry refuses it.
+
 | Message | Result |
 |---|---|
-| plain JSON (the producer ignored the schema: no magic byte, no schema id) | DLQ (`artifact reference cannot be null`) |
-| unknown schema id | DLQ (the registry answers 404) |
+| plain JSON (the producer ignored the schema: no magic byte, no schema id) | DLQ (today's reason: `artifact reference cannot be null`; should be "no schema id") |
+| unknown schema id | DLQ (the registry answers 404; today's reason: `ProblemDetails`; should be "unknown schema id N") |
 | tombstone | DLQ through `UnprocessableMessageException`, as a real tombstone |
 | schema-conforming, `quantity = -5` | `parse()` → invalid, logged, skipped |
 | valid, but the registry is unavailable | **not** DLQ: retried, then the channel stops |
@@ -67,11 +77,18 @@ Choices the demo made, and their alternatives:
 
 - **A registry through Dev Services.** The alternatives were an in-memory `mock://` registry, which works within one JVM only and needs Confluent's serdes, and registry-less Avro single-object encoding, which uses a schema fingerprint instead of an id and keeps known schemas locally: no infrastructure, but no central contract and no compatibility check. The cost of the registry is one more container, about 1.7 s to start.
 - **The schema stays with its owner, the producer, and the consumer copies it.** It is not put into a shared schema module. `inbound-kafka` copies the `.avsc` at build time (`maven-resources-plugin`, `generate-sources`) and generates its class from the copy (`avro-maven-plugin`). No Maven dependency joins the two modules. The External surrogate that produces the messages sends a `GenericRecord` and auto-registers the schema. The same generated class in two modules of one JVM would be a duplicate class (`banDuplicateClasses`), and a renamed copy would break Avro's lookup of the class by the writer schema's name.
+
+  A prototype on a Scaffolder project ([An Avro channel in a Scaffolder project](https://github.com/svene/2026-12-06_tta/issues/34), branch `prototype/avro-channel`) simplifies this. The schema copy sits in the consuming module's `src/main/avro`, and Quarkus's own code generation (`quarkus-maven-plugin:generate-code` with `quarkus-avro`) replaces the `avro-maven-plugin`; `quarkus-avro` also adds `avro.java.string`, so strings arrive as `String`. The surrogate has to use the consumer's namespace; a real producer with another namespace would need an alias in the consumer's copy, which was not tried. `mvn verify` grew from 21–25 s to 42–43 s, about 11 s of it the registry outage test.
 - **The consumer has its own deserializer with a pinned reader schema**, instead of `apicurio.registry.use-specific-avro-reader`. That option finds the class through the thread's context class loader. On the Kafka consumer thread under `@QuarkusTest`, that loader is the JVM's `app` loader, not Quarkus's, so the record can't be cast to `SpecificRecord` and every message ended up in the DLQ.
 
 ## Testing
 
 The consumer test plays the foreign producer ([Testing](README.md#testing)) and adds one case: an invalid message is skipped. It does not reach the Handler and is not on the DLQ, and the valid message sent after it is still processed. On an Avro channel, the test covers the table above. The registry outage gets a test of its own (the demo's `KafkaTransientFailureTest`).
+
+An Avro channel adds two tests without a broker:
+
+- **`AvroArchitectureTest`** keeps the generated classes in place. A generated class is recognised by `@org.apache.avro.specific.AvroGenerated`; it lives in a Technology module, only Technology modules use Avro, and no Handler or SPI sees a generated class ([Quarkus + Maven: architecture tests](../../architecture/quarkus-maven.md#architecture-tests)).
+- **The offline compatibility test** checks with Avro's `SchemaCompatibility` that the consumer's copy can read every schema the producer has published, kept in `src/test/resources/avro-history/*.avsc`. For our own outbound schema it checks the new schema against the last released one.
 
 ## Sources
 

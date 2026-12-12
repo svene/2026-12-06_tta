@@ -8,7 +8,7 @@ The JSON API's spec is `inbound-http-jsonapi/src/main/openapi/inbound-http-jsona
 
 ## Where it sits in TTA
 
-As on the [Technology page](README.md#where-it-sits-in-tta): the Receiver maps, calls one Handler, and builds its response. It now implements its feature's Contract, generated into `cross.jsonapi`; the problem types it names are in `cross.problem` ([Errors are problem details](README.md#errors-are-problem-details)).
+As on the [Technology page](README.md#where-it-sits-in-tta): the Receiver maps, calls one Handler, and builds its response. It now implements its feature's Contract, generated into the Receiver's own feature slice ([ADR 0008](../../adr/0008-contracts-in-their-feature-slice.md)); the problem types it names are in `cross.problem` ([Errors are problem details](README.md#errors-are-problem-details)).
 
 ## Rules
 

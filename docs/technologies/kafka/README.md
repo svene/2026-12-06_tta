@@ -1,6 +1,6 @@
 # Kafka
 
-A [Technology](../../../GLOSSARY.md#the-architecture): messages on Kafka topics, usually JSON, optionally Avro with a schema registry. It brings two [Technology modules](../../../GLOSSARY.md#structure): `inbound-kafka` consumes and `outbound-kafka` publishes.
+A [Technology](../../../GLOSSARY.md#the-architecture): messages on Kafka topics: JSON on a channel inside the system, Avro with a schema registry on a channel to an external system ([Schemas](#schemas)). It brings two [Technology modules](../../../GLOSSARY.md#structure): `inbound-kafka` consumes and `outbound-kafka` publishes.
 
 ## What it is
 
@@ -39,6 +39,20 @@ flowchart LR
   - Kafka's log compaction (`cleanup.policy=compact`) is made for a keyed snapshot topic: it keeps the latest record per key.
   - A rate (throughput, say) is better taken from a snapshot the source reports than counted from events in the application. A current value can be repeated or lost without harm, and with several instances each one sees only its own partitions.
 - **Consumers are idempotent.** Kafka delivers at least once, so every Receiver must tolerate a redelivery. Snapshots get this from the newer-than check. Events need a business key that makes the second delivery a no-op. For example, a pick *sets* the cart's quantity instead of adding to it, and a cart is checked out only once, so a redelivered checkout sells nothing twice.
+
+### Schemas
+
+Whether a channel has a schema depends on the other end, not on the Technology:
+
+- **A channel to an external system has an Avro schema in a schema registry** (Apicurio with Quarkus). The schema is the channel's [API description](../../../GLOSSARY.md#boundary): the class generated from it is the module's [Wire type](../../../GLOSSARY.md#validation), in and out, and nothing about the message shape is written by hand ([architecture: Code generated from an API description](../../architecture/README.md#code-generated-from-an-api-description)).
+- **A channel inside the system has no schema.** Both ends are ours and are released together, so the messages are JSON, the message types are hand-written records, and a round-trip test catches a drift.
+- **The producer owns the schema.**
+  - Inbound: the external system owns it. The consumer keeps a copy in its own module and runs an offline compatibility test (Avro's `SchemaCompatibility`) of that copy against the schemas the producer has published, so a change that would break reading fails the build, not production.
+  - Outbound: we own it. It lives in our repo, in `outbound-kafka`, and we register it ([Kafka with validation: With a schema](validation.md#with-a-schema-avro) has the registration rules).
+  - When the application both publishes and consumes one topic, `outbound-kafka` holds the `.avsc` and `inbound-kafka` copies it at build time. No Maven dependency joins the two modules.
+- **Other registry formats** (Protobuf, JSON Schema) are allowed under the same rule. Only Avro is documented here.
+- **No AsyncAPI document and no channel list.** An AsyncAPI document carries neither the message shape (the Avro schema does) nor anything the build checks about the channels. The channels are described by the configuration, the registry subject `<topic>-value` and the code. Should an external party require an AsyncAPI document, writing it is a new effort.
+- **`parse()` on every channel**, with or without a schema: a schema checks the structure, never the values.
 
 ### Unprocessable and invalid messages
 
@@ -85,6 +99,9 @@ flowchart TD
 | every Receiver and Service has a `@QuarkusTest` in `app-server`; a consumer test plays a foreign producer | minor | review |
 | no message type shared between `inbound-kafka` and `outbound-kafka`; no Kafka type in `core` | major | `KafkaConventionsTest` |
 | with validation: invalid → `<OP>_INVALID` and skip, unprocessable → dead-letter topic | major | review |
+| a class generated from an Avro schema lives in a Technology module and is used only there; no Handler or SPI sees it | major | `AvroArchitectureTest` |
+| the consumer's copy of an external schema can read what the producer has published | major | the offline compatibility test |
+| a channel inside the system has no schema; a channel to an external system has one | minor | review |
 
 ## Applying it to a new feature
 
@@ -110,6 +127,8 @@ To publish a new message:
 3. Configure the outgoing channel: the topic and the serializer.
 4. Add a `@QuarkusTest` that goes through the Handler and reads the topic with a plain consumer.
 
+For a channel to an external system, the message type is not written but generated: put the schema (the producer's copy for a consumer, our own for a publisher) into the module, generate the class from it, add the schema history for the offline compatibility test, and configure the registry serde instead of JSON ([Kafka with validation: With a schema](validation.md#with-a-schema-avro)).
+
 The concrete code and keys are in [Quarkus](quarkus.md).
 
 ## Testing
@@ -131,6 +150,7 @@ The concrete code and keys are in [Quarkus](quarkus.md).
 
   Choose fail-stop where a message must not be delayed silently or the order matters.
 - **Invalid messages are skipped, not dead-lettered, by default.** The dead-letter topic then keeps its meaning ("something is broken"), and the log keeps the content. A consumer whose invalid messages must not be lost can send them to the dead-letter topic too. Decide this per consumer ([Kafka with validation](validation.md)).
+- **A schema only on channels to an external system.** Inside the system, a schema would cost a registry, a generated class and a compatibility check, to guard an end that is released with ours anyway. The other end of an external channel is released on its own schedule, which is what a schema and its compatibility check protect against. The cost of the rule: a channel that becomes external later gets its schema then, and its message type changes from a hand-written record to a generated class.
 - **No message type is shared between modules.** The two copies of a message type must keep the same wire shape by hand. A round-trip test catches a drift.
 
 ## Sources
@@ -140,4 +160,5 @@ The concrete code and keys are in [Quarkus](quarkus.md).
   - [validation.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/docs/architecture/validation.md), "Reference example: Kafka boundary" and "One channel with Avro";
   - [concepts.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/concepts.md), "Kafka channel naming", "Customer checkout" and "Store occupancy".
 - the [kafka skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/kafka) @544d9fe, with `references/unprocessable-messages.md` and its conformance checklist.
+- the wayfinder map [Contracts beyond HTTP](https://github.com/svene/2026-12-06_tta/issues/13) (2026-12-12), its tickets [How messages get a schema](https://github.com/svene/2026-12-06_tta/issues/15), [An Avro channel in a Scaffolder project](https://github.com/svene/2026-12-06_tta/issues/34) and [What covers what the message schema doesn't](https://github.com/svene/2026-12-06_tta/issues/35).
 - the tta Scaffolder's [kafka templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/kafka) @60e0702, with `docs/kafka-messaging.md`.

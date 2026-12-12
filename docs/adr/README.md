@@ -9,3 +9,4 @@ Architecture decision records: hard-to-reverse, surprising trade-offs.
 - [Form errors are problem details shown through the Constraint Validation API](0005-form-errors-are-problem-details.md)
 - [The Hono templates may render on a Front server in front of the system](0006-hono-in-front.md)
 - [Code shared by Technology modules goes into a library module of the project](0007-library-modules.md)
+- [Generated Contracts sit in their feature slice, one generator run per feature](0008-contracts-in-their-feature-slice.md)

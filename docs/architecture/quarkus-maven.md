@@ -49,7 +49,17 @@ Every module except `app-server` has `src/main/resources/META-INF/beans.xml`, so
 - **`TriptychArchitecture`**: an ArchUnit `ArchRule` in the style of `Architectures.onionArchitecture()`, used as `triptychArchitecture("org.acme.app").check(classes)`. It checks that:
   - `*SPI` classes are interfaces and public. These two rules allow an empty match, since a project without any outbound port is valid.
   - every `*SPI`, `*Handler`, `*Receiver` and `*Service` resides under `<root>.feature..` or `<root>.cross..`;
-  - no two `<root>.feature.(*)` slices depend on each other. Cross classes never match the slice pattern, so they are exempt.
+  - no two `<root>.feature.(*)` slices depend on each other. Cross classes never match the slice pattern, so they are exempt here;
+  - no class in `<root>.cross..` depends on a class in `<root>.feature..`, without exception ([ADR 0008](../adr/0008-contracts-in-their-feature-slice.md));
+  - the slices are free of cycles, feature and cross alike.
+
+  ```java
+  noClasses().that().resideInAPackage(crossBucketPackage())
+      .should().dependOnClassesThat().resideInAPackage(featureBucketPackage()),
+  slices().matching(config.rootPackage() + ".(*).(*)..").namingSlices("$1.$2").should().beFreeOfCycles()
+  ```
+
+  No rule checks that a module's generated [Contracts](../../GLOSSARY.md#boundary) sit in the right feature slice: a missing or misnamed generator execution already fails the compile, because the Receiver cannot find its `<X>Contract`.
 
   The root package, the `feature` and `cross` segment names and the four suffixes come from `TriptychArchitectureConfig`, which defaults to the Triptych convention.
 - **`ArchitectureTest`** runs `TriptychArchitecture`, and `inbound_adapters_do_not_use_spis`: no class of an `inbound-*` module may depend on a class whose name ends in `SPI`. The rule covers every class of the module, not just Receivers, so a helper a Receiver delegates to cannot slip through. With a JSON API module it also runs the JSON API's error rules ([HTTP JSON API: errors are problem details](../technologies/http-jsonapi/README.md#errors-are-problem-details)):
@@ -61,6 +71,10 @@ Every module except `app-server` has `src/main/resources/META-INF/beans.xml`, so
   - `library_modules_hold_only_cross_code`: every class of a library module is in a Cross slice, `<root>.cross..`;
   - `library_modules_hold_no_triptych_role`: no class of a library module is named `*SPI`, `*Handler`, `*Receiver` or `*Service`, or carries a class-level JAX-RS `@Path`, which would make it a Receiver;
   - `library_modules_use_no_technology_module_and_no_spi`: no class of a library module depends on a class of a Technology module or on an SPI. That a library module may depend only on `core` and its Technology's framework is not an ArchUnit rule: the Maven dependencies enforce it. That it serves only one Technology is not checked.
+- **`AvroArchitectureTest`**, with an Avro channel ([Code generated from an API description](README.md#code-generated-from-an-api-description)). A class generated from an Avro schema carries `@org.apache.avro.specific.AvroGenerated`; a class belongs to a module by the path of its class file, as above.
+  - `avro_generated_classes_live_in_a_technology_module`: every generated class comes from an `inbound-*` or `outbound-*` module. This is the rule a schema put into `core` to share it breaks; the module graph already keeps a Technology module's class out of `core`.
+  - `only_technology_modules_use_avro`: no class outside the Technology modules depends on `org.apache.avro..` or on a generated class.
+  - `handlers_and_spis_never_see_a_generated_avro_class`: no `*Handler` or `*SPI` does either.
 - **`archunit.properties`** sets `archRule.failOnEmptyShould=true`, so a scan that finds nothing fails.
 - **`QuarkusConventionsTest`** checks Quarkus setup rather than architecture: every module the parent pom lists, except `app-server`, has its `beans.xml`. Further Quarkus checks go here, not into `ArchitectureTest`.
 
@@ -110,7 +124,7 @@ Tag a test class `slow` when it needs a Quarkus instance of its own (a test prof
 A feature `<x>` gets the package `<root>.feature.<x>` in every module that has code for it:
 
 1. `core`: the `<X>Handler`, the domain types, an `<Name>SPI` per outbound need, and plain JUnit tests.
-2. Each inbound module that drives the feature: a `<Name>Receiver` injecting the Handler.
+2. Each inbound module that drives the feature: a `<Name>Receiver` injecting the Handler. With the [OpenAPI Technique](../techniques/openapi/README.md), first the feature's operations in the module's spec and one generator execution in the module's pom, which writes the feature's Contracts into `<root>.feature.<x>` ([OpenAPI with Quarkus: the generator](../techniques/openapi/quarkus.md#the-generator)).
 3. Each outbound module that serves an SPI: a `<Name>Service` implementing it.
 4. `app-server`: a `@QuarkusTest` per Receiver and Service, and the channel names and client keys in `application.properties`.
 5. `./mvnw verify`.

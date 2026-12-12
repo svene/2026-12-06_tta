@@ -7,7 +7,7 @@ How the [OpenAPI Technique](README.md) is realised with Quarkus REST and Maven. 
 | Where | What |
 |---|---|
 | Technology module, `src/main/openapi/<module>.yaml` | the spec, committed |
-| Technology module, `target/generated-sources/openapi/` | the generated Contracts, in the module's cross slice (`<root>.cross.jsonapi`) |
+| Technology module, `target/generated-sources/openapi/` | the generated Contracts, each in its feature slice (`<root>.feature.<x>`) |
 | Technology module, feature and cross slices | the Wire types (records) and the Receivers, as without the Technique |
 | Technology module, test `<root>.cross.contract` | `WireTypeStructureTest` (layer 2) |
 | assembly module, test `<root>.cross.contract` | `Contract`, `ContractFilter`, `ContractCallback`, `InvalidInput`, `RequiredFieldsTest` (layer 3), `ContractCoverageTest` (layer 5) |
@@ -18,50 +18,56 @@ The contract test code is copied into each project, not shared as a library: it 
 
 ## The generator
 
-`openapi-generator-maven-plugin`, goal `generate`, in each Technology module that has a spec:
+`openapi-generator-maven-plugin`, goal `generate`, in each Technology module that has a spec. The configuration the module shares sits at plugin level; each feature gets one execution that sets only its tags and its package ([ADR 0008](../../adr/0008-contracts-in-their-feature-slice.md)):
 
 ```xml
 <plugin>
   <groupId>org.openapitools</groupId>
   <artifactId>openapi-generator-maven-plugin</artifactId>
   <version>7.28.0</version>
+  <configuration>
+    <inputSpec>${project.basedir}/src/main/openapi/inbound-http-jsonapi.yaml</inputSpec>
+    <generatorName>jaxrs-spec</generatorName>
+    <library>quarkus</library>
+    <apiNameSuffix>Contract</apiNameSuffix>
+    <generateModels>false</generateModels>
+    <generateSupportingFiles>false</generateSupportingFiles>
+    <generateApiTests>false</generateApiTests>
+    <generateApiDocumentation>false</generateApiDocumentation>
+    <schemaMappings>
+      PurchaseRequest=com.example.shop.feature.purchase.PurchaseRequest,
+      PurchaseResult=com.example.shop.feature.purchase.PurchaseResult,
+      ProblemDetail=com.example.shop.cross.problem.ProblemDetail,
+      InvalidInputProblem=com.example.shop.cross.problem.ProblemDetail
+    </schemaMappings>
+    <typeMappings>integer=String,number=String,boolean=String,integer+typed=Integer</typeMappings>
+    <configOptions>
+      <interfaceOnly>true</interfaceOnly>
+      <returnResponse>true</returnResponse>
+      <useTags>true</useTags>
+      <useJakartaEe>true</useJakartaEe>
+      <useBeanValidation>false</useBeanValidation>
+      <useSwaggerAnnotations>false</useSwaggerAnnotations>
+      <hideGenerationTimestamp>true</hideGenerationTimestamp>
+      <sourceFolder>src/gen/java</sourceFolder>
+    </configOptions>
+  </configuration>
   <executions>
-    <execution>
-      <id>contracts</id>
+    <execution>                                   <!-- one per feature -->
+      <id>contracts-purchase</id>
       <goals><goal>generate</goal></goals>
       <configuration>
-        <inputSpec>${project.basedir}/src/main/openapi/inbound-http-jsonapi.yaml</inputSpec>
-        <generatorName>jaxrs-spec</generatorName>
-        <library>quarkus</library>
-        <apiPackage>com.example.shop.cross.jsonapi</apiPackage>
-        <apiNameSuffix>Contract</apiNameSuffix>
-        <generateModels>false</generateModels>
-        <generateSupportingFiles>false</generateSupportingFiles>
-        <generateApiTests>false</generateApiTests>
-        <generateApiDocumentation>false</generateApiDocumentation>
-        <schemaMappings>
-          PurchaseRequest=com.example.shop.feature.purchase.PurchaseRequest,
-          PurchaseResult=com.example.shop.feature.purchase.PurchaseResult,
-          ProblemDetail=com.example.shop.cross.problem.ProblemDetail,
-          InvalidInputProblem=com.example.shop.cross.problem.ProblemDetail
-        </schemaMappings>
-        <typeMappings>integer=String,number=String,boolean=String,integer+typed=Integer</typeMappings>
-        <configOptions>
-          <interfaceOnly>true</interfaceOnly>
-          <returnResponse>true</returnResponse>
-          <useTags>true</useTags>
-          <useJakartaEe>true</useJakartaEe>
-          <useBeanValidation>false</useBeanValidation>
-          <useSwaggerAnnotations>false</useSwaggerAnnotations>
-          <hideGenerationTimestamp>true</hideGenerationTimestamp>
-          <sourceFolder>src/gen/java</sourceFolder>
-        </configOptions>
+        <apisToGenerate>Purchase</apisToGenerate>
+        <apiPackage>com.example.shop.feature.purchase</apiPackage>
       </configuration>
     </execution>
   </executions>
 </plugin>
 ```
 
+- **One execution per feature**, with id `contracts-<x>`. `apisToGenerate` names the feature's tags, comma-separated (`ReservationUi,ReservationAction` for a page and its Actions); `apiPackage` is the feature's slice. The plugin-level configuration has no `apiPackage`.
+- **`apisToGenerate` is not checked by the generator.** A misspelled or missing tag generates nothing, without a warning; the build then fails at compile time, because the Receiver cannot find `<X>Contract`. A tag that no execution names and no Receiver implements goes unnoticed.
+- **All executions write into one `target/generated-sources/openapi`**, so the IDE sees one generated source root. Each keeps its own checksum file (`.openapi-generator/<spec>-<execution id>.sha256`), so they do not collide. The first execution takes under a second, mostly warm-up; each further one about 40 to 65 ms.
 - **`interfaceOnly`, `generateModels=false`** and the other `false`s: only the Contracts are generated.
 - **`hideGenerationTimestamp`**: no date in the Contracts' `@Generated`, so the build is reproducible and regenerating an unchanged spec changes no file.
 - **`useTags`**: one interface per tag, so one per feature; without it the generator groups by the first path segment.

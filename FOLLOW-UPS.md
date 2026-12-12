@@ -22,6 +22,5 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#11](https://github.com/svene/2026-12-06_tta/issues/11): validation, next steps (localised messages, the Technique's name, code generation for the Domain-value boilerplate); to chart as a wayfinder map when the validation work starts.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
-- [#36](https://github.com/svene/2026-12-06_tta/issues/36): write up the decisions of the map Contracts beyond HTTP: a new ADR for Contracts in the feature slice, the two slice rules, the generation rule, the OpenAPI and Kafka docs.
 - [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) (wayfinder map): Page URLs for back/forward, reload and bookmarks, and an old bundle meeting a new server; low priority.
 - [Server push](https://github.com/svene/2026-12-06_tta/issues/22) (wayfinder map): the guide's "Still to find out" answered, one way to push (or one per case) chosen, and the Scaffolder's SSE gaps fixed against it.
