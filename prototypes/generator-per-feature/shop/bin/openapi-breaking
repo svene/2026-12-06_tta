@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Fails when a committed OpenAPI spec breaks a client of the version on the base ref.
+#
+#   bin/openapi-breaking [base-ref]      (default: origin/main)
+#
+# Compares every */src/main/openapi/*.yaml with its version on base-ref, using oasdiff
+# (https://github.com/oasdiff/oasdiff). A spec that does not exist on base-ref is new and skipped.
+set -euo pipefail
+
+base="${1:-origin/main}"
+cd "$(git rev-parse --show-toplevel)"
+
+if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+  echo "openapi-breaking: unknown base ref '$base'" >&2
+  exit 2
+fi
+command -v oasdiff >/dev/null || { echo "openapi-breaking: oasdiff is not on PATH" >&2; exit 2; }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+status=0
+shopt -s nullglob
+for spec in */src/main/openapi/*.yaml; do
+  if ! git cat-file -e "$base:$spec" 2>/dev/null; then
+    echo "openapi-breaking: $spec is new since $base, skipped"
+    continue
+  fi
+  git show "$base:$spec" > "$tmp/base.yaml"
+  echo "openapi-breaking: $spec against $base"
+  oasdiff breaking "$tmp/base.yaml" "$spec" --fail-on ERR || status=1
+done
+exit "$status"

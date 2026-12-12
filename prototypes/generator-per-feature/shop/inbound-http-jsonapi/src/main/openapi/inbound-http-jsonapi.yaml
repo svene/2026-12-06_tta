@@ -1,0 +1,77 @@
+openapi: 3.1.0
+info:
+  title: shop JSON API
+  version: 1.0.0
+  description: |
+    The JSON API of shop, for machine clients.
+
+    Every operation can also answer `405` (wrong method), `406` (an `Accept` the operation cannot produce),
+    `415` (a `Content-Type` it cannot read) and `500`. These come from global mappers, alike for every path, so
+    they are not repeated per operation. Their body is problem details (`ProblemDetail`) with `type: about:blank`.
+tags:
+  - name: Reservation
+    description: Reservations of a table.
+paths:
+  /api/reservations:
+    post:
+      tags: [Reservation]
+      operationId: accept
+      summary: Accept a reservation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReservationRequest'}
+      responses:
+        '201':
+          description: The reservation is accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReservationAcceptance'}
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+components:
+  responses:
+    InvalidInput:
+      description: The input is invalid; `errors` names every violation (problem details, RFC 9457).
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/InvalidInputProblem'}
+  schemas:
+    ReservationRequest:
+      type: object
+      required: [name, persons]
+      properties:
+        name: {type: string, minLength: 1}
+        persons: {type: integer, minimum: 1}
+      example:
+        name: Ada
+        persons: 3
+    ReservationAcceptance:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string}
+    ProblemDetail:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string, format: uri}
+        errors:
+          type: array
+          items: {$ref: '#/components/schemas/ProblemDetailError'}
+      additionalProperties: true
+    InvalidInputProblem:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - required: [errors]
+    ProblemDetailError:
+      type: object
+      required: [detail, pointer]
+      properties:
+        detail: {type: string}
+        pointer: {type: string}

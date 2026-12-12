@@ -1,0 +1,19 @@
+name: OpenAPI
+
+on:
+  pull_request:
+
+jobs:
+  breaking:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install oasdiff
+        run: |
+          curl -fsSL -o oasdiff.tar.gz https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz
+          tar xzf oasdiff.tar.gz oasdiff
+          sudo install oasdiff /usr/local/bin/
+      - name: No breaking change against the target branch
+        run: bin/openapi-breaking "origin/${{ github.base_ref }}"

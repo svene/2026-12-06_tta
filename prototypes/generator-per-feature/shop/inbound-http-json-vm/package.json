@@ -1,0 +1,20 @@
+{
+  "name": "inbound-http-json-vm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript src/main/openapi/inbound-http-json-vm.yaml -o src/main/java/org/acme/shop/cross/htmlrender/generated/types/api.d.ts",
+    "typecheck": "npm run generate && node node_modules/tsc7/bin/tsc --noEmit",
+    "build": "esbuild src/main/java/org/acme/shop/cross/htmlrender/app/main.ts --bundle --platform=browser --format=iife --minify --sourcemap --outfile=target/classes/META-INF/resources/js/hono/hx-hono.js",
+    "watch": "esbuild src/main/java/org/acme/shop/cross/htmlrender/app/main.ts --bundle --platform=browser --format=iife --sourcemap --outfile=target/classes/META-INF/resources/js/hono/hx-hono.js --watch=forever"
+  },
+  "dependencies": {
+    "hono": "5.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "openapi-typescript": "7.13.0",
+    "tsc7": "npm:typescript@7.0.2",
+    "typescript": "5.9.3"
+  }
+}

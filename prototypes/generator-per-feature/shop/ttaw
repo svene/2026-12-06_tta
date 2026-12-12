@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the tta version that generated this project (scaffolder-version in .tta-scaffolder.properties),
+# e.g. ./ttaw diff --add kafka. Needs JBang (https://www.jbang.dev); it downloads the jar once and caches it.
+set -e
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+props="$dir/.tta-scaffolder.properties"
+[ -f "$props" ] || { echo "ttaw: $props is missing" >&2; exit 2; }
+version=$(sed -n 's/^scaffolder-version=//p' "$props")
+[ -n "$version" ] || { echo "ttaw: no scaffolder-version in $props" >&2; exit 2; }
+command -v jbang >/dev/null 2>&1 || { echo "ttaw: needs JBang, see https://www.jbang.dev/download/" >&2; exit 2; }
+exec jbang --quiet "https://github.com/svene/2026-11-29_tta-scaffolder/releases/download/v$version/tta-scaffolder.jar" "$@"

@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.acme</groupId>
+    <artifactId>shop</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>inbound-http-json-vm</artifactId>
+  <packaging>jar</packaging>
+
+  <name>inbound-http-json-vm</name>
+  <description>Inbound adapter: {route, vm} JSON envelopes for the htmx frontend, whose Hono templates render them in the browser.</description>
+
+  <properties>
+    <!-- The spec (src/main/openapi) is the source of truth for the routes, view models, event names and Action URLs:
+         the Contracts are generated from it for Java, api.d.ts (openapi-typescript) for the browser, which is
+         type-checked (tsc noEmit) and bundled (esbuild), so a mismatch breaks mvn verify. -->
+    <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+    <node.version>v26.13.1</node.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.acme</groupId>
+      <artifactId>core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.acme</groupId>
+      <artifactId>lib-http</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
+    <!-- Dev reload only (cross.devreload, @IfBuildProfile("dev")) -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-scheduler</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-reactive-routes</artifactId>
+    </dependency>
+    <!-- Plain JUnit, no Quarkus boot: WireTypeStructureTest reads the spec. Receivers (*ActionReceivers included) are
+         tested by @QuarkusTests in app-server. -->
+    <dependency>
+      <groupId>io.swagger.parser.v3</groupId>
+      <artifactId>swagger-parser</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- the spec, served as is at /openapi/inbound-http-json-vm.yaml -->
+      <resource>
+        <directory>src/main/openapi</directory>
+        <targetPath>META-INF/resources/openapi</targetPath>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <!-- PROTOTYPE (generator per feature): the shared configuration; each execution below generates one feature's
+             Contracts, <X>UiContract (the Component routes) and <X>ActionContract (the Actions), into its slice -->
+        <configuration>
+          <inputSpec>${project.basedir}/src/main/openapi/inbound-http-json-vm.yaml</inputSpec>
+          <generatorName>jaxrs-spec</generatorName>
+          <library>quarkus</library>
+          <apiNameSuffix>Contract</apiNameSuffix>
+          <generateModels>false</generateModels>
+          <generateSupportingFiles>false</generateSupportingFiles>
+          <generateApiTests>false</generateApiTests>
+          <generateApiDocumentation>false</generateApiDocumentation>
+          <!-- One entry per Envelope; the view models are nested in them -->
+          <schemaMappings>
+            ReservationPageEnvelope=org.acme.shop.feature.reservation.ReservationPageEnvelope,
+            ReservationListEnvelope=org.acme.shop.feature.reservation.ReservationListEnvelope,
+            ReservationFormEnvelope=org.acme.shop.feature.reservation.ReservationFormEnvelope,
+            FrontendDemoPageEnvelope=org.acme.shop.feature.frontenddemo.FrontendDemoPageEnvelope,
+            FrontendDemoFormEnvelope=org.acme.shop.feature.frontenddemo.FrontendDemoFormEnvelope,
+            FrontendDemoNoticeEnvelope=org.acme.shop.feature.frontenddemo.FrontendDemoNoticeEnvelope,
+            ProblemDetail=org.acme.shop.cross.problem.ProblemDetail,
+            InvalidInputProblem=org.acme.shop.cross.problem.ProblemDetail,
+            NameTakenProblem=org.acme.shop.cross.problem.ProblemDetail
+          </schemaMappings>
+          <typeMappings>integer=String,number=String,boolean=String,date=String,integer+typed=Integer</typeMappings>
+          <configOptions>
+            <interfaceOnly>true</interfaceOnly>
+            <returnResponse>true</returnResponse>
+            <useTags>true</useTags>
+            <useJakartaEe>true</useJakartaEe>
+            <useBeanValidation>false</useBeanValidation>
+            <useSwaggerAnnotations>false</useSwaggerAnnotations>
+            <hideGenerationTimestamp>true</hideGenerationTimestamp>
+            <sourceFolder>src/gen/java</sourceFolder>
+          </configOptions>
+        </configuration>
+        <executions>
+          <execution>
+            <id>contracts-reservation</id>
+            <goals><goal>generate</goal></goals>
+            <configuration>
+              <apisToGenerate>ReservationUi,ReservationAction</apisToGenerate>
+              <apiPackage>org.acme.shop.feature.reservation</apiPackage>
+            </configuration>
+          </execution>
+          <execution>
+            <id>contracts-frontenddemo</id>
+            <goals><goal>generate</goal></goals>
+            <configuration>
+              <apisToGenerate>FrontendDemoUi,FrontendDemoAction</apisToGenerate>
+              <apiPackage>org.acme.shop.feature.frontenddemo</apiPackage>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>${frontend-maven-plugin.version}</version>
+        <configuration>
+          <nodeVersion>${node.version}</nodeVersion>
+          <installDirectory>${project.basedir}/node</installDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>install-node-and-npm</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <!-- No install scripts: esbuild ships its binary as an optional dependency and needs none --><arguments>ci --no-audit --no-fund --ignore-scripts</arguments>
+            </configuration>
+          </execution>
+          <!-- openapi-typescript reads the spec, not compiled classes: the type check fails the build before Java
+               compiles -->
+          <execution>
+            <id>typecheck</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run typecheck</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>bundle</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run build</arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
