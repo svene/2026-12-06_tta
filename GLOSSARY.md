@@ -134,6 +134,10 @@ _Avoid_: home page, start page
 The navigation bar of an HTML UI, one entry per page, the Default page first. With a Front server it is drawn from the Page table, in the table's order, and an entry pushes its Page URL. With browser rendering it is written in the shell, and an entry swaps the main area without pushing a URL.
 _Avoid_: nav, navigation bar (in prose)
 
+**Bundle version**:
+The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer, and an open page whose own differs reloads. A Front server has none of its own: it is deployed with the system.
+_Avoid_: app version, release (for this kind), build number
+
 ## Messaging
 
 **Unprocessable message**:
