@@ -176,8 +176,6 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the brow
 | 15 | `generated/`, `node/` or `node_modules/` not git-ignored, or committed | minor | build: not ignored; review: committed |
 | 17 | the project README's `## Architecture` section lacks the htmx + Hono link, or it was changed from its generated version | minor | build: the link; review: the rest |
 
-Row 17's link pointed at the hono repo's `architecture.md`; it should point at this page (see [FOLLOW-UPS](../../../FOLLOW-UPS.md)).
-
 ## Applying it to a new feature
 
 The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature), steps 1–6). Build once, so the TypeScript names are generated. Then:
