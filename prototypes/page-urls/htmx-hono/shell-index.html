@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hh</title>
+  <link rel="stylesheet" href="/css/bulma/1.0.4/bulma.min.css">
+  <style>.input:user-invalid { border-color: var(--bulma-danger); }</style>
+  <!-- PROTOTYPE #19: counts how often the head scripts run (window.__headRuns), to see whether a boosted swap re-runs them. -->
+  <script>window.__headRuns = (window.__headRuns ?? 0) + 1;</script>
+  <script src="/js/htmx/4.0.2/htmx.js"></script>
+  <script src="/js/hono/hx-hono.js"></script>
+  <script src="/js/dev-reload.js"></script>
+</head>
+<body hx-ext="hono, form-problems">
+  <!-- PROTOTYPE #19: the Menu is real links to Page URLs; NAV_BOOST is replaced by PageShellRoutes from -Dproto.boost
+       (plain: hx-boost="true", inherited: hx-boost:inherited="true", none: nothing). -->
+  <nav class="navbar" aria-label="main navigation" NAV_BOOST>
+    <div class="navbar-menu is-active">
+      <div class="navbar-start">
+        <a class="navbar-item" href="/restaurant">Restaurant</a>
+        <a class="navbar-item" href="/frontend-demo">Frontend demo</a>
+      </div>
+    </div>
+  </nav>
+  <!-- PROTOTYPE #19: counts how often a body script runs (it does on every body swap: htmx re-creates scripts). -->
+  <script>window.__bodyRuns = (window.__bodyRuns ?? 0) + 1; window.__bodyRunPaths = [...(window.__bodyRunPaths ?? []), location.pathname];</script>
+  <section class="section">
+    <div class="container">
+      <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
+      <!-- Filled from location.pathname by the page-table extension (app/main.ts) before htmx processes it. -->
+      <main id="app"></main>
+    </div>
+  </section>
+</body>
+</html>

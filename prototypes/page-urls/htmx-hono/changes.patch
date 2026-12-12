@@ -1,0 +1,206 @@
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/app/main.ts b/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/app/main.ts
+index a0c3d0d..7e439a4 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/app/main.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/app/main.ts
+@@ -8,3 +8,26 @@ import {routes} from "./routes";
+  */
+ registerHonoExtension(routes);
+ registerFormProblemsExtension();
++
++// PROTOTYPE #19: the Page table (Page URL → Component routes, in order). Before htmx processes a subtree holding an
++// unfilled #app (the first load, a boosted swap of the body, a history restore), #app gets one load-triggered
++// placeholder per Component route of the Page at location.pathname.
++declare const htmx: any;
++const w = window as any;
++w.__bundleRuns = (w.__bundleRuns ?? 0) + 1;
++const pages: Record<string, string[]> = {
++	"/restaurant": ["ReservationPage"],
++	"/frontend-demo": ["FrontendDemoPage"],
++};
++w.__pageTableRegistered = htmx.registerExtension("page-table", {
++	htmx_before_process: (elt: Element) => {
++		const app = elt.id === "app" ? elt : elt.querySelector?.("#app");
++		if (!app || app.hasAttribute("data-page")) return;
++		const routes = pages[location.pathname];
++		app.setAttribute("data-page", location.pathname);
++		w.__fills = [...(w.__fills ?? []), location.pathname];
++		app.innerHTML = routes
++			? routes.map((r) => `<div hx-get="/uiroute/${r}" hx-trigger="load"></div>`).join("")
++			: "<p>Unknown page</p>";
++	},
++});
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/infra/PageShellRoutes.java b/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/infra/PageShellRoutes.java
+new file mode 100644
+index 0000000..fb69dcb
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/hh/cross/htmlrender/infra/PageShellRoutes.java
+@@ -0,0 +1,61 @@
++package org.acme.hh.cross.htmlrender.infra;
++
++import io.quarkus.vertx.web.Route;
++import io.vertx.ext.web.RoutingContext;
++import jakarta.enterprise.context.ApplicationScoped;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.UncheckedIOException;
++import java.nio.charset.StandardCharsets;
++
++/**
++ * PROTOTYPE #19: Quarkus answers each Page URL with the one static shell; "/" is a 302 to the Default page. Every
++ * request is logged with its htmx headers, to observe boosted navigation and history restore.
++ */
++@ApplicationScoped
++public class PageShellRoutes {
++
++    private static final String SHELL = load();
++
++    private static String load() {
++        try (InputStream in = PageShellRoutes.class.getResourceAsStream("/shell/index.html")) {
++            String boost = switch (System.getProperty("proto.boost", "plain")) {
++                case "inherited" -> "hx-boost:inherited=\"true\"";
++                case "none" -> "";
++                default -> "hx-boost=\"true\"";
++            };
++            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("NAV_BOOST", boost);
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
++    @Route(path = "/*", order = 1, type = Route.HandlerType.NORMAL)
++    void log(RoutingContext rc) {
++        var h = rc.request().headers();
++        System.out.printf("REQ %s %s HX-Request=%s HX-Boosted=%s HX-Request-Type=%s HX-History-Restore-Request=%s HX-Target=%s%n",
++                rc.request().method(), rc.request().uri(), h.get("HX-Request"), h.get("HX-Boosted"),
++                h.get("HX-Request-Type"), h.get("HX-History-Restore-Request"), h.get("HX-Target"));
++        rc.next();
++    }
++
++    @Route(path = "/", methods = Route.HttpMethod.GET)
++    void root(RoutingContext rc) {
++        rc.response().setStatusCode(302).putHeader("Location", "/restaurant").end();
++    }
++
++    @Route(path = "/restaurant", methods = Route.HttpMethod.GET)
++    void restaurant(RoutingContext rc) {
++        shell(rc);
++    }
++
++    @Route(path = "/frontend-demo", methods = Route.HttpMethod.GET)
++    void frontendDemo(RoutingContext rc) {
++        shell(rc);
++    }
++
++    private void shell(RoutingContext rc) {
++        rc.response().putHeader("Content-Type", "text/html; charset=utf-8").end(SHELL);
++    }
++}
+diff --git a/inbound-http-json-vm/src/main/resources/META-INF/resources/index.html b/inbound-http-json-vm/src/main/resources/META-INF/resources/index.html
+deleted file mode 100644
+index 35d175b..0000000
+--- a/inbound-http-json-vm/src/main/resources/META-INF/resources/index.html
++++ /dev/null
+@@ -1,40 +0,0 @@
+-<!doctype html>
+-<html lang="en">
+-<head>
+-  <meta charset="utf-8">
+-  <meta name="viewport" content="width=device-width, initial-scale=1">
+-  <title>Restaurant - hh</title>
+-  <!-- Bulma, vendored at a versioned path like htmx. Bulma 1 follows the OS dark mode; set data-theme="light" on
+-       <html> to opt out. -->
+-  <link rel="stylesheet" href="/css/bulma/1.0.4/bulma.min.css">
+-  <!-- A field the user has edited or submitted and that is invalid, whether the browser or the server found it
+-       (the form-problems extension). -->
+-  <style>.input:user-invalid { border-color: var(--bulma-danger); }</style>
+-  <!-- htmx, then the bundle of the hono and form-problems extensions: in this order and not deferred, so the
+-       extensions are registered before htmx processes the page (see cross/htmlrender/infra/hx-hono.ts). -->
+-  <script src="/js/htmx/4.0.2/htmx.js"></script>
+-  <script src="/js/hono/hx-hono.js"></script>
+-  <script src="/js/dev-reload.js"></script>
+-</head>
+-<!-- hx-ext documents the extensions; htmx 4 extensions apply to the whole page anyway -->
+-<body hx-ext="hono, form-problems">
+-  <!-- The menu: one entry per page (pages/<page>.html). An entry swaps main#app with the page and pushes no URL, so the
+-       URL stays / and a reload shows the default page, the first entry. href is where a new tab goes: /, the default
+-       page, since no other page has a URL. -->
+-  <nav class="navbar" aria-label="main navigation">
+-    <div class="navbar-menu is-active">
+-      <div class="navbar-start">
+-        <a class="navbar-item" href="/" hx-get="/pages/restaurant.html" hx-target="#app">Restaurant</a>
+-        <a class="navbar-item" href="/" hx-get="/pages/frontend-demo.html" hx-target="#app">Frontend demo</a>
+-      </div>
+-    </div>
+-  </nav>
+-  <section class="section">
+-    <div class="container">
+-      <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
+-      <!-- Loads the default page. -->
+-      <main id="app" hx-get="/pages/restaurant.html" hx-trigger="load"></main>
+-    </div>
+-  </section>
+-</body>
+-</html>
+diff --git a/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/frontend-demo.html b/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/frontend-demo.html
+deleted file mode 100644
+index 2b5501b..0000000
+--- a/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/frontend-demo.html
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<title>Frontend demo - hh</title>
+-<!-- The Frontend demo page: the target of its menu entry. Like every page, a static fragment of route placeholders. -->
+-<div hx-get="/uiroute/FrontendDemoPage" hx-trigger="load"></div>
+diff --git a/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/restaurant.html b/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/restaurant.html
+deleted file mode 100644
+index 6811f4b..0000000
+--- a/inbound-http-json-vm/src/main/resources/META-INF/resources/pages/restaurant.html
++++ /dev/null
+@@ -1,5 +0,0 @@
+-<title>Restaurant - hh</title>
+-<!-- The Restaurant page: the default page, which index.html loads into main#app, and the target of its menu entry.
+-     A page is a static fragment of route placeholders; each loads its route's envelope, which the hono extension
+-     renders. htmx takes the <title> out and sets document.title. -->
+-<div hx-get="/uiroute/ReservationPage" hx-trigger="load"></div>
+diff --git a/inbound-http-json-vm/src/main/resources/shell/index.html b/inbound-http-json-vm/src/main/resources/shell/index.html
+new file mode 100644
+index 0000000..1d906ef
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/resources/shell/index.html
+@@ -0,0 +1,36 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>hh</title>
++  <link rel="stylesheet" href="/css/bulma/1.0.4/bulma.min.css">
++  <style>.input:user-invalid { border-color: var(--bulma-danger); }</style>
++  <!-- PROTOTYPE #19: counts how often the head scripts run (window.__headRuns), to see whether a boosted swap re-runs them. -->
++  <script>window.__headRuns = (window.__headRuns ?? 0) + 1;</script>
++  <script src="/js/htmx/4.0.2/htmx.js"></script>
++  <script src="/js/hono/hx-hono.js"></script>
++  <script src="/js/dev-reload.js"></script>
++</head>
++<body hx-ext="hono, form-problems">
++  <!-- PROTOTYPE #19: the Menu is real links to Page URLs; NAV_BOOST is replaced by PageShellRoutes from -Dproto.boost
++       (plain: hx-boost="true", inherited: hx-boost:inherited="true", none: nothing). -->
++  <nav class="navbar" aria-label="main navigation" NAV_BOOST>
++    <div class="navbar-menu is-active">
++      <div class="navbar-start">
++        <a class="navbar-item" href="/restaurant">Restaurant</a>
++        <a class="navbar-item" href="/frontend-demo">Frontend demo</a>
++      </div>
++    </div>
++  </nav>
++  <!-- PROTOTYPE #19: counts how often a body script runs (it does on every body swap: htmx re-creates scripts). -->
++  <script>window.__bodyRuns = (window.__bodyRuns ?? 0) + 1; window.__bodyRunPaths = [...(window.__bodyRunPaths ?? []), location.pathname];</script>
++  <section class="section">
++    <div class="container">
++      <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
++      <!-- Filled from location.pathname by the page-table extension (app/main.ts) before htmx processes it. -->
++      <main id="app"></main>
++    </div>
++  </section>
++</body>
++</html>

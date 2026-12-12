@@ -1,0 +1,27 @@
+diff --git a/ui-hono/src/shell.ts b/ui-hono/src/shell.ts
+index b23a369..4785a14 100644
+--- a/ui-hono/src/shell.ts
++++ b/ui-hono/src/shell.ts
+@@ -33,10 +33,10 @@ export function shell(options: ShellOptions): string {
+ 	${options.devReload ? raw(DEV_RELOAD) : ""}
+ </head>
+ <body hx-ext="front-errors, form-problems">
+-	<nav class="navbar" aria-label="main navigation">
++	<nav class="navbar" aria-label="main navigation" ${navBoost()}>
+ 		<div class="navbar-menu is-active">
+ 			<div class="navbar-start">
+-				${options.pages.map((page) => html`<a class="navbar-item" href="${page.path}" hx-get="${page.path}" hx-target="#app" hx-push-url="true">${page.title}</a>`)}
++				${options.pages.map((page) => html`<a class="navbar-item" href="${page.path}">${page.title}</a>`)}
+ 			</div>
+ 		</div>
+ 	</nav>
+@@ -81,3 +81,9 @@ const DEV_RELOAD = `<script>(() => {
+ 		id = e.data;
+ 	};
+ })();</script>`;
++
++// proto19: PROTO_BOOST=plain|inherited|none picks the hx-boost attribute on <nav>.
++function navBoost() {
++	const v = process.env.PROTO_BOOST ?? "inherited";
++	return raw(v === "plain" ? 'hx-boost="true"' : v === "inherited" ? 'hx-boost:inherited="true"' : "");
++}
