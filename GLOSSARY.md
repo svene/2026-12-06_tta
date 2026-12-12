@@ -73,7 +73,7 @@ The document, written first, that a Technology module's API is held to: an OpenA
 _Avoid_: schema (for the whole document; OpenAPI and Avro use it for one message shape), spec (outside OpenAPI)
 
 **Contract**:
-An interface generated from a module's OpenAPI spec (its API description), one per tag, named `<Tag>Contract`. It fixes the paths, verbs, media types and parameters; the feature's Receiver implements it and declares none of them itself. It lives in the module's cross slice and is not a port of the core. See [OpenAPI](docs/techniques/openapi/README.md).
+An interface generated from a module's OpenAPI spec (its API description), one per tag, named `<Tag>Contract`. It fixes the paths, verbs, media types and parameters; the feature's Receiver implements it and declares none of them itself. It is not a port of the core. See [OpenAPI](docs/techniques/openapi/README.md).
 _Avoid_: `*API` interface, server stub, port (for a Contract)
 
 **Contract test**:
