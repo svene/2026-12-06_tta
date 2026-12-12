@@ -55,6 +55,12 @@ Library modules (0.14.0):
 
 OpenAPI ([#4](https://github.com/svene/2026-12-06_tta/issues/4)), form errors ([#5](https://github.com/svene/2026-12-06_tta/issues/5)) and Hono in front ([#6](https://github.com/svene/2026-12-06_tta/issues/6), [svene/2026-11-29_tta-scaffolder#15](https://github.com/svene/2026-11-29_tta-scaffolder/pull/15)): the Scaffolder parts, done; their detail is in the issues.
 
+Faster local matrix ([svene/2026-11-29_tta-scaffolder#20](https://github.com/svene/2026-11-29_tta-scaffolder/pull/20), merged 2026-12-12; CI unchanged, one job per state):
+
+- `bin/matrix` runs a default set of 17 states: those with planted cases plus the two everything-on states (`kafka+htmx-hono+validation+openapi+playwright`, `kafka+hono-in-front+validation+openapi+playwright`); `--all` runs all 41.
+- `-j N` runs N states at a time. Playwright steps take turns under a lock and run with `CI=1`; `QUARKUS_KAFKA_DEVSERVICES_SHARED=false` gives each test run its own broker. Longest states start first. A Playwright run that fails with Chromium's `ERR_NETWORK_CHANGED` (another state's Testcontainers adding or removing a Docker network) runs once more.
+- Measured on 14 cores: six states 638 s with `-j 1`, 396 s with `-j 3`; the default set 718 s with `-j 3`. The CPU is the limit; the longest state (`htmx-hono`, 19 cases, about 6 min) is the floor.
+
 ## Source repos
 
 Pointing them here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)) and Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)):
