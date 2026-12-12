@@ -26,7 +26,7 @@ The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEve
 
 - it sends no heartbeat, so a proxy timeout cuts an idle stream (see [Keep-alive](#keep-alive-and-proxies));
 - it does not catch up after a reconnect;
-- it leaves `hx-sync` at its default;
+- it leaves `hx-sync` at its default instead of `this:queue last` (see [The last fetch wins](#signal-a-ui-event-components-fetch-again));
 - its Kafka group id is the default, so it reaches only one replica's pages (see [Fan-out across replicas](#fan-out-across-replicas)).
 
 ## What the push carries
@@ -53,9 +53,15 @@ TTA's UI event is remedy 4.
 The push says only "X changed", optionally with an id. The components listening for X fetch their Component route, exactly as they do after an Action.
 
 - **Converges**: every fetch reads the whole current state, so a late or reordered signal costs a superfluous fetch, never a wrong page. Two conditions apply:
-  - **The last fetch wins.** An older answer must never be swapped in after a newer one. htmx 4.0.2 does not guarantee this by default: without `hx-sync`, the source uses `queue first` (the running request, plus one waiting). The docs say `drop`, which disagrees with the source. After a burst of events, either default can end on an answer that predates the last event. `hx-sync="this:replace"` aborts the running fetch and runs the newest one. `queue last` also ends on the newest, but only after the running fetch is done. It is not confirmed whether an aborted fetch that has already read its body can still swap.
+  - **The last fetch wins.** The list must end on the answer to the newest event, and an older answer must never be swapped in after a newer one. A list that fetches again on UI events carries `hx-sync="this:queue last"` explicitly. A [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/hx-sync-burst/prototypes/hx-sync-burst) on htmx 4.0.2 compared the strategies under bursts and a sustained stream of events ([hx-sync under a burst](https://github.com/svene/2026-12-06_tta/issues/23)):
+    - Without `hx-sync`, the source uses `queue first`: the running request, plus one waiting; later ones are dropped. The docs say `drop`, which disagrees with the source. A waiting request sends its fetch only when its turn comes, so a fetch that takes no values from the event still ends on the newest state. But htmx collects a request's values when the event fires, so a waiting request that carries values (a field, `hx-vals`) sends the values of an older event.
+    - `queue last` keeps only the newest waiting request. It ends on the newest state in both cases and sends about one fetch per fetch duration (22 fetches for 60 events in 5 s).
+    - `drop` loses an event that arrives while a fetch runs, so the list often ends stale.
+    - `replace` aborts the running fetch on each event. Under a stream faster than a fetch it swaps nothing until the stream stops (5 s blank), and the server still runs every query: an abort only closes the connection.
+    - `queue all` fetches once per event and works through its backlog long after the events stop (8 s late after 60 events).
+    - An aborted fetch that has already read its body still swaps (seen with `replace` and a swap delay); swaps stay in order, so the list still ends on the newest answer.
   - **Catch up after a gap.** Events sent while the channel was down are lost. When the channel reopens, the page must fetch again everything that listens.
-- **Load**: one event makes every listening component on every open page fetch once. A busy event with many viewers becomes a burst of reads on the system.
+- **Load**: one event makes every listening component on every open page fetch once. A busy event with many viewers becomes a burst of reads on the system. With `hx-sync="this:queue last"`, one component fetches at most once per fetch duration, however many events arrive.
 - **Security**: the push carries no data, so it needs no authorisation per message. Each fetch is authorised as usual. At most, the event name tells a user that something changed.
 - **UI approaches**: it works the same for all of them. Only the Component route the component fetches differs.
 - **Latency**: one extra round trip after the event.
@@ -210,10 +216,6 @@ flowchart TD
 
 Before any of these becomes a rule of a Technique (each has a ticket on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)):
 
-- **hx-sync under a burst**:
-  - Which strategy, on a list that fetches again on each event, ends on the newest answer every time?
-  - Can an aborted fetch still swap?
-  - The docs and the source of htmx 4.0.2 disagree on the default.
 - **Catch-up**: does a page fire one event on reopen that every listener fetches on, or does each component listen for it itself? Does hx-sse's `htmx:sse:after:connection` fire on a reconnect too?
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
 - **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
