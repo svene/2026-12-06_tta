@@ -1,0 +1,64 @@
+# The Ingress controller that replaces ingress-nginx, and its idle limits
+
+Research for wayfinder ticket #27 (map "Server push", #22). Question: which Ingress controller replaces ingress-nginx, and what are its idle limits for a long-lived SSE response (the counterparts of `proxy-read-timeout`, `proxy-buffering`, `http2-max-concurrent-streams`)?
+
+Facts only. Read on 2026-12-12 from primary sources. "Unverified" marks what could not be confirmed from a primary source.
+
+## 1. The ingress-nginx retirement
+
+- **Announcement**: 2025-11-11, Kubernetes SIG Network and the Security Response Committee: best-effort maintenance until March 2026; afterwards no releases, no bug fixes, no security updates; existing deployments keep working, Helm charts and images stay available; the GitHub repositories become read-only. [Ingress NGINX Retirement: What You Need to Know](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)
+- **Recommendation**: "migrate to Gateway API or another Ingress controller"; the post names no single successor and points to the Kubernetes docs lists: [Ingress controllers](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/) and [Gateway API](https://kubernetes.io/docs/concepts/services-networking/gateway/). Same post: "Consider migrating to Gateway API, the modern replacement for Ingress."
+- **Steering and Security Response Committees' statement**, 2026-01-29: repeats the March 2026 date; "None of the available alternatives are direct drop-in replacements." [Statement](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/)
+- **State today**: the repository `kubernetes/ingress-nginx` is archived (GitHub API `archived: true`, last push 2026-03-23); latest release `controller-v1.15.1`, 2026-03-19. [repo](https://github.com/kubernetes/ingress-nginx), [API](https://api.github.com/repos/kubernetes/ingress-nginx)
+- **Migration tooling**: Ingress2Gateway 1.0 announced 2026-03-20 ([blog index](https://kubernetes.io/blog/); the post itself was not read, title only).
+- The Kubernetes Ingress-controller page lists many controllers (Contour, Emissary, Traefik, F5 NGINX Ingress, ...) without ranking them. The [Gateway API implementations page](https://gateway-api.sigs.k8s.io/implementations/) lists Cilium, Envoy Gateway, Istio, Kgateway, NGINX Gateway Fabric and Traefik Proxy among the conformant ones.
+- **Realistic replacement for a small kind/k3d project**: no source names one. Two facts narrow it: k3s (and so k3d) ships Traefik by default ([K3s networking](https://docs.k3s.io/networking/networking-services)); the k3s manifest on `master` pins Traefik 3.8.1 ([manifests/traefik.yaml](https://github.com/k3s-io/k3s/blob/master/manifests/traefik.yaml); k3d's k3s image version was not checked). Traefik serves both Ingress and Gateway API and is on the conformance list. Envoy Gateway is the other widely used Gateway API implementation (latest release v1.10.1, 2026-12-10).
+
+## 2. Defaults per candidate
+
+Latest releases checked: Traefik v3.8.2 (2026-12-10), Envoy Gateway v1.10.1 (2026-12-10), NGINX Gateway Fabric v2.9.2 (2026-12-09), F5 NGINX Ingress Controller v5.8.2 (2026-12-09) (GitHub releases API).
+
+| | Read / idle limit that can cut a silent SSE response | Response buffering | HTTP/2 max concurrent streams (browser to proxy) | Where configured |
+|---|---|---|---|---|
+| ingress-nginx (for reference) | `proxy-read-timeout` 60 s between two reads | off by default | per the project's ConfigMap docs | annotation / ConfigMap |
+| **Traefik** | none by default: entrypoint `respondingTimeouts.writeTimeout` 0 s (off), `readTimeout` 60 s covers reading the request only, `idleTimeout` 180 s covers idle keep-alive connections; to the backend `forwardingTimeouts.readTimeout` 0 s (off), `responseHeaderTimeout` 0 s, `idleConnTimeout` 90 s | streaming responses are flushed immediately; `flushInterval` default 100 ms is ignored for them | 250 | entrypoint: static configuration (file/CLI/Helm); backend: `ServersTransport` CRD |
+| **Envoy Gateway** | route request timeout 15 s (Envoy default) covers request end until the response is complete; stream idle timeout 5 min (300 s); connection idle timeout 1 h | no response buffering by Envoy itself (not verified in a source); per-connection buffer limit 32 KiB is flow control | 100 | `HTTPRoute` `rules.timeouts.request`; `BackendTrafficPolicy` `timeout.http` (`requestTimeout`, `streamIdleTimeout`, `maxStreamDuration`); `ClientTrafficPolicy` `timeout.http` and `http2.maxConcurrentStreams` |
+| **NGINX Gateway Fabric** | NGF writes no `proxy_read_timeout` for routes (only for health checks), so the NGINX default 60 s applies | NGF writes no `proxy_buffering`, so the NGINX default `on` applies | NGINX default 128 (NGF does not set it, unverified) | no timeout policy; `HTTPRoute` timeouts are an open issue |
+| **F5 NGINX Ingress Controller** | `proxy-read-timeout` default 60 s | `proxy-buffering` default on | not found | annotations `nginx.org/proxy-read-timeout`, `nginx.org/proxy-buffering`; ConfigMap keys of the same names |
+
+### Traefik
+
+- Entrypoint defaults: `readTimeout` 60 s ("maximum duration for reading the entire request, including the body"), `writeTimeout` 0 s ("covers the time from the end of the request header read to the end of the response write", 0 = no timeout), `idleTimeout` 180 s ("an idle (keep-alive) connection"), `http2.maxConcurrentStreams` 250. [EntryPoints reference](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/); code: `MaxConcurrentStreams = 250` in [entrypoints.go](https://github.com/traefik/traefik/blob/master/pkg/config/static/entrypoints.go).
+- Backend side (`ServersTransport`): `forwardingTimeouts.readTimeout` 0 s ("timeout between two successive read operations", 0 = none), `responseHeaderTimeout` 0 s, `dialTimeout` 30 s, `idleConnTimeout` 90 s. [ServersTransport reference](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/serverstransport/)
+- Buffering: "The FlushInterval is ignored when ReverseProxy recognizes a response as a streaming response; for such responses, writes are flushed to the client immediately." [Service reference](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/) That the check covers `text/event-stream` is the Go `httputil.ReverseProxy` behaviour, not read here (unverified).
+- On k3s the entrypoint values are changed with a `HelmChartConfig` over the bundled chart ([K3s networking](https://docs.k3s.io/networking/networking-services)); the exact chart keys were not checked (unverified).
+
+### Envoy Gateway
+
+- "The default request timeout is set to 15 seconds in Envoy Proxy." [HTTP Timeouts task](https://gateway.envoyproxy.io/docs/tasks/traffic/http-timeouts/); Envoy: route `timeout` "If not specified, the default is 15s ... spans between the point at which the entire downstream request ... has been processed and when the upstream response has been completely processed. A value of 0 will disable the route's timeout." [route_components.proto](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/route/v3/route_components.proto) A streaming response lasts until it ends, so this timer ends an SSE response at 15 s whatever the heartbeat.
+- Gateway API: `HTTPRoute` `rules.timeouts.request`: "Setting a timeout to the zero duration (e.g. "0s") SHOULD disable the timeout completely"; unspecified means implementation-specific. [httproute_types.go](https://github.com/kubernetes-sigs/gateway-api/blob/main/apis/v1/httproute_types.go). Envoy Gateway applies this (or `BackendTrafficPolicy` `requestTimeout`) as the route timeout; when neither is set it sets none, leaving Envoy's 15 s. [route.go](https://github.com/envoyproxy/gateway/blob/main/internal/xds/translator/route.go) (that setting 0s disables it in Envoy Gateway follows from the code and the Envoy doc; not run).
+- Stream idle timeout: Envoy "If not specified, this defaults to 5 minutes", reset on each encode/decode event. [http_connection_manager.proto](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/network/http_connection_manager/v3/http_connection_manager.proto). Envoy Gateway API docs: `streamIdleTimeout` "Default: 5 minutes", `connectionIdleTimeout`/`idleTimeout` "Default: 1 hour", `maxStreamDuration` unset by default. [API types](https://gateway.envoyproxy.io/docs/api/extension_types/). When no stream idle timeout is configured at route or listener level, Envoy Gateway falls back to the `HTTPRoute` request timeout for the route idle timeout ([route.go](https://github.com/envoyproxy/gateway/blob/main/internal/xds/translator/route.go), `idleTimeout`).
+- HTTP/2: `ClientTrafficPolicy` `http2.maxConcurrentStreams`, "If not set, the default value is 100" ([API types](https://gateway.envoyproxy.io/docs/api/extension_types/); `http2MaxConcurrentStreamsLimit = 100` in [listener.go](https://github.com/envoyproxy/gateway/blob/main/internal/xds/translator/listener.go)).
+
+### NGINX-based controllers
+
+- NGINX defaults: `proxy_read_timeout` 60 s ("only between two successive read operations"), `proxy_buffering` on; the upstream header `X-Accel-Buffering` switches buffering per response. [ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html). `http2_max_concurrent_streams` 128. [ngx_http_v2_module](https://nginx.org/en/docs/http/ngx_http_v2_module.html)
+- NGINX Gateway Fabric: the config template emits `proxy_read_timeout` only inside the active health-check block ([servers_template.go](https://github.com/nginx/nginx-gateway-fabric/blob/main/internal/controller/nginx/config/servers_template.go)); `ClientSettingsPolicy` covers client body and keep-alive only ([clientsettingspolicy_types.go](https://github.com/nginx/nginx-gateway-fabric/blob/main/apis/v1alpha1/clientsettingspolicy_types.go)); `HTTPRoute` timeouts are the open issue [nginx-gateway-fabric#2164](https://github.com/nginx/nginx-gateway-fabric/issues/2164). Whether a `SnippetsFilter` can set `proxy_read_timeout` or `proxy_buffering` was not checked (unverified).
+- F5 NGINX Ingress Controller: defaults `ProxyReadTimeout: "60s"` and `ProxyBuffering: true` in [config_params.go](https://github.com/nginx/kubernetes-ingress/blob/main/internal/configs/config_params.go); annotation names `nginx.org/proxy-read-timeout`, `nginx.org/proxy-buffering` in [annotations.go](https://github.com/nginx/kubernetes-ingress/blob/main/internal/configs/annotations.go). Not named by the Kubernetes project as a successor.
+
+## 3. What the defaults mean for the heartbeat
+
+- A heartbeat only helps against timers that reset on traffic. With the heartbeat interval H:
+  - ingress-nginx, NGINX Gateway Fabric, F5 NGINX Ingress: the read timeout is 60 s between two reads, so H must be below 60 s.
+  - Envoy Gateway: stream idle timeout 5 min (300 s), so H must be below 300 s. The 15 s request timeout is not an idle timeout: a heartbeat does not reset it, and it must be disabled (`timeouts.request: 0s`) or raised above the longest stream life.
+  - Traefik: no default timer cuts an in-flight SSE response (writeTimeout 0, forwarding readTimeout 0), so no minimum H follows from Traefik defaults.
+- The 300 s figure in `docs/techniques/choosing-server-push.md` is Node's `fetch` limit in the Front server (as the doc says); it equals Envoy's 5 min stream idle default, and both are idle limits, so one heartbeat interval below the smallest of 60 s and 300 s (that is, below 60 s) satisfies all of them. Heartbeat vs. NAT/load-balancer idle limits outside the cluster was not researched.
+- HTTP/2 streams: an SSE stream occupies one stream per connection for its whole life. Traefik 250, NGINX 128, Envoy Gateway 100 per connection; the browser limit of six connections per origin over HTTP/1.1 (already in the doc) is the tighter one without HTTP/2.
+
+## 4. What this means for the decision (facts only)
+
+- ingress-nginx is retired (announced 2025-11-11, no releases after March 2026, repository archived); the Kubernetes project names no single successor, only the Gateway API and a list of Ingress controllers.
+- k3d already runs Traefik, which serves Ingress and Gateway API, and by default has no timer that cuts a silent SSE response and flushes streaming responses immediately.
+- Envoy Gateway needs one setting per route (`HTTPRoute` `timeouts.request: 0s` or `BackendTrafficPolicy` `requestTimeout`) to avoid the 15 s cut; after that its 5 min stream idle timeout needs a heartbeat below 300 s.
+- NGINX-based controllers keep the 60 s read timeout and buffering on by default; NGINX Gateway Fabric has no policy for either (route timeouts open as #2164), F5 NGINX Ingress has annotations.
+- Not verified: Traefik Helm chart keys on k3s; Envoy response buffering as default behaviour; `text/event-stream` handling in Traefik beyond the doc statement; a run in a real cluster.
