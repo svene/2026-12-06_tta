@@ -221,6 +221,7 @@ flowchart TD
 
 Before any of these becomes a rule of a Technique (each has a ticket on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)):
 
+- **Push to the page that asked**: when an Action's result comes later, does only the page that started it hear about it through a stream of the Action's own (see [Scoped to one request](#scoped-to-one-request)), or through an address on the shared channel (a tab, session or user id)? Today every message reaches every open page.
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
 - **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
