@@ -58,7 +58,7 @@ sequenceDiagram
     S-->>B: {route, vm}: shown as raw JSON
 ```
 
-The browser-rendered side needs page URLs that the shell answers, the shell then fetching the matching Component route, and htmx pushing the page URL instead of the route's (`hx-push-url="/orders"`). Which URL htmx fetches on back or forward when the pushed one differs from the requested one is not documented; test it. Until this is settled, do not push Component route URLs. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo). [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) settles it for itself, and its prototype answered the question: htmx 4 re-fetches the pushed URL, as a `full` request without `HX-Request`.
+The browser-rendered side needs page URLs that the shell answers, the shell then fetching the matching Component route, and htmx pushing the page URL instead of the route's (`hx-push-url="/orders"`). Which URL htmx fetches on back or forward when the pushed one differs from the requested one is not documented; test it. Until this is settled, do not push Component route URLs. It is open: [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18). [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) settles it for itself, and its prototype answered the question: htmx 4 re-fetches the pushed URL, as a `full` request without `HX-Request`.
 
 ### Version skew
 
@@ -67,7 +67,7 @@ After a deploy, a page that was already open keeps running its old code against 
 - **Server-rendered:** template and View model are rendered by the same, new server, so every fragment matches. Only the open page's htmx attributes can still name an old URL.
 - **Browser-rendered:** the open page keeps its old bundle, with the old templates and the old generated types, while envelopes come from the new server. A renamed or removed field renders as `undefined`; a template that throws marks the element failed. The bundle's path (`/js/hono/hx-hono.js`) names no version, so a browser may even keep an old copy across a reload.
 
-The usual fixes are a versioned bundle path, and a version on every envelope that the extension compares with its own, reloading the page when they differ. It is an [open topic](../../../FOLLOW-UPS.md#open-topics-in-this-repo). [Hono in front](../../techniques/hono-in-front/README.md#static-files) avoids it: its templates are deployed with the server.
+The usual fixes are a versioned bundle path, and a version on every envelope that the extension compares with its own, reloading the page when they differ. It is open: [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18). [Hono in front](../../techniques/hono-in-front/README.md#static-files) avoids it: its templates are deployed with the server.
 
 ### First paint
 
@@ -111,7 +111,7 @@ Hono templates are TypeScript template literals: `${…}` for a value, `.map(…
 
 Neither side is the clear winner. Browser rendering loses nothing in HTTP caching, and it wins on typing (where the engine is Thymeleaf), wire tests and contracts, the lean server and the template syntax. Server rendering wins on first paint, reading without JavaScript, and keeping the View model on the server; where the UI is behind a login and the View models hold only what the user may see, those weigh little.
 
-Two costs of browser rendering are real and not solved yet: navigation and version skew. Both have known fixes, and both are open topics in [FOLLOW-UPS](../../../FOLLOW-UPS.md#open-topics-in-this-repo). Navigation is settled before the Scaffolder combines htmx-hono with OpenAPI.
+Two costs of browser rendering are real and not solved yet: navigation and version skew. Both have known fixes, and both are open in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18). Navigation is settled before the Scaffolder combines htmx-hono with OpenAPI.
 
 The umbrella project's [Variant-Comparison.md](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/blob/c936155/docs/Variant-Comparison.md) compares all its projects, and its "When each model makes sense" table says which suits which use case.
 
