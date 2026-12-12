@@ -239,7 +239,7 @@ export type PageUrl = keyof typeof pages;
 export const pageUrl = <P extends PageUrl>(path: P) => path;
 ```
 
-A link: `hx-get="${pageUrl("/reservations")}" hx-target="#app" hx-push-url="true"`.
+A link: `<a href="${pageUrl("/reservations")}">`.
 
 A template:
 
