@@ -23,5 +23,4 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#11](https://github.com/svene/2026-12-06_tta/issues/11): validation, next steps (localised messages, the Technique's name, code generation for the Domain-value boilerplate); to chart as a wayfinder map when the validation work starts.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
-- [#37](https://github.com/svene/2026-12-06_tta/issues/37): write up the map htmx-hono navigation and version skew in the docs; low priority.
 - [Server push](https://github.com/svene/2026-12-06_tta/issues/22) (wayfinder map): the guide's "Still to find out" answered, one way to push (or one per case) chosen, and the Scaffolder's SSE gaps fixed against it.
