@@ -1,6 +1,6 @@
 # History
 
-Follow-ups that are done, moved here from [FOLLOW-UPS.md](FOLLOW-UPS.md) with their wording kept. Each item's tracking issue holds the link to its commit or PR. Links point at the docs as they are now.
+Follow-ups that are done, moved here from [FOLLOW-UPS.md](FOLLOW-UPS.md) or their GitHub issue with their wording kept. Each item's tracking issue holds the link to its commit or PR. Links point at the docs as they are now.
 
 ## svene/2026-11-17_ai-skills
 

@@ -37,7 +37,7 @@ flowchart LR
 | [svene/2026-09-03_hypermedia-quarkus-browser-hono](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono) | the hono repo: htmx + Hono templates in the browser, and its Playwright tests |
 | [svene/2026-09-05_hypermedia-htmx-umbrella-project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) | other hypermedia approaches, not yet TTA Techniques: [htmx + Hono: Other hypermedia approaches](docs/techniques/htmx-hono/README.md#other-hypermedia-approaches) |
 
-What came from which repo, and what was dropped and why: [Provenance](docs/provenance/README.md). Changes the other repos still need: [FOLLOW-UPS.md](FOLLOW-UPS.md); the ones already made: [HISTORY.md](HISTORY.md).
+What came from which repo, and what was dropped and why: [Provenance](docs/provenance/README.md). What is still to do, here and in the other repos: [FOLLOW-UPS.md](FOLLOW-UPS.md), which links the GitHub issues; what is done: [HISTORY.md](HISTORY.md).
 
 ## Contributing
 
