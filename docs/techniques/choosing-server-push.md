@@ -25,7 +25,7 @@ Every way of doing it answers two questions independently:
 The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEventReceiver` observes `OrderReceived` and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes `data: <event name>`. `js/ui-events.js` opens a plain `EventSource` and fires each name as an event on `document.body`. The list fetches again with `hx-trigger="OrderReceived from:body"` ([Kafka with htmx-hono](../technologies/kafka/quarkus.md#with-htmx-hono)). Several open questions below apply to this setup, whichever approach is chosen later:
 
 - it sends no heartbeat, so a proxy timeout cuts an idle stream (see [Keep-alive](#keep-alive-and-proxies));
-- it does not catch up after a reconnect;
+- it does not catch up after a reconnect, and its plain `EventSource` stops for good when a reconnect gets an error status (see [Catch up after a gap](#signal-a-ui-event-components-fetch-again));
 - it leaves `hx-sync` at its default instead of `this:queue last` (see [The last fetch wins](#signal-a-ui-event-components-fetch-again));
 - its Kafka group id is the default, so it reaches only one replica's pages (see [Fan-out across replicas](#fan-out-across-replicas)).
 
@@ -60,7 +60,12 @@ The push says only "X changed", optionally with an id. The components listening 
     - `replace` aborts the running fetch on each event. Under a stream faster than a fetch it swaps nothing until the stream stops (5 s blank), and the server still runs every query: an abort only closes the connection.
     - `queue all` fetches once per event and works through its backlog long after the events stop (8 s late after 60 events).
     - An aborted fetch that has already read its body still swaps (seen with `replace` and a swap delay); swaps stay in order, so the list still ends on the newest answer.
-  - **Catch up after a gap.** Events sent while the channel was down are lost. When the channel reopens, the page must fetch again everything that listens.
+  - **Catch up after a gap.** Events sent while the channel was down are lost. Every time the channel opens, the first time included, the page fires one UI event, `ChannelOpened`, and every component that fetches again on UI events lists it next to them: `hx-trigger="OrderReceived from:body, ChannelOpened from:body"`. The channel is opened with hx-sse, not a plain `EventSource`. A [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/sse-catch-up/prototypes/sse-catch-up) on htmx 4.0.2 compared the ways to catch up across a short drop, a 10 s outage, a server restart, a proxy answering `503` during the outage, and an event between the page's first fetch and the channel opening ([Catch-up on reopen](https://github.com/svene/2026-12-06_tta/issues/24)):
+    - Without catch-up, the list stays stale in all five.
+    - hx-sse fires `htmx:sse:after:connection` on the first connection and on every reconnect, including the one after a hidden tab becomes visible again. One listener turns it into `ChannelOpened` on `document.body`. Listing `htmx:sse:after:connection from:<the channel element>` in each component's trigger works as well, but ties every component to the channel's element.
+    - A plain `EventSource` reconnects after a network error, but on an error status (a `503` from a proxy, the Front server's `502` while the system is down) it closes for good. hx-sse retries after an error status too.
+    - Replay by `Last-Event-ID` alone fails twice: after a restart the server has lost the events and its ids start again, and an event between the first fetch and the channel opening is never replayed.
+    - Catching up on the first opening too costs one extra fetch per component on page load; it closes the gap between the first fetch and the channel opening.
 - **Load**: one event makes every listening component on every open page fetch once. A busy event with many viewers becomes a burst of reads on the system. With `hx-sync="this:queue last"`, one component fetches at most once per fetch duration, however many events arrive.
 - **Security**: the push carries no data, so it needs no authorisation per message. Each fetch is authorised as usual. At most, the event name tells a user that something changed.
 - **UI approaches**: it works the same for all of them. Only the Component route the component fetches differs.
@@ -113,7 +118,7 @@ Points marked *not confirmed* are inferred and have not been verified.
 | Per-message steering | ✗ | ~ `data:` swaps into the element's target; `event: x` fires a DOM event | ~ JSON `{content, target, swap, select}` | ✓ each part has its own `HX-Target`, `HX-Swap`, `HX-Trigger`, … | |
 | Quarkus | ✓ any GET | ✓ ② | ✓ websockets-next | ~ hand-written: a `Multi<byte[]>` that writes its own boundaries ([the multistream demo](#sources)) | ② `Multi<T>` with `@RestStreamElementType`, `Sse.newBroadcaster()`, or a Vert.x route as today |
 | Reconnect | — | ✓ ③; `Last-Event-ID` | ~ ③, but only on close codes 1001, 1005, 1006, 1011–1014 | ✓ ③; `HX-Last-Part-ID` | ③ 500 ms, doubling to 60 s, with jitter, unlimited attempts; paused while the tab is hidden |
-| Resume after a gap | — | ~ the server must keep and replay events by id; replays are not deduplicated | ✗ none built in | ~ like SSE, by part id | catch-up by fetching again works with all of them |
+| Resume after a gap | — | ~ the server must keep and replay events by id; replays are not deduplicated; lost on a restart | ✗ none built in | ~ like SSE, by part id | catch-up by fetching again on every opening works with all of them; TTA's rule for signals ([Catch up after a gap](#signal-a-ui-event-components-fetch-again)) |
 | Heartbeat | — | ~ comment lines the server writes; Quarkus has none built in | ~ server ping: `auto-ping-interval`, off by default; no client ping | ~ none defined; an empty part would have to do (*not confirmed*) | see [Keep-alive and proxies](#keep-alive-and-proxies) |
 | Connections per browser | ✓ none held | ~ ④ | ✓ its own connection (*not confirmed*) | ~ ④ | ④ HTTP/1.1: six per host, shared by all tabs; HTTP/2: about 100 streams on one connection |
 | Through the Front server | ✓ | ✓ streams chunk by chunk ⑤ | ✗ a `fetch` pass-through cannot carry an upgrade ⑥ | ✓ ⑤ | ⑤ @hono/node-server pipes the body with backpressure and cancels upstream when the browser leaves; Node's `fetch` gives up after 300 s without a chunk<br>⑥ needs an upgrade handler that pipes sockets, or an Ingress rule that sends the path straight to the system |
@@ -168,7 +173,7 @@ This is TTA's setup today. Choose it when changes made elsewhere or asynchronous
 
 Accept:
 
-- the rules that make it converge (last fetch wins, catch-up on reconnect);
+- the rules that make it converge (last fetch wins, catch-up on every opening of the channel);
 - a heartbeat;
 - HTTP/2 at the Ingress, or a limit of six streams per browser across all tabs;
 - a fan-out across replicas;
@@ -216,7 +221,6 @@ flowchart TD
 
 Before any of these becomes a rule of a Technique (each has a ticket on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)):
 
-- **Catch-up**: does a page fire one event on reopen that every listener fetches on, or does each component listen for it itself? Does hx-sse's `htmx:sse:after:connection` fire on a reconnect too?
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
 - **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
@@ -230,7 +234,7 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - [svene/2026-08-02_quarkus-multistream-mixed-response](https://github.com/svene/2026-08-02_quarkus-multistream-mixed-response/tree/6c38826d3584a13469e21c5332f27b2cff93ea35) @ 6c38826: Quarkus 3.15.1 streams a `multipart/mixed` answer as `Multi<byte[]>` of Qute-rendered parts, which htmx 4's `hx-multipart` swaps one by one; `MultipartMixedResourceStreamingTest` checks that the answer streams.
 - htmx 4.0.2:
   - `src/htmx.js`: the core buffers the answer; `__determineSyncStrategy`;
-  - `src/ext/hx-sse.js`, `hx-ws.js` and `hx-multipart.js`;
+  - `src/ext/hx-sse.js` (`htmx:sse:after:connection`, its reconnect and `pauseOnBackground`), `hx-ws.js` and `hx-multipart.js`;
   - [hx-sse](https://four.htmx.org/extensions/hx-sse), [hx-ws](https://four.htmx.org/extensions/hx-ws), [hx-multipart](https://four.htmx.org/extensions/hx-multipart), [hx-sync](https://four.htmx.org/reference/attributes/hx-sync).
 - Quarkus 3.40.2 guides:
   - REST: Server-Sent Event support;
