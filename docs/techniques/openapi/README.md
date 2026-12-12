@@ -35,7 +35,7 @@ flowchart LR
 - **Contracts live in the Technology module, never in `core`.** They are generated in one cross slice of the module, one interface per feature (one OpenAPI tag per feature), named `<X>Contract`. A Contract is a wire contract, not an inbound port: the Receiver implements it and calls the Handler, which stays a concrete class ([ADR 0001](../../adr/0001-no-inbound-port-interfaces.md)). The suffix `Contract` keeps them apart from the `*API` interfaces that ADR rejects. A Contract names its feature's Wire types, so this cross slice depends on feature slices, the one exception to the slice direction ([architecture: Slices](../../architecture/README.md#slices)); nobody writes or edits it, and it is derived from the spec.
 - **Wire types stay where they are**: records in the feature slice of their module, or in a cross slice when features share them. The spec names them; nothing moves.
 - **The Contract test is split by where tests run.** The structural check of the records is a plain unit test in the Technology module; the checks of real traffic run with the booted tests in the assembly module ([Testing](#testing)).
-- **Outbound HTTP is not covered.** A Service that calls another system uses that system's spec; this Technique is about the API the system serves. Messaging (AsyncAPI) is an open topic ([FOLLOW-UPS](../../../FOLLOW-UPS.md#open-topics-in-this-repo)).
+- **Outbound HTTP is not covered.** A Service that calls another system uses that system's spec; this Technique is about the API the system serves. Messaging (AsyncAPI) is an open topic ([Contracts beyond HTTP](https://github.com/svene/2026-12-06_tta/issues/13)).
 
 ## Rules
 
