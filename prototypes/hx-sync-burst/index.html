@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE (throwaway, map #22 ticket #23 "hx-sync under a burst"). Not production code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: hx-sync under a burst</title>
+<script src="/htmx.js"></script>
+<script>htmx.config.mode = "cors"; // the lists fetch from other ports</script>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1rem; }
+  .banner { background: #fde68a; padding: .4rem .8rem; border-radius: 4px; }
+  fieldset { display: inline-block; margin: .5rem 0; }
+  label { margin-right: 1rem; }
+  input[type=number] { width: 5em; }
+  .tabs button.on { font-weight: bold; text-decoration: underline; }
+  .scenario { background: #f1f5f9; padding: .5rem .8rem; margin: .5rem 0; border-radius: 4px; }
+  table { border-collapse: collapse; margin-top: .5rem; }
+  th, td { border: 1px solid #cbd5e1; padding: .3rem .6rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  td.list { text-align: left; min-width: 11em; }
+  .ok { background: #dcfce7; } .bad { background: #fee2e2; }
+</style>
+</head>
+<body>
+<p class="banner"><b>PROTOTYPE</b>: five lists fetch again on each <code>OrderReceived</code> event, each with another
+<code>hx-sync</code>. The server's list has a version; each event first bumps it, then fires the event (as an SSE event
+after a commit would). A fetch reads the version when it starts and answers after a random delay. htmx 4.0.2, unchanged.</p>
+
+<div class="tabs">
+  Scenarios:
+  <button data-s="burst">1. Burst faster than a fetch</button>
+  <button data-s="sustained">2. Sustained stream</button>
+  <button data-s="slowswap">3. Aborted fetch still swaps</button>
+  <button data-s="single">4. One event at a time</button>
+</div>
+<div class="scenario" id="scenario-text">Pick a scenario, or set the numbers yourself and press Run.</div>
+
+<fieldset><legend>Free play</legend>
+  <label>events <input type="number" id="n" value="20"></label>
+  <label>every ms <input type="number" id="every" value="50"></label>
+  <label>fetch ms min <input type="number" id="min" value="200"></label>
+  <label>max <input type="number" id="max" value="400"></label>
+  <label>swap delay ms <input type="number" id="swapDelay" value="0"></label>
+  <button id="run">Run</button>
+</fieldset>
+
+<div>Server version: <b id="server">0</b> · <span id="status">idle</span></div>
+<table>
+  <thead><tr><th>hx-sync</th><th>events</th><th>fetches sent</th><th>aborted</th><th>not sent (dropped or folded)</th>
+    <th>swaps</th><th>swaps of an aborted fetch</th><th>first swap after ms</th><th>last swap after ms</th><th>shown</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+const STRATEGIES = [
+  ["(none: the default)", null],
+  ["drop", "this:drop"],
+  ["replace", "this:replace"],
+  ["queue last", "this:queue last"],
+  ["queue all", "this:queue all"],
+];
+const SCENARIOS = {
+  burst: { n: 20, every: 50, min: 200, max: 400, swapDelay: 0,
+    text: "20 events, one every 50 ms; a fetch takes 200–400 ms. Look at which lists end on the server's version, and how many fetches each sent." },
+  sustained: { n: 60, every: 80, min: 150, max: 300, swapDelay: 0,
+    text: "60 events, one every 80 ms, for about 5 s; a fetch takes 150–300 ms. Look at 'first swap after ms': how long does each list show nothing new while events keep coming?" },
+  slowswap: { n: 6, every: 120, min: 50, max: 80, swapDelay: 300,
+    text: "hx-swap waits 300 ms before it swaps (hx-swap=\"innerHTML swap:300ms\"). With replace, the next event aborts a fetch that has already read its answer: does that answer still swap? See 'swaps of an aborted fetch'." },
+  single: { n: 3, every: 1000, min: 100, max: 200, swapDelay: 0,
+    text: "Events far apart: every strategy behaves the same. The control case." },
+};
+
+const $ = (id) => document.getElementById(id);
+let stats = {}, t0 = 0, lastActivity = 0;
+document.body.addEventListener("OrderReceived", () => { Object.values(stats).forEach((s) => s.events++); render(); });
+
+function build() {
+  const q = `min=${$("min").value}&max=${$("max").value}`;
+  const swap = +$("swapDelay").value ? ` hx-swap="innerHTML swap:${$("swapDelay").value}ms"` : "";
+  $("rows").innerHTML = STRATEGIES.map(([name, sync], i) => `
+    <tr id="row${i}"><td><code>${sync ?? name}</code></td><td class="events">0</td><td class="sent">0</td><td class="aborted">0</td>
+      <td class="notsent">0</td><td class="swaps">0</td><td class="abortswaps">0</td><td class="first">–</td><td class="last">–</td>
+      <td class="list"><div id="list${i}" hx-get="http://localhost:${8024 + i}/list?${q}" hx-trigger="OrderReceived from:body"
+        ${sync ? `hx-sync="${sync}"` : ""}${swap}>empty</div></td></tr>`).join("");
+  stats = {};
+  STRATEGIES.forEach((_, i) => {
+    const el = $(`list${i}`), s = stats[i] = { events: 0, sent: 0, aborted: 0, swaps: 0, abortswaps: 0, first: null, last: null, shown: null };
+    el.addEventListener("htmx:before:request", () => { s.sent++; lastActivity = performance.now(); render(); });
+    el.addEventListener("htmx:finally:request", (e) => {
+      lastActivity = performance.now();
+      if (String(e.detail.ctx.status).includes("AbortError")) s.aborted++;
+      render();
+    });
+    el.addEventListener("htmx:after:swap", (e) => {
+      s.swaps++;
+      if (e.detail.ctx.request.signal.aborted) s.abortswaps++;
+      if (s.first === null) s.first = Math.round(performance.now() - t0);
+      s.last = Math.round(performance.now() - t0);
+      s.shown = +el.querySelector(".v")?.dataset.v;
+      render();
+    });
+    htmx.process(el);
+  });
+}
+
+let serverVersion = 0;
+function render() {
+  $("server").textContent = serverVersion;
+  STRATEGIES.forEach((_, i) => {
+    const s = stats[i], r = $(`row${i}`);
+    for (const k of ["events", "sent", "aborted", "swaps", "abortswaps"]) r.querySelector("." + k).textContent = s[k];
+    r.querySelector(".notsent").textContent = s.events - s.sent;
+    r.querySelector(".first").textContent = s.first ?? "–";
+    r.querySelector(".last").textContent = s.last ?? "–";
+    r.className = s.shown === null ? "" : s.shown === serverVersion ? "ok" : "bad";
+  });
+}
+
+async function run() {
+  $("status").textContent = "running…";
+  await fetch("/reset", { method: "POST" });
+  serverVersion = 0;
+  build(); render();
+  $("status").textContent = "running…";
+  t0 = performance.now();
+  for (let i = 0; i < +$("n").value; i++) {
+    serverVersion = +(await (await fetch("/bump", { method: "POST" })).text());
+    document.body.dispatchEvent(new CustomEvent("OrderReceived"));
+    await new Promise((r) => setTimeout(r, +$("every").value));
+  }
+  // wait until every list is quiet: queued fetches may run long after the last event
+  const quiet = +$("max").value + +$("swapDelay").value + 300;
+  $("status").textContent = "events sent; waiting for queued fetches…";
+  while (performance.now() - lastActivity < quiet) await new Promise((r) => setTimeout(r, 100));
+  render();
+  $("status").textContent = `done after ${Math.round(performance.now() - t0 - quiet)} ms: green = ends on the server's version, red = ends stale`;
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  const s = SCENARIOS[b.dataset.s];
+  for (const k of ["n", "every", "min", "max", "swapDelay"]) $(k).value = s[k];
+  $("scenario-text").textContent = s.text;
+  run();
+});
+$("run").onclick = run;
+build(); render();
+</script>
+</body>
+</html>
