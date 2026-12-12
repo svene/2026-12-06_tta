@@ -7,7 +7,7 @@ How the [end-to-end testing Technique](README.md) is realised with Quarkus and M
 | File | Role |
 |---|---|
 | `package.json`, `package-lock.json` | `@playwright/test` and `@types/node` pinned exactly; scripts `test`, `test:headed`, `install:browsers` (`playwright install chromium`) |
-| `server.ts` | `E2E_SERVER` → `mode`, `baseURL`, `readyURL`; the ports |
+| `server.ts` | `E2E_SERVER` → `mode`, `baseURL`, `readyURL`; the ports, `E2E_PORT` → `port` |
 | `playwright.config.ts` | `webServer` per mode, `retries: 0`, `actionTimeout: 3_000`, screenshot and trace on failure, `appFlags` for `-D` flags |
 | `global-setup.ts` | dev mode only: absorbs a reused dev server's live reload before the first test |
 | `tests/*.spec.ts` | `reservation.spec.ts`, and with Kafka `order.spec.ts` |
@@ -30,18 +30,33 @@ if (!(modes as readonly string[]).includes(requested)) {
 }
 export const mode = requested as Mode;
 
+// E2E_PORT moves the app under test off its usual port, for example to run the suites of two
+// projects side by side. The config starts the app on the port read here, so the two always match.
+function portFrom(name: string, usual: number): number {
+	const value = process.env[name];
+	if (value === undefined) {
+		return usual;
+	}
+	const port = Number(value);
+	if (!Number.isInteger(port) || port < 1 || port > 65535) {
+		throw new Error(`${name}=${value}: expected a port number`);
+	}
+	return port;
+}
+
 export const JAR_PORT = 8089;
 export const DEV_PORT = 8080; // quarkus.http.port of the dev profile
+export const port = portFrom("E2E_PORT", mode === "jar" ? JAR_PORT : DEV_PORT);
 
-export const baseURL = `http://localhost:${mode === "jar" ? JAR_PORT : DEV_PORT}`;
+export const baseURL = `http://localhost:${port}`;
 // Answers 2xx once the app is up: the webServer and the dev warm-up wait for it.
 export const readyURL = `${baseURL}/uiroute/ReservationPage`;
 ```
 
-- **`jar`** (the default without Kafka): `./mvnw -B -q package -DskipTests`, then `java -Dquarkus.http.port=8089 -jar app-server/target/quarkus-app/quarkus-run.jar`, never reused. Every run gets a fresh app and fresh seed data; a dev server on 8080 is left alone.
-- **`dev`** (the default with Kafka): `./mvnw -B -q install -DskipTests`, then `./mvnw -B quarkus:dev -pl app-server -Ddebug=false -Dquarkus.console.enabled=false -Dquarkus.analytics.disabled=true`, reused outside CI. Needed when the app relies on Dev Services: the packaged jar runs the prod profile and cannot start without a configured broker or database (for the jar, `kafka.bootstrap.servers` must point at a broker).
+- **`jar`** (the default without Kafka): `./mvnw -B -q package -DskipTests`, then `java -Dquarkus.http.port=${port} -jar app-server/target/quarkus-app/quarkus-run.jar`, never reused. Every run gets a fresh app and fresh seed data; the port is 8089, so a dev server on 8080 is left alone.
+- **`dev`** (the default with Kafka): `./mvnw -B -q install -DskipTests`, then `./mvnw -B quarkus:dev -pl app-server -Ddebug=false -Dquarkus.console.enabled=false -Dquarkus.analytics.disabled=true -Dquarkus.http.port=${port}`, reused outside CI. Needed when the app relies on Dev Services: the packaged jar runs the prod profile and cannot start without a configured broker or database (for the jar, `kafka.bootstrap.servers` must point at a broker).
 
-If the project sets `quarkus.http.port` for dev, `DEV_PORT` follows it. If the page `readyURL` names is renamed or deleted, `readyURL` points at another page route that answers 2xx.
+If the project sets `quarkus.http.port` for dev, `DEV_PORT` follows it. `E2E_PORT` overrides the port of either mode; the Scaffolder's `bin/matrix -j N` uses it to run several projects' suites at once. With hono-in-front, the browser talks to the Front server on `port` and `E2E_QUARKUS_PORT` moves the Quarkus behind it (`quarkusPort`, defaults 8090 for the jar and 8080 for dev; the Front server is on 3000 in dev). If the page `readyURL` names is renamed or deleted, `readyURL` points at another page route that answers 2xx.
 
 ## The config
 
@@ -56,14 +71,14 @@ const webServer =
 		? {
 				command:
 					`./mvnw -B -q package -DskipTests && ` +
-					`java -Dquarkus.http.port=${JAR_PORT} ${appFlags} -jar app-server/target/quarkus-app/quarkus-run.jar`,
+					`java -Dquarkus.http.port=${port} ${appFlags} -jar app-server/target/quarkus-app/quarkus-run.jar`,
 				reuseExistingServer: false,
 			}
 		: {
 				command:
 					`./mvnw -B -q install -DskipTests && ` +
 					`./mvnw -B quarkus:dev -pl app-server -Ddebug=false -Dquarkus.console.enabled=false ` +
-					`-Dquarkus.analytics.disabled=true ${appFlags}`,
+					`-Dquarkus.analytics.disabled=true -Dquarkus.http.port=${port} ${appFlags}`,
 				reuseExistingServer: !process.env.CI,
 			};
 

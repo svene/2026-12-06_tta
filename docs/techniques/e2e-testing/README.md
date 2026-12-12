@@ -138,7 +138,7 @@ The tta Scaffolder's playwright option and the playwright skill (decided in the 
 
 - both modes in one config, chosen by `E2E_SERVER`, with `server.ts` holding the ports and the readiness URL;
 - the default: the jar, or dev mode when the app has Kafka, whose broker comes from Dev Services;
-- the jar on port 8089 instead of 8080, so a running dev server is left alone;
+- the jar on port 8089 instead of 8080, so a running dev server is left alone; later (tta 0.16) `E2E_PORT` to move either mode's port, so suites of several projects run at once;
 - `./mvnw -B` instead of `mvn`, and no separate bundle build, since htmx + Hono's bundle builds inside the Maven package;
 - no retries anywhere; screenshot and trace on failure; Chromium only; no HTML reporter;
 - exact versions for `@playwright/test` and `@types/node` (both sources used `^` ranges);
