@@ -123,15 +123,15 @@ A URL the user navigates to, bookmarks and reloads, which answers a whole page: 
 _Avoid_: route (unqualified), page route
 
 **Page table**:
-The mapping from each Page URL to the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it.
+The mapping from each Page URL to the page's title and the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it; with browser rendering the shell reads it.
 _Avoid_: route table (that one maps route names to templates), sitemap
 
 **Default page**:
-The page an HTML UI shows for `/`. With a Front server it is the first entry of the Page table, by rule, and `/` redirects to its Page URL. With browser rendering it is the page the shell loads into its main area.
+The page an HTML UI shows for `/`: the first entry of the Page table, by rule. `/` redirects to its Page URL, with a Front server and with browser rendering alike.
 _Avoid_: home page, start page
 
 **Menu**:
-The navigation bar of an HTML UI, one entry per page, the Default page first. With a Front server it is drawn from the Page table, in the table's order, and an entry pushes its Page URL. With browser rendering it is written in the shell, and an entry swaps the main area without pushing a URL.
+The navigation bar of an HTML UI, one entry per page, the Default page first, drawn from the Page table in the table's order. Each entry is a link to its Page URL; whether htmx loads it in place or the browser loads it as a plain page is the project's choice.
 _Avoid_: nav, navigation bar (in prose)
 
 **Bundle version**:
