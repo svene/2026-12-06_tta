@@ -203,7 +203,7 @@ flowchart TD
 
 ## Still to find out
 
-Before any of these becomes a rule of a Technique:
+Before any of these becomes a rule of a Technique (each has a ticket on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)):
 
 - **hx-sync under a burst**:
   - Which strategy, on a list that fetches again on each event, ends on the newest answer every time?
