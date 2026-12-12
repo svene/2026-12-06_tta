@@ -68,6 +68,10 @@ Playwright without the lock ([svene/2026-11-29_tta-scaffolder#21](https://github
 - Considered: a container per state. It would isolate ports and files too, but Kafka needs the host's Docker socket (Dev Services start the broker), the caches must be mounted to avoid downloads, and an image (JDKs, Node, Chromium) must be kept in step with CI. It removes the lock, not the CPU limit, so it brings no more than the fix above. Worth it only if the same image locally and in CI becomes a goal of its own.
 - Dropped for now: planted cases that run only the step they target (for example only the ArchitectureTest) instead of a full `./mvnw verify`. By the CI logs it saves about 10 of 24 min of planted cases, at the cost of a target in each of the 78 `expect` files, and the TypeScript cases already fail fast.
 
+## This repo
+
+- **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
+
 ## Source repos
 
 Pointing them here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)) and Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)):
