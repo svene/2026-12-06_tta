@@ -1,0 +1,170 @@
+<!doctype html>
+<!-- PROTOTYPE (throwaway, map #22 ticket #24 "Catch-up on reopen"). Not production code. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: SSE catch-up on reopen</title>
+<script src="/htmx.js"></script>
+<script>htmx.config.mode = "cors"; // the variants fetch from other ports</script>
+<script src="/hx-sse.js"></script>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1.5rem; max-width: 1200px; }
+  .banner { background: #fde68a; padding: .4rem .8rem; border-radius: 4px; }
+  table { border-collapse: collapse; margin: .8rem 0; }
+  th, td { border: 1px solid #ccc; padding: .3rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; }
+  .ok { background: #dcfce7; } .stale { background: #fee2e2; } .dead { background: #e5e7eb; }
+  .tabs button { margin-right: .3rem; } .tabs button.on { font-weight: bold; }
+  #story { background: #f9fafb; padding: .6rem .8rem; border-left: 3px solid #999; margin: .6rem 0; min-height: 3em; }
+  #log { font: 12px monospace; white-space: pre; background: #111; color: #ddd; padding: .5rem; max-height: 14em; overflow: auto; }
+  code { background: #f3f4f6; padding: 0 .2rem; }
+  #panels { display: none; }
+</style>
+</head>
+<body>
+<p class="banner">PROTOTYPE (throwaway): when the event channel reopens, how does each component catch up on the events it missed?</p>
+
+<p>Server: <b id="srv">?</b>. Each row is one page (one way to catch up) with two components that fetch again on
+<code>OrderReceived</code>: the order list and the open-order count. Green: the component shows the newest state.
+Red: it shows an older one and stays so until the next event.</p>
+
+<div class="tabs" id="tabs"></div>
+<div id="story"></div>
+<p>
+  <button onclick="cmd('/add')">Add an order</button>
+  <button onclick="cmd('/drop')">Drop the channels (network blip)</button>
+  <button onclick="cmd('/outage?ms=4000')">Network down 4 s</button>
+  <button onclick="cmd('/outage?ms=4000&restart=1')">Server restart 4 s</button>
+  <button onclick="cmd('/outage?ms=4000&mode=503')">Proxy answers 503 for 4 s</button>
+  <button onclick="reload()">Reload all pages (stream opens 1.5 s late)</button>
+  <label><input type="checkbox" id="auto" onchange="autoAdd()"> add an order every 2 s</label>
+  <button onclick="reset()">Reset</button>
+</p>
+<table id="results"></table>
+<div id="log"></div>
+<div id="panels"></div>
+
+<script>
+// The variants. In a real page "root" is document.body; here each variant has its own root, port and channel.
+const VARIANTS = [
+  { key: "none", port: 8041, title: "No catch-up (the Scaffolder today)",
+    how: "EventSource fires each message as an event on the root. Nothing happens when it reopens." },
+  { key: "a-es", port: 8042, title: "A: one ChannelOpened event, EventSource",
+    how: "ui-events.js also fires <code>ChannelOpened</code> on the root on every <code>open</code> (first and later). Each component lists it: <code>hx-trigger=\"OrderReceived from:body, ChannelOpened from:body\"</code>." },
+  { key: "a-sse", port: 8043, title: "A: one ChannelOpened event, hx-sse",
+    how: "hx-sse holds the channel. One listener turns <code>htmx:sse:after:connection</code> into <code>ChannelOpened</code> on the root; components as in the row above." },
+  { key: "b-sse", port: 8044, title: "B: each component listens for the connection itself, hx-sse",
+    how: "No page-wide event. Each component names the extension's event: <code>hx-trigger=\"OrderReceived from:#ch, htmx:sse:after:connection from:#ch\"</code>." },
+  { key: "c-es", port: 8045, title: "C: the server replays what was missed (Last-Event-ID), EventSource",
+    how: "Every event carries an id. On a reconnect the browser sends <code>Last-Event-ID</code> and the server sends again the events after it, from an in-memory buffer." },
+];
+const SRV = "http://localhost:8040";
+const stats = {};
+let sources = {};
+
+function components(v, extraTrigger, from) {
+  // Two components per page, each fetching again on the events; hx-sync as #23 decided.
+  return ["orders", "count"].map((what) => `
+    <div id="${v.key}-${what}" hx-get="http://localhost:${v.port}/list?what=${what}" hx-sync="this:queue last"
+         hx-trigger="load, OrderReceived from:${from}${extraTrigger ? ", " + extraTrigger : ""}">…</div>`).join("");
+}
+
+function build() {
+  for (const es of Object.values(sources)) es.close();
+  sources = {};
+  const root = document.getElementById("panels");
+  root.innerHTML = "";
+  const delay = window.__delay || 0;
+  for (const v of VARIANTS) {
+    stats[v.key] = { opens: 0, events: 0, fetches: 0, state: "connecting" };
+    const div = document.createElement("div");
+    div.id = "root-" + v.key;
+    const base = `http://localhost:${v.port}/events?who=${v.key}&delay=${delay}`;
+    if (v.key === "none" || v.key === "a-es" || v.key === "c-es") {
+      div.innerHTML = components(v, v.key === "a-es" ? `ChannelOpened from:#root-${v.key}` : "", `#root-${v.key}`);
+      root.appendChild(div);
+      // As the Scaffolder's js/ui-events.js: each message's data is an event name, fired on the root.
+      const es = new EventSource(base + (v.key === "c-es" ? "&replay=1" : ""));
+      es.addEventListener("message", (e) => { stats[v.key].events++; div.dispatchEvent(new CustomEvent(e.data, { bubbles: true })); });
+      es.addEventListener("open", () => {
+        stats[v.key].opens++; stats[v.key].state = "open";
+        if (v.key === "a-es") div.dispatchEvent(new CustomEvent("ChannelOpened", { bubbles: true }));
+      });
+      es.addEventListener("error", () => { stats[v.key].state = es.readyState === 2 ? "CLOSED for good" : "reconnecting"; });
+      sources[v.key] = es;
+    } else {
+      // hx-sse: the channel element fires each named message (event: OrderReceived) on itself.
+      const ch = `#ch-${v.key}`;
+      div.innerHTML = `<div id="ch-${v.key}" hx-sse:connect="${base}&named=1"></div>` +
+        components(v, v.key === "a-sse" ? `ChannelOpened from:#root-${v.key}` : `htmx:sse:after:connection from:${ch}`, ch);
+      root.appendChild(div);
+      const chEl = div.querySelector(ch);
+      chEl.addEventListener("OrderReceived", () => stats[v.key].events++);
+      chEl.addEventListener("htmx:sse:after:connection", () => {
+        stats[v.key].opens++; stats[v.key].state = "open";
+        if (v.key === "a-sse") div.dispatchEvent(new CustomEvent("ChannelOpened", { bubbles: true }));
+      });
+      chEl.addEventListener("htmx:sse:error", () => stats[v.key].state = "reconnecting");
+      chEl.addEventListener("htmx:sse:close", (e) => stats[v.key].state = "closed: " + e.detail.reason);
+    }
+    div.addEventListener("htmx:before:request", (e) => { if (!e.target.id.startsWith("ch-")) stats[v.key].fetches++; });
+    htmx.process(div);
+  }
+}
+
+let server = { version: 0, log: [] };
+async function poll() {
+  try { server = await (await fetch(SRV + "/state")).json(); } catch {}
+  document.getElementById("srv").textContent = `${server.version} orders, ${server.clients} channels open${server.down ? ", DOWN" : ""}, replay buffer ${server.buffered} events`;
+  const cell = (key, what) => {
+    const span = document.querySelector(`#${key}-${what} .v`);
+    const v = span ? +span.dataset.v : -1;
+    return `<td class="${v === server.version ? "ok" : "stale"}">${span ? span.textContent : "…"}</td>`;
+  };
+  document.getElementById("results").innerHTML =
+    `<tr><th>page</th><th>how it catches up</th><th>channel</th><th>opens</th><th>events</th><th>fetches</th><th>order list</th><th>count</th></tr>` +
+    VARIANTS.map((v) => { const s = stats[v.key];
+      return `<tr><td><b>${v.title}</b></td><td>${v.how}</td><td class="${/CLOSED|closed/.test(s.state) ? "dead" : ""}">${s.state}</td><td>${s.opens}</td><td>${s.events}</td><td>${s.fetches}</td>${cell(v.key, "orders")}${cell(v.key, "count")}</tr>`; }).join("");
+  document.getElementById("log").textContent = server.log.join("\n");
+  document.getElementById("status").textContent = window.__status || "";
+}
+
+async function cmd(path) { await fetch(SRV + path, { method: "POST" }); poll(); }
+let autoTimer;
+function autoAdd() { clearInterval(autoTimer); if (document.getElementById("auto").checked) autoTimer = setInterval(() => cmd("/add"), 2000); }
+async function reset() { await cmd("/reset"); window.__delay = 0; build(); }
+async function reload() { window.__delay = 1500; build(); window.__delay = 0; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Guided scenarios: each runs a few steps, then shows which pages ended on the newest state.
+const SCENARIOS = {
+  blip: { title: "Network blip", text: "The channels drop. An order arrives 200 ms later, before any page has reconnected.",
+    run: async () => { await cmd("/drop"); await sleep(200); await cmd("/add"); await sleep(3500); } },
+  outage: { title: "Network down 4 s", text: "The network is down 4 s. Two orders arrive meanwhile. The pages reconnect when it is back.",
+    run: async () => { await cmd("/outage?ms=4000"); await sleep(1000); await cmd("/add"); await sleep(1000); await cmd("/add"); await sleep(10000); } },
+  restart: { title: "Server restart", text: "Three orders arrive. Then the server restarts (down 4 s) and loses what it held in memory, its event ids too. Two orders arrive meanwhile; Kafka keeps them, and the new server's consumer reads them on startup.",
+    run: async () => { for (let i = 0; i < 3; i++) { await cmd("/add"); await sleep(400); } await cmd("/outage?ms=4000&restart=1"); await sleep(1000); await cmd("/add"); await sleep(1000); await cmd("/add"); await sleep(10000); } },
+  proxy: { title: "Proxy answers 503", text: "Hono in front proxies the channel; while Quarkus restarts it answers 503. One order arrives meanwhile, another 4 s after the restart.",
+    run: async () => { await cmd("/outage?ms=4000&mode=503"); await sleep(1000); await cmd("/add"); await sleep(7000); await cmd("/add"); await sleep(2000); } },
+  pageload: { title: "Page load gap", text: "The page loads: the components fetch, the channel opens 1.5 s later. An order arrives in between.",
+    run: async () => { await reload(); await sleep(500); await cmd("/add"); await sleep(3500); } },
+  background: { title: "Background tab (by hand)", text: "Tick “add an order every 2 s”, switch to another browser tab for 10 s, come back. hx-sse closes its stream while the tab is hidden (pauseOnBackground) and reopens it when you return; EventSource stays open.",
+    run: null },
+};
+const tabs = document.getElementById("tabs");
+for (const [key, s] of Object.entries(SCENARIOS)) {
+  const b = document.createElement("button"); b.textContent = s.title;
+  b.onclick = () => { [...tabs.children].forEach((x) => x.classList.toggle("on", x === b)); document.getElementById("story").innerHTML = s.text + (s.run ? ` <button id="run" onclick="runScenario('${key}')">Run</button>` : "") + ` <span id="status"></span>`; };
+  tabs.appendChild(b);
+}
+async function runScenario(key) {
+  window.__status = "running…"; await reset(); await sleep(1500);
+  await SCENARIOS[key].run();
+  window.__status = "done"; poll();
+}
+tabs.children[0].click();
+build();
+setInterval(poll, 250);
+</script>
+</body>
+</html>
