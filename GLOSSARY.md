@@ -68,8 +68,12 @@ _Avoid_: common, shared, util
 The wire contracts the system's Receivers serve, one API per inbound Technology: for HTTP the requests and every response, errors included; for messaging the message shapes. A JSON API is one API, JSON view models are another. A Handler's public methods are not the API but the core's inbound port. See [Receivers are the API of the system](docs/architecture/README.md#receivers-are-the-api-of-the-system).
 _Avoid_: `*API` interface; API (for a Handler)
 
+**API description**:
+The document, written first, that a Technology module's API is held to: an OpenAPI spec, an Avro schema, an AsyncAPI document. Code is generated from it; what is generated depends on the format.
+_Avoid_: schema (for the whole document; OpenAPI and Avro use it for one message shape), spec (outside OpenAPI)
+
 **Contract**:
-An interface generated from a module's OpenAPI spec, one per tag, named `<Tag>Contract`. It fixes the paths, verbs, media types and parameters; the feature's Receiver implements it and declares none of them itself. It lives in the module's cross slice and is not a port of the core. See [OpenAPI](docs/techniques/openapi/README.md).
+An interface generated from a module's OpenAPI spec (its API description), one per tag, named `<Tag>Contract`. It fixes the paths, verbs, media types and parameters; the feature's Receiver implements it and declares none of them itself. It lives in the module's cross slice and is not a port of the core. See [OpenAPI](docs/techniques/openapi/README.md).
 _Avoid_: `*API` interface, server stub, port (for a Contract)
 
 **Contract test**:
