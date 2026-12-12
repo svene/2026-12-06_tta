@@ -6,7 +6,7 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 
 | Section | Destination |
 |---|---|
-| SKILL.md: The architecture (modules, packages, roles, renaming, rules, tests) | [architecture](../architecture/README.md), [Quarkus + Maven](../architecture/quarkus-maven.md), [coming from hexagonal](../architecture/coming-from-hexagonal.md). "A Handler calls … never another Handler": refined here to "never one in a feature slice" (see [FOLLOW-UPS](../../FOLLOW-UPS.md)) |
+| SKILL.md: The architecture (modules, packages, roles, renaming, rules, tests) | [architecture](../architecture/README.md), [Quarkus + Maven](../architecture/quarkus-maven.md), [coming from hexagonal](../architecture/coming-from-hexagonal.md). "A Handler calls … never another Handler": refined here to "never one in a feature slice" (see [HISTORY](../../HISTORY.md)) |
 | SKILL.md: Feature slices | [Quarkus + Maven: Adding a feature](../architecture/quarkus-maven.md#adding-a-feature) |
 | SKILL.md: Inputs, Precondition, A new Technology module | stay in the skill (scaffolder workflow) |
 | references/technology-module.md | [Quarkus + Maven: Adding a Technology module](../architecture/quarkus-maven.md#adding-a-technology-module) |
@@ -68,7 +68,7 @@ The skills keep how to apply and check TTA; this repo takes the definition. Fact
 | Term | Destination |
 |---|---|
 | Triptych architecture, Technology module | [glossary](../../GLOSSARY.md) ("Defined in detail by its Technique skill" now: defined here) |
-| Technique | [glossary: Technique](../../GLOSSARY.md#the-architecture), narrowed: TTA is the umbrella, not a Technique, and a Technology is not a Technique (see [FOLLOW-UPS](../../FOLLOW-UPS.md)) |
+| Technique | [glossary: Technique](../../GLOSSARY.md#the-architecture), narrowed: TTA is the umbrella, not a Technique, and a Technology is not a Technique (see [HISTORY](../../HISTORY.md)) |
 | tta (tta Scaffolder), Technique skill | [glossary: Tooling](../../GLOSSARY.md#tooling) |
 | ttaw, Reference render, Choices file, Technique Conformance Check, Source repo, Provenance note, Skill test, Fixture project | dropped: the skills' and the Scaffolder's own workflow; `./ttaw diff --add` is named where a Technique's Quarkus page mentions the Scaffolder |
 | the UI terms | [glossary: UI](../../GLOSSARY.md#ui) |

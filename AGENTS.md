@@ -9,4 +9,4 @@ This repo defines the Triptych architecture (TTA) and the Technologies and Techn
 - **Examples**: state concepts technology-neutral first, then how Quarkus + Maven realise them. The supermarket demo is an illustration, never the subject.
 - **Decisions**: a hard-to-reverse, surprising trade-off gets an ADR in `docs/adr/`.
 - **Diagrams**: Mermaid.
-- **Other repos** that must change because of this one: add them to [FOLLOW-UPS.md](FOLLOW-UPS.md).
+- **Other repos** that must change because of this one: add them to [FOLLOW-UPS.md](FOLLOW-UPS.md). It holds only what is still to do: move a done item to [HISTORY.md](HISTORY.md).
