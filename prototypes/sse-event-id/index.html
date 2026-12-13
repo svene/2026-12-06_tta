@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- PROTOTYPE (throwaway, map #22 ticket #39 "UI event with an id"). Not production code. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: UI event with an id</title>
+<script src="/htmx.js"></script>
+<script src="/hx-sse.js"></script>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1.5rem; }
+  .banner { background: #fde68a; padding: .4rem .8rem; border-radius: 4px; }
+  div[hx-get] { border: 1px solid #ccc; padding: .4rem; margin: .3rem 0; }
+  #log { font: 12px monospace; white-space: pre; background: #111; color: #ddd; padding: .5rem; }
+</style>
+</head>
+<body>
+<p class="banner">PROTOTYPE (throwaway): does a component that shows one order fetch again only on the UI event for that order?</p>
+<p>Variant: <b id="variant"></b> · <a href="?v=sseid">sseid</a> · <a href="?v=json">json</a> · <a href="?v=bridge">bridge</a></p>
+<p>
+  <button onclick="fetch('/emit?v='+v+'&id=4711')">OrderChanged 4711</button>
+  <button onclick="fetch('/emit?v='+v+'&id=4712')">OrderChanged 4712</button>
+  <button onclick="fetch('/emit?v='+v)">OrderChanged without id</button>
+  <button onclick="fetch('/emit?v='+v+'&event=OrderReceived&raw=OrderReceived')">OrderReceived, bare name as data</button>
+  <button onclick="fetch('/drop')">Drop the channel</button>
+</p>
+<div id="page"></div>
+<div id="log"></div>
+<script>
+const v = new URLSearchParams(location.search).get("v") ?? "sseid";
+document.getElementById("variant").textContent = v;
+const log = (s) => { document.getElementById("log").textContent += s + "\n"; (window.events ??= []).push(s); };
+
+// The filter each variant's components use.
+const filter = {
+  sseid:  (id) => `detail.id=='${id}'`,
+  json:   (id) => `JSON.parse(detail.data).id=='${id}'`,
+  bridge: (id) => `detail.id=='${id}'`,
+}[v];
+
+// One channel for the page (as GET /ui-events), two components that each show one order,
+// and a list that fetches again on every OrderChanged (no filter).
+document.getElementById("page").innerHTML = `
+  <div id="ch" hx-sse:connect="/ui-events?v=${v}"></div>
+  ${["4711", "4712"].map((id) => `
+  <div id="o${id}" hx-get="/order/${id}?v=${v}" hx-sync="this:queue last"
+       hx-trigger="load, OrderChanged[${filter(id)}] from:body">…</div>`).join("")}
+  <div id="list" hx-get="/order/list?v=${v}" hx-sync="this:queue last"
+       hx-trigger="load, OrderChanged from:body">…</div>`;
+
+// Log what each UI event carries when it reaches body.
+document.body.addEventListener("OrderChanged", (e) => log(`OrderChanged detail=${JSON.stringify({ id: e.detail?.id, data: e.detail?.data })}`));
+document.body.addEventListener("OrderReceived", (e) => log(`OrderReceived detail=${JSON.stringify({ id: e.detail?.id, data: e.detail?.data })}`));
+
+if (v === "bridge") {
+  // The bridge: one listener for the page. hx-sse would fire each named message on the channel
+  // element with {data, id}, where id is the SSE id field. Instead, fire the UI event on body with the
+  // parsed data as its detail, so components filter on detail.id. Data that is not JSON gives an empty detail.
+  document.addEventListener("htmx:sse:before:message", (e) => {
+    const m = e.detail.message;
+    if (!m.event) return;
+    e.preventDefault();
+    let detail = {};
+    try { detail = m.data ? JSON.parse(m.data) : {}; } catch { /* a bare name: no id */ }
+    if (typeof detail !== "object" || detail === null) detail = {};
+    htmx.trigger(document.body, m.event, detail);
+  });
+}
+// htmx 4 processes the inserted elements itself (a second htmx.process opened a second channel).
+</script>
+</body>
+</html>
