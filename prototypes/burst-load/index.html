@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE (throwaway, map #22 ticket #30 "Load: fetches per burst, debounce or not"). Not production code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: load of a burst of UI events</title>
+<script src="/htmx.js"></script>
+<script>htmx.config.mode = "cors"; // each page fetches from its own port</script>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1rem; }
+  .banner { background: #fde68a; padding: .4rem .8rem; border-radius: 4px; }
+  table { border-collapse: collapse; margin-top: .5rem; }
+  th, td { border: 1px solid #cbd5e1; padding: .3rem .6rem; text-align: right; }
+  th:first-child, td:first-child, td:nth-child(2) { text-align: left; }
+  #pages div { display: inline-block; width: 3.2em; font-size: 11px; border: 1px solid #e2e8f0; margin: 1px; }
+</style>
+</head>
+<body>
+<p class="banner"><b>PROTOTYPE</b>: <span id="np">30</span> open pages, each with one list that fetches again on
+<code>OrderReceived from:body</code> with <code>hx-sync="this:queue last"</code>. Each variant adds another modifier.
+Before each event the server's version goes up by one; a fetch reads it when it starts and answers after 150–300 ms.
+htmx 4.0.2, unchanged. Press <b>Run all</b> (about a minute).</p>
+<label>pages <input type="number" id="pages-n" value="30" min="1" max="40"></label>
+<button id="runall">Run all</button> <span id="status">idle</span>
+<table>
+  <thead><tr><th>scenario</th><th>modifier</th><th>events</th><th>fetches</th><th>per page</th><th>peak in flight</th>
+    <th>peak fetches / s</th><th>lag median ms</th><th>lag max ms</th><th>all on newest after last event ms</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="pages"></div>
+
+<script>
+const MODIFIERS = ["", "delay:200ms", "throttle:500ms", "throttle:1s"];
+const SCENARIOS = {
+  single:    { n: 1,  every: 0 },    // one event
+  trickle:   { n: 10, every: 400 },  // a busy record, events slower than a fetch
+  burst:     { n: 20, every: 20 },   // a batch: 20 events in 0.4 s
+  sustained: { n: 60, every: 80 },   // a stream: 60 events in about 5 s
+};
+const MIN = 150, MAX = 300;
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// One run: P pages, one modifier, one scenario. Returns the measures.
+async function run(scenario, modifier, P) {
+  await fetch("/reset", { method: "POST" });
+  const { n, every } = SCENARIOS[scenario];
+  $("pages").innerHTML = Array.from({ length: P }, (_, i) =>
+    `<div id="p${i}" hx-get="http://localhost:${8100 + i}/list?min=${MIN}&max=${MAX}"
+      hx-trigger="OrderReceived from:body ${modifier}" hx-sync="this:queue last">v0</div>`).join("");
+  let inflight = 0, peak = 0, fetches = [], lastActivity = 0;
+  const swaps = Array.from({ length: P }, () => []); // [time, version]
+  for (let i = 0; i < P; i++) {
+    const el = $(`p${i}`);
+    el.addEventListener("htmx:before:request", () => { inflight++; peak = Math.max(peak, inflight); fetches.push(performance.now()); lastActivity = performance.now(); });
+    el.addEventListener("htmx:finally:request", () => { inflight--; lastActivity = performance.now(); });
+    el.addEventListener("htmx:after:swap", () => swaps[i].push([performance.now(), +el.querySelector(".v").dataset.v]));
+  }
+  htmx.process($("pages"));
+  await sleep(100);
+  const bumps = []; // time of each event; event k makes version k+1
+  for (let k = 0; k < n; k++) {
+    await fetch("/bump", { method: "POST" });
+    bumps.push(performance.now());
+    document.body.dispatchEvent(new CustomEvent("OrderReceived"));
+    if (every) await sleep(every);
+  }
+  lastActivity = performance.now();
+  while (performance.now() - lastActivity < 1500 || inflight) await sleep(100);
+
+  // lag: for each event and page, time until the page first shows a version with that event in it
+  const lags = []; let unseen = 0;
+  for (let p = 0; p < P; p++) for (let k = 0; k < n; k++) {
+    const s = swaps[p].find(([, v]) => v >= k + 1);
+    if (s) lags.push(s[0] - bumps[k]); else unseen++;
+  }
+  lags.sort((a, b) => a - b);
+  const lastEvent = bumps[n - 1];
+  const settle = Math.max(...swaps.map((sw) => (sw.find(([, v]) => v === n) ?? [NaN])[0] - lastEvent));
+  let perSec = 0; // most fetches that started within any one second
+  for (let i = 0, j = 0; i < fetches.length; i++) { while (fetches[i] - fetches[j] > 1000) j++; perSec = Math.max(perSec, i - j + 1); }
+  return { scenario, modifier: modifier || "(none)", events: n, fetches: fetches.length, perPage: +(fetches.length / P).toFixed(1),
+    peak, perSec, lagMedian: Math.round(lags[lags.length >> 1]), lagMax: Math.round(lags[lags.length - 1]),
+    settle: Math.round(settle), unseen };
+}
+
+async function runAll(P = +$("pages-n").value) {
+  $("np").textContent = P; $("rows").innerHTML = "";
+  const results = [];
+  for (const s of Object.keys(SCENARIOS)) for (const m of MODIFIERS) {
+    $("status").textContent = `running ${s} ${m || "(none)"}…`;
+    const r = await run(s, m, P); results.push(r);
+    $("rows").insertAdjacentHTML("beforeend", `<tr><td>${r.scenario}</td><td><code>${r.modifier}</code></td><td>${r.events}</td>
+      <td>${r.fetches}</td><td>${r.perPage}</td><td>${r.peak}</td><td>${r.perSec}</td><td>${r.lagMedian}</td><td>${r.lagMax}</td>
+      <td>${isNaN(r.settle) ? "never" : r.settle}</td></tr>`);
+  }
+  $("status").textContent = "done";
+  return results;
+}
+$("runall").onclick = () => runAll();
+</script>
+</body>
+</html>
