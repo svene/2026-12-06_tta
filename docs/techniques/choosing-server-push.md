@@ -94,11 +94,15 @@ The push carries the HTML to swap, for example an out-of-band fragment.
 
 ### Content: Envelopes
 
-The push carries Envelopes, which the UI renders as it does a fetch answer.
+The push carries Envelopes, which the UI renders as it does a fetch answer. Both UIs were tried ([#26](https://github.com/svene/2026-12-06_tta/issues/26)).
 
 - **Ordering, load, security**: the same as for HTML.
-- **htmx + Hono**: the browser extension would render a pushed Envelope the way it renders a fetched one. hx-sse swaps a message's data as HTML, so the extension would have to catch the message first (`htmx:sse:before:message`). Not tried.
-- **Hono in front**: the Front server would have to read the stream, render each Envelope, and stream HTML on. That would be a fourth handler next to the three generic ones, and it would break the pass-through rule. Not tried.
+- **htmx + Hono**: the hono extension renders a pushed Envelope in its hook for `htmx:sse:before:message`. The hook takes an unnamed message whose data is an Envelope, renders it with the Component route's template, and puts the HTML in the message's data; hx-sse then swaps it. A named message stays a UI event, and data that is not JSON passes untouched.
+  - **Keep `text/event-stream` in Accept.** hx-sse adds `, text/event-stream` to the Accept header of every request. An extension that sets Accept must keep it, or the SSE connect gets a `406`. The hono extension overwrote it.
+- **Hono in front**: the generic pass-through renders. When an answer is `2xx` and `text/event-stream`, it reads the stream message by message, renders the data of each unnamed message that is an Envelope, and writes the HTML as `data:` lines. `id:`, `retry:`, comments and named messages pass unchanged. There is no fourth handler: the pass-through stays generic. If this is adopted, an event stream becomes the one answer it changes, an exception to the rule that it passes answers on unchanged ([Hono in front](hono-in-front/README.md#pass-through)). When the browser leaves, the Front server cancels the upstream stream.
+- **A message that fails to render** is skipped, and the stream goes on. htmx + Hono logs it in the console and shows the error banner; the Front server logs it in its own log and sends nothing. Without the catch, an error thrown in the hook escapes hx-sse's read loop (htmx 4.0.2 calls extension hooks without a `try`), so every bad message ends the stream and causes a reconnect.
+- **Targets**: one stream per component is the default; its messages swap into the element that opened the stream. A pushed Envelope may name a `target`, an element id. The renderer then wraps the HTML in `<hx-partial hx-target="#<target>" hx-swap="innerHTML">`, so one stream updates several components. htmx 4 swaps partials in an SSE message even when the element that opened the stream has `hx-swap="none"`.
+- **Latency**: with a message every 500 ms, a message reached the page in 2 to 11 ms with htmx + Hono and in 2 to 5 ms through the Front server, after a first message of about 140 ms in both (localhost, 8 messages each).
 
 ### Scoped to one request
 
@@ -229,7 +233,7 @@ Accept:
 
 - the ordering problem for anything that a fetch can also change;
 - rendering for each connection's user;
-- for htmx + Hono and Hono in front, rendering that is still undesigned (see [Content: Envelopes](#content-envelopes));
+- for htmx + Hono, a hook in the hono extension, and for Hono in front, a pass-through that renders event streams (see [Content: Envelopes](#content-envelopes));
 - a departure from the rule that an Action answers nothing to render.
 
 ### WebSocket
@@ -266,7 +270,6 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - **Push to the page that asked**: decided in principle ([#38](https://github.com/svene/2026-12-06_tta/issues/38), analysis in [research/push-audiences.md](https://github.com/svene/2026-12-06_tta/blob/research/push-audiences/research/push-audiences.md)). It does not go to the one page that asked. An Action's later result is state: the server stores it, and a UI event signals the change to the user (all tabs and devices), or to the session when there is no login. Who a push reaches is given by identity, by tenant, role or user, on the one channel `GET /ui-events`. A component that shows one record filters by the id the UI event carries: `hx-trigger="OrderChanged[detail.id=='4711'] from:body"`. The id travels in the event's data and reaches the component through a small extension (see [Only the component that shows it](#signal-a-ui-event-components-fetch-again), [#39](https://github.com/svene/2026-12-06_tta/issues/39)). Which values the Technique and the Scaffolder pick on the four axes (delivery, audience, payload, durability) is [#31](https://github.com/svene/2026-12-06_tta/issues/31). Today every message reaches every open page.
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
 - **Session expiry with OIDC**: whether a reconnect after expiry backs off on the cross-origin redirect, as expected, instead of looping (see [Session expiry](#session-expiry)).
-- **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
 - **hx-multipart as a channel**: `hx-multipart:connect` holding `GET /ui-events` open like hx-sse, its reconnect with `HX-Last-Part-ID`, and `htmx:multipart:after:connection` firing `ChannelOpened` in `hx-ui-events`. Not tried; its reconnect checks the Content-Type, so unlike hx-sse it should not loop on a login page (see [Session expiry](#session-expiry)).
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
 
@@ -291,3 +294,4 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
 - MichaelWest22, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
 - The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575.
+- The Envelope push prototype (2026-12-13, branch [prototype/envelope-push](https://github.com/svene/2026-12-06_tta/tree/prototype/envelope-push/prototypes/envelope-push) @ 6f61f6c; two throwaway projects from the tta Scaffolder 0.17.0, htmx-hono and hono-in-front; htmx 4.0.2 with hx-sse, Quarkus SSE as `Multi` with `@RestStreamElementType(APPLICATION_JSON)`, Chromium): the hook in the hono extension, the Accept header, the rendering pass-through, a failing render, targets with hx-partial, lag and stream closing.
