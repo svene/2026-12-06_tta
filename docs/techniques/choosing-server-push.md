@@ -126,11 +126,11 @@ Points marked *not confirmed* are inferred and have not been verified.
 |---|---|---|---|---|---|
 | Direction | browser asks | server → browser | both ways | server → browser | |
 | htmx 4 | ✓ core: `hx-trigger="every 10s"` | ✓ extension `hx-sse` ① | ✓ extension `hx-ws` | ✓ extension `hx-multipart` ① | ① fetch-based, not `EventSource`: any method, any headers |
-| Per-message steering | ✗ | ~ `data:` swaps into the element's target; `event: x` fires a DOM event | ~ JSON `{content, target, swap, select}` | ✓ each part has its own `HX-Target`, `HX-Swap`, `HX-Trigger`, … | |
-| Quarkus | ✓ any GET | ✓ ② | ✓ websockets-next | ~ hand-written: a `Multi<byte[]>` that writes its own boundaries ([the multistream demo](#sources)) | ② `Multi<T>` with `@RestStreamElementType`, `Sse.newBroadcaster()`, or a Vert.x route as today |
+| Per-message steering | ✗ | ~ `data:` swaps into the element's target; `event: x` fires a DOM event | ~ JSON `{content, target, swap, select}` | ✓ each part has its own `HX-Target`, `HX-Swap`, `HX-Trigger`, …; in htmx 4.0.2 a JSON `HX-Trigger` needs a workaround ([htmx bugs found](../upstream/htmx-bugs.md)) | |
+| Quarkus | ✓ any GET | ✓ ② | ✓ websockets-next | ~ hand-written: a helper of about 80 lines writes the boundaries into a `Multi<byte[]>` ([Streamed multipart in Quarkus](#streamed-multipart-in-quarkus)) | ② `Multi<T>` with `@RestStreamElementType`, `Sse.newBroadcaster()`, or a Vert.x route as today |
 | Reconnect | — | ✓ ③; `Last-Event-ID` | ~ ③, but only on close codes 1001, 1005, 1006, 1011–1014 | ✓ ③; `HX-Last-Part-ID` | ③ 500 ms, doubling to 60 s, with jitter, unlimited attempts; paused while the tab is hidden |
 | Resume after a gap | — | ~ the server must keep and replay events by id; replays are not deduplicated; lost on a restart | ✗ none built in | ~ like SSE, by part id | catch-up by fetching again on every opening works with all of them; TTA's rule for signals ([Catch up after a gap](#signal-a-ui-event-components-fetch-again)) |
-| Heartbeat | — | ~ comment lines the server writes; Quarkus has none built in | ~ server ping: `auto-ping-interval`, off by default; no client ping | ~ none defined; an empty part would have to do (*not confirmed*) | see [Keep-alive and proxies](#keep-alive-and-proxies) |
+| Heartbeat | — | ~ comment lines the server writes; Quarkus has none built in | ~ server ping: `auto-ping-interval`, off by default; no client ping | ~ none defined; an empty part with `HX-Reswap: none`, written by the helper | see [Keep-alive and proxies](#keep-alive-and-proxies) |
 | Connections per browser | ✓ none held | ~ ④ | ✓ its own connection (*not confirmed*) | ~ ④ | ④ HTTP/1.1: six per host, shared by all tabs; HTTP/2: about 100 streams on one connection |
 | Through the Front server | ✓ | ✓ streams chunk by chunk ⑤ | ✗ a `fetch` pass-through cannot carry an upgrade ⑥ | ✓ ⑤ | ⑤ @hono/node-server pipes the body with backpressure and cancels upstream when the browser leaves; Node's `fetch` gives up after 300 s without a chunk<br>⑥ needs an upgrade handler that pipes sockets, or an Ingress rule that sends the path straight to the system |
 | Security | ✓ ⑦ | ~ ⑦, checked once, when the stream opens | ~ identity from the upgrade request, for the whole connection; with OIDC, closed when the token expires; check `Origin` | ~ like SSE | ⑦ an ordinary request; Quarkus does not end an open stream when the session expires, so the server ends it after at most the session timeout ([Session expiry](#session-expiry)) |
@@ -152,6 +152,21 @@ Every hop between the browser and the system has its own idle limit, and a long-
 - **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself.
 
 A heartbeat every 30 s or so keeps all of these open: the shortest idle limit is 60 s. Envoy Gateway's request timeout is not an idle limit and must be turned off. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
+
+### Streamed multipart in Quarkus
+
+A [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/hx-multipart/prototypes/hx-multipart) on Quarkus 3.40 and htmx 4.0.2, starting from [the multistream demo](#sources), tried a small helper for `multipart/mixed` against hx-multipart ([hx-multipart in Quarkus](https://github.com/svene/2026-12-06_tta/issues/25)). The helper is about 80 lines: `Part.html(…)`, `Part.event(name, json)`, `Part.heartbeat()` and `.with(header, value)` build parts, and `stream(parts, heartbeat)` turns a `Multi<Part>` into the `Multi<byte[]>` of a resource method with `@Produces("multipart/mixed; boundary=…")`.
+
+- **Framing.** hx-multipart parses a part only once the next delimiter (`CRLF--boundary`) or its `Content-Length` has arrived. The demo writes the delimiter at the start of each part, so every part waited for the next one: it was swapped 1.5 s late, the whole gap between parts. Writing the delimiter right after each part, or a `Content-Length`, swapped every part 1–4 ms after the server wrote it.
+- **Event-only part.** A part with `HX-Trigger: {"OrderChanged":{"id":"4711"}}`, `HX-Reswap: none` and an empty body fires the event on the element that opened the stream, with the object as `detail`; it bubbles to `body`, so `hx-trigger="OrderChanged[detail.id=='4711'] from:body"` fetched only the matching component. In htmx 4.0.2 this needs a workaround: a JSON `HX-Trigger` or `HX-Location` in a part throws and ends the stream, because the build hides the parser hx-multipart calls ([htmx bugs found](../upstream/htmx-bugs.md), entry 1). A plain `HX-Trigger: OrderChanged` works, but loses the id.
+- **Heartbeat.** A part with an empty body and `HX-Reswap: none` passes without any effect on the page.
+- **Request side.** Multipart on the request does not help push. A `multipart/form-data` body is one finished upload, and a streamed `fetch` body is half duplex: the browser gives the page the response only after the request body has ended, so one request cannot carry events up and pushes down at once. An Action's own answer may be `multipart/mixed`; that is the response side again ([Scoped to one request](#scoped-to-one-request)).
+
+**The rules:**
+
+- **The helper writes the delimiter right after each part**, and the closing `--` at the end, so a part is swapped as soon as it is written. It writes no `Content-Length`, so a part needs no byte counting.
+- **An event-only part** is `HX-Trigger` with a JSON object, `{"<UI event>": {"id": …}}`, plus `HX-Reswap: none` and an empty body. It carries the id as an SSE UI event does ([Only the component that shows it](#signal-a-ui-event-components-fetch-again)). Until htmx is fixed, the `hx-ui-events` extension bridges the parser (`htmx.__HCON ??= api.HCON` in its `init`); the line does nothing once htmx exposes it.
+- **A heartbeat** is an empty part with `HX-Reswap: none`, at the same interval as the SSE heartbeat ([Keep-alive and proxies](#keep-alive-and-proxies)). The helper sends it and stops it when the last part is written.
 
 ### Session expiry
 
@@ -252,13 +267,14 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
 - **Session expiry with OIDC**: whether a reconnect after expiry backs off on the cross-origin redirect, as expected, instead of looping (see [Session expiry](#session-expiry)).
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
-- **hx-multipart in Quarkus**: a small helper for the boundaries; an event-only part (`HX-Trigger` with `HX-Reswap: none`); a heartbeat.
+- **hx-multipart as a channel**: `hx-multipart:connect` holding `GET /ui-events` open like hx-sse, its reconnect with `HX-Last-Part-ID`, and `htmx:multipart:after:connection` firing `ChannelOpened` in `hx-ui-events`. Not tried; its reconnect checks the Content-Type, so unlike hx-sse it should not loop on a login page (see [Session expiry](#session-expiry)).
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
 
 ## Sources
 
 - José Valim, [WebSockets vs. SSE should be about ordering and correctness](https://dashbit.co/blog/websockets-vs-sse), Dashbit, 2026-08-25: the ordering problem and its five remedies.
 - [svene/2026-08-02_quarkus-multistream-mixed-response](https://github.com/svene/2026-08-02_quarkus-multistream-mixed-response/tree/6c38826d3584a13469e21c5332f27b2cff93ea35) @ 6c38826: Quarkus 3.15.1 streams a `multipart/mixed` answer as `Multi<byte[]>` of Qute-rendered parts, which htmx 4's `hx-multipart` swaps one by one; `MultipartMixedResourceStreamingTest` checks that the answer streams.
+- [htmx bugs found](../upstream/htmx-bugs.md): bugs in htmx 4.0.2 that the prototypes ran into, with workarounds and fix proposals; none reported upstream.
 - htmx 4.0.2:
   - `src/htmx.js`: the core buffers the answer; `__determineSyncStrategy`;
   - `src/ext/hx-sse.js` (`htmx:sse:after:connection`, its reconnect and `pauseOnBackground`), `hx-ws.js` and `hx-multipart.js`;
