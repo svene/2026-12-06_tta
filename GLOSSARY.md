@@ -107,7 +107,7 @@ A request from the UI that changes state, sent to its own URL rather than to a C
 _Avoid_: command, form post (for the general case), mutation endpoint
 
 **UI event**:
-A named signal an Action or the server sends to the browser, on which the components showing the changed data fetch their Component route again.
+A named signal an Action or the server sends to the browser, optionally with the id of the changed record, on which the components showing the changed data fetch their Component route again. A component that shows one record fetches only on the UI events with its id.
 _Avoid_: domain event (for this kind), trigger
 
 **Push channel**:
