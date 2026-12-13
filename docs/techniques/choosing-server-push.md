@@ -27,8 +27,9 @@ The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEve
 - it sends no heartbeat, so a proxy timeout cuts an idle stream (see [Keep-alive](#keep-alive-and-proxies));
 - it does not catch up after a reconnect, and its plain `EventSource` stops for good when a reconnect gets an error status (see [Catch up after a gap](#signal-a-ui-event-components-fetch-again));
 - it leaves `hx-sync` at its default instead of `this:queue last` (see [The last fetch wins](#signal-a-ui-event-components-fetch-again));
-- its Kafka group id is the default, so it reaches only one replica's pages (see [Fan-out across replicas](#fan-out-across-replicas)).
-- its UI events carry a bare name and no id, fired by a page script instead of the `hx-ui-events` extension (see [Only the component that shows it](#signal-a-ui-event-components-fetch-again)).
+- its Kafka group id is the default, so it reaches only one replica's pages (see [Fan-out across replicas](#fan-out-across-replicas));
+- its UI events carry a bare name and no id, fired by a page script instead of the `hx-ui-events` extension (see [Only the component that shows it](#signal-a-ui-event-components-fetch-again));
+- where a project adds a login, its stream outlives the session, and htmx requests get the login redirect instead of a 401 (see [Session expiry](#session-expiry)).
 
 ## What the push carries
 
@@ -132,7 +133,7 @@ Points marked *not confirmed* are inferred and have not been verified.
 | Heartbeat | — | ~ comment lines the server writes; Quarkus has none built in | ~ server ping: `auto-ping-interval`, off by default; no client ping | ~ none defined; an empty part would have to do (*not confirmed*) | see [Keep-alive and proxies](#keep-alive-and-proxies) |
 | Connections per browser | ✓ none held | ~ ④ | ✓ its own connection (*not confirmed*) | ~ ④ | ④ HTTP/1.1: six per host, shared by all tabs; HTTP/2: about 100 streams on one connection |
 | Through the Front server | ✓ | ✓ streams chunk by chunk ⑤ | ✗ a `fetch` pass-through cannot carry an upgrade ⑥ | ✓ ⑤ | ⑤ @hono/node-server pipes the body with backpressure and cancels upstream when the browser leaves; Node's `fetch` gives up after 300 s without a chunk<br>⑥ needs an upgrade handler that pipes sockets, or an Ingress rule that sends the path straight to the system |
-| Security | ✓ ⑦ | ~ ⑦, checked once, when the stream opens | ~ identity from the upgrade request, for the whole connection; with OIDC, closed when the token expires; check `Origin` | ~ like SSE | ⑦ an ordinary request; whether Quarkus ends an SSE stream when the session expires is not confirmed |
+| Security | ✓ ⑦ | ~ ⑦, checked once, when the stream opens | ~ identity from the upgrade request, for the whole connection; with OIDC, closed when the token expires; check `Origin` | ~ like SSE | ⑦ an ordinary request; Quarkus does not end an open stream when the session expires, so the server ends it after at most the session timeout ([Session expiry](#session-expiry)) |
 | Testing | ✓ plain HTTP | ✓ plain HTTP client reads the stream | ~ needs a WebSocket client | ✓ plain HTTP; test that parts arrive spaced, as the demo does | |
 | Standard outside htmx | ✓ | ✓ WHATWG | ✓ RFC 6455 | ~ `multipart/mixed` is standard; the `HX-*` part headers are htmx's | |
 
@@ -151,6 +152,22 @@ Every hop between the browser and the system has its own idle limit, and a long-
 - **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself.
 
 A heartbeat every 30 s or so keeps all of these open: the shortest idle limit is 60 s. Envoy Gateway's request timeout is not an idle limit and must be turned off. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
+
+### Session expiry
+
+A push channel is checked once, when it opens. A [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/session-expiry/prototypes/session-expiry) in a project made by the Scaffolder, with Quarkus form login (a 20 s session), hx-sse and `hx-ui-events` on htmx 4.0.2, showed what happens when the session expires ([Session expiry on an open SSE stream](https://github.com/svene/2026-12-06_tta/issues/29)):
+
+- **The open stream outlives the session.** Form auth keeps its session in an encrypted cookie and checks it only when a request comes in, so nothing on the server notices the expiry. UI events kept coming 20 s after it.
+- **A reconnect after expiry loops.** Form auth answers it with a 302 to the login page, the browser follows it to a `200 text/html`, and hx-sse checks only `ok`: it counts the login page as a connection, resets its backoff and fires `ChannelOpened`. Every component then fetches again, about twice a second for as long as the page stays open.
+- **A component's fetch after expiry** gets the login page swapped into the component.
+
+**The rules:**
+
+- **401 for htmx.** A request that carries `HX-Request: true` gets `401` with `HX-Refresh: true` instead of the login redirect. hx-sse's connect and reconnect fetches carry that header too. A browser navigation keeps the 302. In Quarkus, a small route filter or an authentication mechanism that wraps the form mechanism does this. `HX-Refresh` reloads the page, whose own 302 then remembers the page, so after login the user lands on it again. `HX-Redirect: /login.html` sent the user to the fragment's URL after login.
+- **The channel reloads on 401.** hx-sse only reports a 401 on reconnect (`htmx:sse:error` with `status: 401`) and keeps retrying with backoff. The `hx-ui-events` extension reloads the page on it, so no page needs its own handler. Unsaved input on the page is lost, as with any reload after the session expired.
+- **The server ends every stream after at most the session timeout.** The reconnect then checks the session again, so a page that only watches is sent to login within one timeout, as a page that clicks is. `ChannelOpened` catches up on what the reconnect missed.
+
+With OIDC, the redirect goes to the identity provider, another origin, so the reconnect's `fetch` should fail on CORS and hx-sse should back off instead of looping (*not confirmed*, not tested).
 
 ### Fan-out across replicas
 
@@ -233,7 +250,7 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 
 - **Push to the page that asked**: decided in principle ([#38](https://github.com/svene/2026-12-06_tta/issues/38), analysis in [research/push-audiences.md](https://github.com/svene/2026-12-06_tta/blob/research/push-audiences/research/push-audiences.md)). It does not go to the one page that asked. An Action's later result is state: the server stores it, and a UI event signals the change to the user (all tabs and devices), or to the session when there is no login. Who a push reaches is given by identity, by tenant, role or user, on the one channel `GET /ui-events`. A component that shows one record filters by the id the UI event carries: `hx-trigger="OrderChanged[detail.id=='4711'] from:body"`. The id travels in the event's data and reaches the component through a small extension (see [Only the component that shows it](#signal-a-ui-event-components-fetch-again), [#39](https://github.com/svene/2026-12-06_tta/issues/39)). Which values the Technique and the Scaffolder pick on the four axes (delivery, audience, payload, durability) is [#31](https://github.com/svene/2026-12-06_tta/issues/31). Today every message reaches every open page.
 - **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
-- **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
+- **Session expiry with OIDC**: whether a reconnect after expiry backs off on the cross-origin redirect, as expected, instead of looping (see [Session expiry](#session-expiry)).
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
 - **hx-multipart in Quarkus**: a small helper for the boundaries; an event-only part (`HX-Trigger` with `HX-Reswap: none`); a heartbeat.
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
