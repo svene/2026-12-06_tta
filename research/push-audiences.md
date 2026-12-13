@@ -2,7 +2,7 @@
 
 Analysis for wayfinder ticket [#38 Push to the page that asked](https://github.com/svene/2026-12-06_tta/issues/38) (map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)). It collects what the grilling of 2026-12-13 found so far and the web research done during it. Terms follow [GLOSSARY.md](../GLOSSARY.md); words in *italics* are candidate terms, not yet in the glossary.
 
-Status: in progress. Decisions are marked **decided**; everything else is open.
+Status: grilling done on 2026-12-13. Decisions are marked **decided**; section 3 is decided by Q5/Q8.
 
 ## 1. How the question widened
 
@@ -33,7 +33,7 @@ A first ladder of levels (0 no push, 1 polling, 2 broadcast signals over SSE, 3 
 
 Folded in, not separate: a nightly report that is ready (U3 or U2), a payment callback from an external system (U3), a message an admin sends to everyone (U7).
 
-## 3. Axes (proposal, not decided)
+## 3. Axes
 
 Each use case takes one value per axis; the developer picks the values the project needs, and pays only for those.
 
@@ -96,17 +96,19 @@ Lessons:
 - **Except the sender**: how the Action's request names its connection (a tab id, like Laravel's socket id), and whether this is worth it at all, given that `hx-sync="this:queue last"` already makes the duplicate fetch cheap.
 - **How the axes are presented**: a guide section, a Technique with optional rules per value, and Scaffolder options.
 
-## 6. Open grilling questions
+## 6. The first grilling questions
 
-Asked on 2026-12-13, parked until the use cases and axes satisfy the user:
+Asked on 2026-12-13 and parked while the use cases and axes were worked out; all **decided** on 2026-12-13:
 
-- **Q2** A result is state, not a message: a later result is always written into state that a Component route reads; the push carries only a signal. Recommended: yes.
-- **Q3** Keep the Action rule: an Action answers nothing to render; its own stream is used only for progress (U5), never to deliver a later result. Recommended: yes.
-- **Q4** The event name may reach everyone: with broadcast, others learn only that "something changed"; a project where that is confidential needs another audience. Recommended: yes.
-- **Q5 / Q8** Axes instead of one ladder: the developer chooses a value per axis; #31 becomes "which values, and which default". Recommended: yes.
-- **Q6** #38 is the audience axis, optional: broadcast plus authorised fetches is already correct, and other audiences save load or hide the bare fact. Recommended: yes.
-- **Q9** What reacts stays a client concern (event name, optionally an id), never a server targeting a component. Recommended: yes.
-- **Q10** U6 and U8 named in the guide, but no rule for now. Recommended: yes.
+- **Q2** A result is state, not a message: a later result is always written into state that a Component route reads; the push carries only a signal (a name, optionally an id). This keeps the delivery values "none" and "polling" correct.
+- **Q3** The Action rule stays: an Action answers nothing to render; its own stream is used only for progress (U5), never to deliver a later result.
+- **Q4** The bare fact may reach a wider audience inside the tenant: settled by QB2′.
+- **Q5 / Q8** Axes instead of one ladder: the developer picks one value per axis (section 3); some combinations make no sense and the guide lists them. Ticket [#31](https://github.com/svene/2026-12-06_tta/issues/31) becomes: which values the Technique specifies, and which are the Scaffolder's defaults.
+- **Q6** #38 is answered by the audience axis: the page that asked hears its result because the UI event goes to its user (or session), the fragment filters by id, and the result is state. Neither of #38's two original ways (a stream per request, an address per connection) is used. #38 closes with this answer.
+- **Q9** What reacts is decided in the browser, by event name and optional id: settled by QB2′ and QC2.
+- **Q10** U6 (streamed output) and U8 (presence and collaboration) are named in the guide without a rule for now.
+
+"Axis", as used here: one design question that can be answered independently of the others, with a small set of possible answers (its values); a project's push setup is one value per axis.
 
 ## Sources
 
