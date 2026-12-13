@@ -38,7 +38,7 @@ Folded in, not separate: a nightly report that is ready (U3 or U2), a payment ca
 Each use case takes one value per axis; the developer picks the values the project needs, and pays only for those.
 
 1. **Delivery**: none (the user reloads) · polling · SSE · WebSocket (only U8 needs it).
-2. ***Audience*** (decided on the server): everyone · *group* (role, record viewers, tenant: named, authorised when a page joins) · user · connection; modifier: except the sender.
+2. ***Audience*** (decided on the server): everyone · *group* (tenant, role: given by the identity, see QC1) · user · connection; modifier: except the sender.
 3. **Payload**: signal, a UI event (U1–U4, U7, U9) · content stream (U5, U6) · two-way (U8).
 4. **Durable or ephemeral**: a durable result is written into state that a Component route reads (proposed in Q2), so catch-up by `ChannelOpened` and a plain reload both find it; an ephemeral one (progress, presence) may be lost in a gap.
 
