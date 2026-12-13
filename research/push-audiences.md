@@ -77,7 +77,12 @@ Lessons:
 
 ## 5. Design work still to do
 
-- **Tenants contain groups** (the user, 2026-12-13): a group lives inside a tenant, so audiences nest: everyone means everyone *in the tenant*, a role means the role *in the tenant*. Open: how an audience is named (for example `tenant/42/role/clerk`), where membership comes from (the identity provider's claims, the system's own data), and when it is checked (on joining the channel; again when a role changes or a session expires, see ticket [#29](https://github.com/svene/2026-12-06_tta/issues/29)).
+- **Tenants contain groups** (the user, 2026-12-13). Decided on 2026-12-13:
+  - **QA1** The tenant is a hard boundary: every audience lies inside one tenant; "everyone" means everyone in the tenant. Only a system notice (U7) from the operator crosses tenants.
+  - **QA2** Audiences are named by a path that **always** starts with the tenant: `tenant/42`, `tenant/42/role/clerk`, `tenant/42/order/4711`, `tenant/42/user/sven`. A single-tenant system uses one fixed tenant too, so that a second tenant changes no path of the first (the user's correction: an optional tenant part would). A user is a group of one.
+  - **QA3** Two kinds of membership: *given* by who you are (tenant, roles, user), read from the identity when the channel opens; *chosen* by what you look at (the viewers of a record), joined at the page's request and authorised like a fetch of that record. A page joins only what it could read.
+  - **QA4** Only the push side of multi-tenancy is designed here; multi-tenancy in general (data separation, resolving the tenant) is out of scope for this map. The Scaffolder stays single-tenant.
+  - Still open: how a page joins a chosen group over a one-way channel; what happens when membership changes on an open channel (see ticket [#29](https://github.com/svene/2026-12-06_tta/issues/29)).
 - **Identity on the channel**: the Scaffolder's projects have no login and no session today. Audiences other than everyone need one: at least a session id without a login, a user id and claims with one.
 - **Registry and fan-out**: which open streams belong to which audience, on each replica, and how the address crosses replicas (Kafka group per replica today carries no address).
 - **Except the sender**: how the Action's request names its connection (a tab id, like Laravel's socket id), and whether this is worth it at all, given that `hx-sync="this:queue last"` already makes the duplicate fetch cheap.
