@@ -1,0 +1,110 @@
+# Who hears a push: use cases, axes and audiences
+
+Analysis for wayfinder ticket [#38 Push to the page that asked](https://github.com/svene/2026-12-06_tta/issues/38) (map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)). It collects what the grilling of 2026-12-13 found so far and the web research done during it. Terms follow [GLOSSARY.md](../GLOSSARY.md); words in *italics* are candidate terms, not yet in the glossary.
+
+Status: in progress. Decisions are marked **decided**; everything else is open.
+
+## 1. How the question widened
+
+#38 asked how only the page or user that started an Action hears its later result (two ways: a stream per request, or an address on the shared Push channel). Grilling turned it into a broader question:
+
+- **Who should hear a later result** — **decided** (Q1): the **user**, on all tabs and devices; without a login, the session. Not only the tab: the user may have closed it or reloaded.
+- **Levels instead of one perfect way** (the user, 2026-12-13): a perfect push costs complexity. Some projects (internal tools) can live with less and let the user reload. The developer should pick only the features the project needs.
+- **Use cases first**: list them, then group them, so the developer can choose features from the groups.
+
+A first ladder of levels (0 no push, 1 polling, 2 broadcast signals over SSE, 3 addressed signals, 4 progress streams) did not hold: the user's examples (a push to all users of a role; a push only to the component showing the data) are not steps on one scale but independent questions. The proposal is now **axes** (section 3).
+
+## 2. Use cases
+
+**Decided** (Q7′): this list, U1–U10, is complete.
+
+| # | Use case | Example | Who receives | What reacts on the page | Must not be missed? | How fast |
+|---|---|---|---|---|---|---|
+| U1 | Shared data changed elsewhere | stock or a price changes; another clerk adds an order | everyone who may see it | the components showing it | yes (state) | seconds |
+| U2 | Work for a role | a new order → all warehouse clerks; an approval waiting → all managers | a group (role) | a work queue, a badge or counter | yes | seconds |
+| U3 | Own Action completed later | "your order was rejected", "your import is done" | the user, all tabs and devices | a notification area, and the components showing the record | yes | seconds |
+| U4 | The record I look at changed | someone else edits order #42 while I view or edit it (conflict hint) | the viewers of one record (a group) | that record's components, an "edited by someone else" hint | yes | seconds |
+| U5 | Progress of my long job | import 40 % … 80 % | the tab that started it | a progress bar | no (the result is U3) | live |
+| U6 | Streamed output | token-by-token answer, log tail | the tab that asked | one area | no | live |
+| U7 | System notices | a new version deployed (version skew), maintenance in 5 min, session expired, forced logout | everyone, or one user | the whole page (reload, banner, logout) | partly | seconds to minutes |
+| U8 | Presence and collaboration | "Anna is viewing", typing, shared cursors | the viewers of one record | an indicator | no | live, both ways |
+| U9 | Tenant-wide change | a setting changes for one customer of a multi-tenant system | a tenant | various | yes | seconds |
+| U10 | Don't echo to the sender | the tab that ran the Action already fetched again after its own answer; the push about its own change makes it fetch twice | modifies any audience: *except the sender* | — | — | — |
+
+Folded in, not separate: a nightly report that is ready (U3 or U2), a payment callback from an external system (U3), a message an admin sends to everyone (U7).
+
+## 3. Axes (proposal, not decided)
+
+Each use case takes one value per axis; the developer picks the values the project needs, and pays only for those.
+
+1. **Delivery**: none (the user reloads) · polling · SSE · WebSocket (only U8 needs it).
+2. ***Audience*** (decided on the server): everyone · *group* (role, record viewers, tenant: named, authorised when a page joins) · user · connection; modifier: except the sender.
+3. **Payload**: signal, a UI event (U1–U4, U7, U9) · content stream (U5, U6) · two-way (U8).
+4. **Durable or ephemeral**: a durable result is written into state that a Component route reads (proposed in Q2), so catch-up by `ChannelOpened` and a plain reload both find it; an ephemeral one (progress, presence) may be lost in a gap.
+
+**What reacts on the page** is not an axis of the server (proposed in Q9): only components whose `hx-trigger` names the event fetch again, and a component not on the page does not listen. An id in the event narrows it, for example `hx-trigger="OrderChanged[detail.id=='42'] from:body"`; the Scaffolder's SSE sends only the event name today, no `detail` (*not confirmed* that hx-sse passes one through).
+
+Where the cost lies:
+
+- **Delivery** SSE brings the rules found so far on the map: heartbeat, `ChannelOpened` catch-up, `hx-sync="this:queue last"`, a Kafka group per replica.
+- **Audience** other than everyone brings identity on the channel, a registry of open streams per audience, group membership and its authorisation, and an address that the fan-out across replicas carries.
+- **Payload** content brings Valim's ordering problem and rendering per connection.
+
+Why the old levels are not enough: a project that needs role pushes (U2) would also have to take everything below them on the ladder.
+
+## 4. Prior art: how push frameworks name the audience
+
+Read 2026-12-13. No source offers a formal taxonomy of use cases; the frameworks agree on a vocabulary for the audience.
+
+| Framework | Everyone | A group (role, record, tenant …) | One user (all tabs and devices) | One connection | Everyone except the sender |
+|---|---|---|---|---|---|
+| ASP.NET Core SignalR | `Clients.All` | `Clients.Group(name)` | `Clients.User(id)`, the id from the `NameIdentifier` claim | `Clients.Caller`, `Clients.Client(id)` | `Clients.Others`, `Clients.OthersInGroup` |
+| Spring STOMP | `/topic/…` | `/topic/<name>` | `convertAndSendToUser` → `/user/queue/…`, resolved to one destination per session of the user | `@SendToUser(broadcast=false)` | — |
+| Socket.IO | `io.emit` | rooms, `io.to(room)` | a room per user (convention) | `socket.emit` | `socket.broadcast`, `socket.to(room)` |
+| Laravel broadcasting | public channel | private channel (e.g. `orders.{id}`), authorised when joining in `routes/channels.php` | private user channel | — | `toOthers()`, by socket id (`X-Socket-ID`) |
+| Phoenix PubSub | topic | topic; Presence tracks who is on it | topic per user, e.g. `"user:123"` | — | `broadcast_from` |
+| Mercure (on SSE) | public topics | private updates, delivered only to subscribers whose JWT grants the topic | a topic per user | — | — |
+| Rails Turbo 8 | — | `broadcasts_refreshes`: a record broadcasts a page refresh to its stream | a stream per user | — | — |
+
+Lessons:
+
+1. **A role is one kind of group.** Every framework has a named group (room, topic, channel); role, record viewers and tenant are all instances of it. Send to the group as one topic; looping over per-user channels turns one message into one per recipient (practitioner advice, not a primary source).
+2. **Groups are authorised when a page joins**, not per message. SignalR's docs: groups are not a security feature. Laravel authorises a private channel when a client subscribes; Mercure delivers a private update only to a subscriber whose token covers the topic.
+3. **Except the sender is common** (SignalR `Others`, Socket.IO `broadcast`, Laravel `toOthers`, Phoenix `broadcast_from`). Laravel sends the socket id as a header with the Action's request; with several servers, Reverb had to pass it through Redis and filter on the receiving side: the same fan-out problem as ours.
+4. **One user means every connection of that user.** SignalR and Spring both resolve a user to all of the user's connections or sessions; a user on another server stays unresolved in Spring's multi-server setup unless the broker spans the servers.
+5. **Turbo 8 went to signals.** 37signals moved from pushing rendered content (Turbo Streams) to `broadcasts_refreshes`: a record pushes "refresh" to its stream, the page fetches again and morphs. Several refreshes in a row collapse to the last one. This is TTA's UI event plus `hx-sync="this:queue last"`, with a stream per record as the audience (U4), and 37signals call it the simpler happy path.
+6. **Keep the durable path apart from the live fan-out**: live pushes are best effort, durable results go elsewhere (practitioner advice). It supports Q2.
+
+## 5. Design work still to do
+
+- **Tenants contain groups** (the user, 2026-12-13): a group lives inside a tenant, so audiences nest: everyone means everyone *in the tenant*, a role means the role *in the tenant*. Open: how an audience is named (for example `tenant/42/role/clerk`), where membership comes from (the identity provider's claims, the system's own data), and when it is checked (on joining the channel; again when a role changes or a session expires, see ticket [#29](https://github.com/svene/2026-12-06_tta/issues/29)).
+- **Identity on the channel**: the Scaffolder's projects have no login and no session today. Audiences other than everyone need one: at least a session id without a login, a user id and claims with one.
+- **Registry and fan-out**: which open streams belong to which audience, on each replica, and how the address crosses replicas (Kafka group per replica today carries no address).
+- **Except the sender**: how the Action's request names its connection (a tab id, like Laravel's socket id), and whether this is worth it at all, given that `hx-sync="this:queue last"` already makes the duplicate fetch cheap.
+- **How the axes are presented**: a guide section, a Technique with optional rules per value, and Scaffolder options.
+
+## 6. Open grilling questions
+
+Asked on 2026-12-13, parked until the use cases and axes satisfy the user:
+
+- **Q2** A result is state, not a message: a later result is always written into state that a Component route reads; the push carries only a signal. Recommended: yes.
+- **Q3** Keep the Action rule: an Action answers nothing to render; its own stream is used only for progress (U5), never to deliver a later result. Recommended: yes.
+- **Q4** The event name may reach everyone: with broadcast, others learn only that "something changed"; a project where that is confidential needs another audience. Recommended: yes.
+- **Q5 / Q8** Axes instead of one ladder: the developer chooses a value per axis; #31 becomes "which values, and which default". Recommended: yes.
+- **Q6** #38 is the audience axis, optional: broadcast plus authorised fetches is already correct, and other audiences save load or hide the bare fact. Recommended: yes.
+- **Q9** What reacts stays a client concern (event name, optionally an id), never a server targeting a component. Recommended: yes.
+- **Q10** U6 and U8 named in the guide, but no rule for now. Recommended: yes.
+
+## Sources
+
+Read 2026-12-13.
+
+- Microsoft, [Use hubs in SignalR for ASP.NET Core](https://learn.microsoft.com/aspnet/core/signalr/hubs); [Manage users and groups in SignalR](https://learn.microsoft.com/aspnet/core/signalr/groups).
+- Spring Framework reference, [User Destinations](https://docs.spring.io/spring-framework/reference/web/websocket/stomp/user-destination.html).
+- Socket.IO, [Rooms](https://socket.io/docs/v4/rooms/); [Emit cheatsheet](https://socket.io/docs/v4/emit-cheatsheet/).
+- Laravel, [Broadcasting](https://laravel.com/docs/9.x/broadcasting) (older version; the current docs were not read); Pusher, [Excluding event recipients](https://pusher.com/docs/channels/server_api/excluding-event-recipients); Laravel Reverb [PR #275](https://github.com/laravel/reverb/pull/275) (`toOthers` with scaling).
+- Phoenix, [Phoenix.PubSub](https://hexdocs.pm/phoenix_pubsub/Phoenix.PubSub.epub); [Presence](https://phoenix.hexdocs.pm/presence.html).
+- Mercure, [Authorization](https://mercure.rocks/docs/1.0/concepts/authorization); [draft-dunglas-mercure-08](https://www.ietf.org/ietf-ftp/internet-drafts/draft-dunglas-mercure-08.txt).
+- Hotwire, [Turbo handbook: page refreshes](https://turbo.hotwired.dev/handbook/page_refreshes); 37signals, [A happier happy path in Turbo with morphing](https://dev.37signals.com/a-happier-happy-path-in-turbo-with-morphing/); [turbo-rails `Turbo::Broadcastable`](https://rubydoc.info/github/hotwired/turbo-rails/Turbo/Broadcastable).
+- Practitioner blog, not a primary source: [Design Slack — fixing WebSocket fan-out amplification](https://thecodeforge.io/system-design/design-slack/).
+- The Scaffolder's `OrderEventReceiver` on main at 5b1f506: broadcasts `OrderReceived` to every open page; no login or session in generated projects.
