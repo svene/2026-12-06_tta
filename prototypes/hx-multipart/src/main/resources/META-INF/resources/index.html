@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE #25 (throwaway): hx-multipart (htmx 4.0.2) against a Quarkus multipart/mixed helper. -->
+<html><head><meta charset="utf-8"><title>PROTOTYPE hx-multipart</title>
+<script src="/js/htmx.js"></script>
+<script src="/js/hx-multipart.js"></script>
+<script>if (location.search.includes("shim")) document.write('<script src="/js/hx-multipart-shim.js"><\/script>')</script>
+</head>
+<body>
+<p><b>PROTOTYPE</b>: each button streams 4 parts, 1.5 s apart, in one framing. The log shows when each part was swapped.</p>
+<div id="TRAILING"><button hx-get="/stream?framing=TRAILING" hx-target="next output" hx-swap="beforeend">TRAILING</button><output></output></div>
+<div id="LENGTH"><button hx-get="/stream?framing=LENGTH" hx-target="next output" hx-swap="beforeend">LENGTH</button><output></output></div>
+<div id="EAGER"><button hx-get="/stream?framing=EAGER" hx-target="next output" hx-swap="beforeend">EAGER</button><output></output></div>
+<div id="BEAT"><button hx-get="/stream?framing=EAGER&count=3&gap=3000&heartbeat=700" hx-target="next output" hx-swap="beforeend">EAGER + heartbeat</button><output></output></div>
+<div id="comp4711" hx-get="/fragment?id=4711" hx-trigger="OrderChanged[detail.id=='4711'] from:body">order 4711</div>
+<div id="comp42" hx-get="/fragment?id=42" hx-trigger="OrderChanged[detail.id=='42'] from:body">order 42</div>
+<pre id="log"></pre>
+<script>
+  window.events = [];
+  const log = (s) => { events.push(s); document.getElementById("log").textContent += s + "\n"; };
+  new MutationObserver((ms) => {
+    for (const m of ms) for (const d of m.addedNodes) {
+      if (d.classList?.contains("part")) log(`swap ${d.textContent} lag ${Date.now() - d.dataset.sent} ms`);
+      if (d.nodeName === "B") log(`fetched ${m.target.id}: ${d.textContent}`);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  document.body.addEventListener("OrderChanged", (e) => log(`OrderChanged on ${e.target.tagName}#${e.target.id || e.target.closest("[id]")?.id} detail ${JSON.stringify(e.detail)} lag ${Date.now() - e.detail.sent} ms`));
+  document.body.addEventListener("htmx:multipart:before:part", (e) => {
+    const h = [...e.detail.part.headers].map(([k, v]) => `${k}=${v}`).filter(x => !x.startsWith("content-type")).join(" ");
+    log(`part [${h}] on ${e.target.closest("[id]")?.id}`);
+  });
+  for (const n of ["htmx:multipart:error", "htmx:multipart:close", "htmx:error"])
+    document.body.addEventListener(n, (e) => log(`${n} ${e.detail?.error?.message ?? e.detail?.reason ?? ""}`));
+</script>
+</body></html>

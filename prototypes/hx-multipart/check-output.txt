@@ -1,0 +1,116 @@
+##### /
+=== TRAILING
+part [hx-part-id=1] on TRAILING
+swap TRAILING part 1 lag 1497 ms
+part [hx-part-id=2] on TRAILING
+swap TRAILING part 2 lag 6 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147783255}}] on TRAILING
+htmx:multipart:error Cannot read properties of undefined (reading 'parse')
+htmx:multipart:close ended
+output: TRAILING part 1TRAILING part 2
+=== LENGTH
+part [content-length=74 hx-part-id=1] on LENGTH
+swap LENGTH part 1 lag 4 ms
+part [content-length=74 hx-part-id=2] on LENGTH
+swap LENGTH part 2 lag 2 ms
+part [content-length=0 hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147790773}}] on LENGTH
+htmx:multipart:error Cannot read properties of undefined (reading 'parse')
+htmx:multipart:close ended
+output: LENGTH part 1LENGTH part 2
+=== EAGER
+part [hx-part-id=1] on EAGER
+swap EAGER part 1 lag 3 ms
+part [hx-part-id=2] on EAGER
+swap EAGER part 2 lag 2 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147798311}}] on EAGER
+htmx:multipart:error Cannot read properties of undefined (reading 'parse')
+htmx:multipart:close ended
+output: EAGER part 1EAGER part 2
+=== BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-part-id=1] on BEAT
+swap EAGER part 1 lag 2 ms
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-part-id=2] on BEAT
+swap EAGER part 2 lag 1 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147808854}}] on BEAT
+htmx:multipart:error Cannot read properties of undefined (reading 'parse')
+htmx:multipart:close ended
+output: EAGER part 1EAGER part 2
+comp4711: order 4711 | comp42: order 42
+##### /?shim
+=== TRAILING
+part [hx-part-id=1] on TRAILING
+swap TRAILING part 1 lag 1502 ms
+part [hx-part-id=2] on TRAILING
+swap TRAILING part 2 lag 3 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147816406}}] on TRAILING
+OrderChanged on BUTTON#TRAILING detail {"id":"4711","sent":1797147816406} lag 1534 ms
+part [hx-part-id=3] on TRAILING
+fetched comp4711: order 4711 fetched at 1797147817944
+swap TRAILING part 3 lag 1501 ms
+part [hx-part-id=4] on TRAILING
+swap TRAILING part 4 lag 3 ms
+htmx:multipart:close ended
+output: TRAILING part 1TRAILING part 2TRAILING part 3TRAILING part 4
+=== LENGTH
+part [content-length=74 hx-part-id=1] on LENGTH
+swap LENGTH part 1 lag 4 ms
+part [content-length=74 hx-part-id=2] on LENGTH
+swap LENGTH part 2 lag 2 ms
+part [content-length=0 hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147823936}}] on LENGTH
+OrderChanged on BUTTON#LENGTH detail {"id":"4711","sent":1797147823936} lag 1 ms
+fetched comp4711: order 4711 fetched at 1797147823940
+part [content-length=74 hx-part-id=3] on LENGTH
+swap LENGTH part 3 lag 2 ms
+part [content-length=74 hx-part-id=4] on LENGTH
+swap LENGTH part 4 lag 1 ms
+htmx:multipart:close ended
+output: LENGTH part 1LENGTH part 2LENGTH part 3LENGTH part 4
+=== EAGER
+part [hx-part-id=1] on EAGER
+swap EAGER part 1 lag 2 ms
+part [hx-part-id=2] on EAGER
+swap EAGER part 2 lag 1 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147831473}}] on EAGER
+OrderChanged on BUTTON#EAGER detail {"id":"4711","sent":1797147831473} lag 1 ms
+fetched comp4711: order 4711 fetched at 1797147831476
+part [hx-part-id=3] on EAGER
+swap EAGER part 3 lag 2 ms
+part [hx-part-id=4] on EAGER
+swap EAGER part 4 lag 2 ms
+htmx:multipart:close ended
+output: EAGER part 1EAGER part 2EAGER part 3EAGER part 4
+=== BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-part-id=1] on BEAT
+swap EAGER part 1 lag 3 ms
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-part-id=2] on BEAT
+swap EAGER part 2 lag 3 ms
+part [hx-reswap=none hx-trigger={"OrderChanged":{"id":"4711","sent":1797147842005}}] on BEAT
+OrderChanged on BUTTON#BEAT detail {"id":"4711","sent":1797147842005} lag 4 ms
+fetched comp4711: order 4711 fetched at 1797147842013
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-reswap=none] on BEAT
+part [hx-part-id=3] on BEAT
+swap EAGER part 3 lag 3 ms
+htmx:multipart:close ended
+output: EAGER part 1EAGER part 2EAGER part 3
+comp4711: order 4711 fetched at 1797147842013 | comp42: order 42
