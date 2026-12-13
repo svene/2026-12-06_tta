@@ -72,7 +72,11 @@ The push says only "X changed", optionally with an id. The components listening 
   - Filtering on the raw data, `JSON.parse(detail.data).id=='4711'`, matches the right component, but throws a page error on every event whose data is not JSON, such as today's bare name.
   - The extension (two hooks, `htmx_sse_before_message` and `htmx_sse_after_connection`) fetched only the matching component, nothing filtered on an event without an id, a list without a filter fetched on every event, and the page logged no error. Data that is not a JSON object gives an empty `detail`.
   - An Action's response can carry the same id in `HX-Trigger: {"OrderChanged": {"id": "4711"}}`, which htmx fires with that object as `detail` (*not confirmed* for htmx 4).
-- **Load**: one event makes every listening component on every open page fetch once. A busy event with many viewers becomes a burst of reads on the system. With `hx-sync="this:queue last"`, one component fetches at most once per fetch duration, however many events arrive.
+- **Load**: one event makes every listening component on every open page fetch once, all at the same moment. With `hx-sync="this:queue last"`, one component fetches at most once per fetch duration, however many events arrive. So the system reads at most pages × components ÷ fetch duration times a second. A [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/burst-load/prototypes/burst-load) on htmx 4.0.2 measured 30 open pages with fetches of 150–300 ms ([Load: fetches per burst](https://github.com/svene/2026-12-06_tta/issues/30)):
+  - Without a modifier, a burst of 20 events in 0.4 s cost 115 fetches, and a stream of 60 events in 5 s cost 717 (147 a second at its peak). A page shows an event after about 0.3 s.
+  - `delay:` is a debounce: each event starts its timer again. It cost 30 fetches for either, but during the stream no page changed until the stream stopped, 5.5 s later. One event alone came 200 ms later.
+  - `throttle:T` fetches on the first event, then at most once per T, and always ends on the newest state. `throttle:1s` cost 60 fetches for the burst and 180 for the stream (30 a second), with a lag of at most about 1.3 s.
+  - **The rule:** a component carries no modifier by default. Where many viewers meet a busy stream, it adds `throttle:` with an interval chosen for that case, here `hx-trigger="OrderReceived from:body throttle:1s"`. It never uses `delay:` on a UI event. The other remedy, on the server, is to send fewer UI events: at most one per name and id in an interval. It also spares the push channel, and is not decided yet.
 - **Security**: the push carries no data beyond an id, so it needs no authorisation per message. Each fetch is authorised as usual. At most, the event name and the id tell a user that something changed, and which record. Where the id alone is sensitive, the server narrows who the event reaches.
 - **UI approaches**: it works the same for all of them. Only the Component route the component fetches differs.
 - **Latency**: one extra round trip after the event.
@@ -232,7 +236,6 @@ Before any of these becomes a rule of a Technique (each has a ticket on the wayf
 - **Session expiry** on an open SSE stream: does Quarkus end it, and what does the page do then?
 - **Envelopes pushed** to htmx + Hono (the extension renders) and to Hono in front (the Front server renders a stream).
 - **hx-multipart in Quarkus**: a small helper for the boundaries; an event-only part (`HX-Trigger` with `HX-Reswap: none`); a heartbeat.
-- **Load**: how many fetches a burst of events causes with many open pages, and whether to debounce on the client (`hx-trigger="X from:body delay:200ms"`).
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
 
 ## Sources
