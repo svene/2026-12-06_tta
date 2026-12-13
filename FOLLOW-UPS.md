@@ -16,6 +16,7 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#9](https://github.com/svene/2026-12-06_tta/issues/9): hono-in-front, a Kubernetes example with two containers in one pod (svene/2026-11-29_tta-scaffolder).
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
 - [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24): generated Contracts in their feature slice with the two slice rules, and an Avro channel (DLQ reasons, outbound schema registration), from the map Contracts beyond HTTP.
+- [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29): server push, the UI-event channel with every UI, a pending reservation confirmed in the background, dev reload on the channel, from the map Server push.
 - [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27): htmx-hono Page URLs, the Menu as links (both UIs) and the version-skew reload, from the map htmx-hono navigation and version skew; low priority.
 - svene/2026-09-03_hypermedia-quarkus-browser-hono: its boxes in [#3](https://github.com/svene/2026-12-06_tta/issues/3) and [#5](https://github.com/svene/2026-12-06_tta/issues/5); the detail is in [a comment on #3](https://github.com/svene/2026-12-06_tta/issues/3#issuecomment-7648768437).
 
@@ -23,4 +24,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#11](https://github.com/svene/2026-12-06_tta/issues/11): validation, next steps (localised messages, the Technique's name, code generation for the Domain-value boilerplate); to chart as a wayfinder map when the validation work starts.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
-- [Server push](https://github.com/svene/2026-12-06_tta/issues/22) (wayfinder map): the guide's "Still to find out" answered, one way to push (or one per case) chosen, and the Scaffolder's SSE gaps fixed against it.
+- [#41](https://github.com/svene/2026-12-06_tta/issues/41): write up the server push Technique and ADR 0009 (signals, not content), from the map Server push.
+- [#28](https://github.com/svene/2026-12-06_tta/issues/28): SSE through the Front server in a real cluster, a check that can reopen the delivery rule; waits for #9.
+- [#40](https://github.com/svene/2026-12-06_tta/issues/40): a server push demo app (a new repo, later), the approaches and subtleties side by side.
