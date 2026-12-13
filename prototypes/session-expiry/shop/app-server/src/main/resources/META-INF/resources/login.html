@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE #29 (throwaway) -->
+<html><head><meta charset="utf-8"><title>Login</title></head>
+<body><h1 id="login-page">Login</h1>
+<script>fetch("/proto/count?k=login page served", {method: "POST"})</script>
+<form method="post" action="/j_security_check">
+  <input name="j_username" value="alice"> <input name="j_password" type="password" value="alice">
+  <button id="login">Log in</button>
+</form></body></html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE #29 (throwaway): an open SSE stream when the session expires. -->
+<html><head><meta charset="utf-8"><title>PROTOTYPE session expiry</title>
+<script src="/js/htmx/4.0.2/htmx.js"></script>
+<script src="/js/hx-sse.js"></script>
+<script src="/js/hx-ui-events.js"></script>
+</head>
+<body>
+<p><b>PROTOTYPE</b>: the session (form login cookie) expires 20 s after the last request. The stream ticks every 2 s.</p>
+<div id="channel" hx-sse:connect="/ui-events" hx-ui-events></div>
+<p>Last tick: <span id="tick">–</span></p>
+<div id="comp" hx-get="/fragment" hx-trigger="ChannelOpened from:body">component</div>
+<pre id="log"></pre>
+<script>
+  window.events = [];
+  const t0 = performance.now();
+  const log = (s) => { const line = `${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`; events.push(line); document.getElementById("log").textContent += line + "\n"; };
+  document.body.addEventListener("OrderChanged", (e) => { document.getElementById("tick").textContent = e.detail.id; log("tick " + e.detail.id); });
+  document.body.addEventListener("ChannelOpened", () => log("ChannelOpened"));
+  for (const n of ["htmx:sse:error", "htmx:sse:after:connection", "htmx:sse:before:connection", "htmx:sse:close", "htmx:error", "htmx:after:swap"])
+    document.body.addEventListener(n, (e) => log(`${n} ${e.target.id} ${e.detail?.status ?? ""} ${e.detail?.error?.message ?? ""} ${e.detail?.connection?.status ?? ""}`));
+  // Variant B (-Dproto.htmx401=true): the channel's reconnect fetch gets 401, which hx-sse only reports.
+  // A reload lets form auth send the page to the login page (and back here afterwards).
+  document.body.addEventListener("htmx:sse:error", (e) => { if (e.detail.status === 401) { log("401 on the channel: reload"); location.reload(); } });
+</script>
+</body></html>
