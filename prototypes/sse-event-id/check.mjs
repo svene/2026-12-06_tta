@@ -9,7 +9,7 @@ const get = async (p) => (await fetch(base + p)).text();
 const stats = async () => JSON.parse(await get("/stats"));
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-for (const v of ["sseid", "json", "bridge"]) {
+for (const v of ["sseid", "json", "bridge", "ext"]) {
   await get("/reset");
   const page = await browser.newPage();
   const errors = [];

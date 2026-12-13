@@ -6,6 +6,7 @@
 <title>PROTOTYPE: UI event with an id</title>
 <script src="/htmx.js"></script>
 <script src="/hx-sse.js"></script>
+<script src="/hx-ui-events.js"></script>
 <style>
   body { font: 14px system-ui, sans-serif; margin: 1.5rem; }
   .banner { background: #fde68a; padding: .4rem .8rem; border-radius: 4px; }
@@ -15,7 +16,7 @@
 </head>
 <body>
 <p class="banner">PROTOTYPE (throwaway): does a component that shows one order fetch again only on the UI event for that order?</p>
-<p>Variant: <b id="variant"></b> · <a href="?v=sseid">sseid</a> · <a href="?v=json">json</a> · <a href="?v=bridge">bridge</a></p>
+<p>Variant: <b id="variant"></b> · <a href="?v=sseid">sseid</a> · <a href="?v=json">json</a> · <a href="?v=bridge">bridge</a> · <a href="?v=ext">ext</a></p>
 <p>
   <button onclick="fetch('/emit?v='+v+'&id=4711')">OrderChanged 4711</button>
   <button onclick="fetch('/emit?v='+v+'&id=4712')">OrderChanged 4712</button>
@@ -35,20 +36,22 @@ const filter = {
   sseid:  (id) => `detail.id=='${id}'`,
   json:   (id) => `JSON.parse(detail.data).id=='${id}'`,
   bridge: (id) => `detail.id=='${id}'`,
+  ext:    (id) => `detail.id=='${id}'`,
 }[v];
 
 // One channel for the page (as GET /ui-events), two components that each show one order,
 // and a list that fetches again on every OrderChanged (no filter).
 document.getElementById("page").innerHTML = `
-  <div id="ch" hx-sse:connect="/ui-events?v=${v}"></div>
+  <div id="ch" hx-sse:connect="/ui-events?v=${v}"${v === "ext" ? " hx-ui-events" : ""}></div>
   ${["4711", "4712"].map((id) => `
   <div id="o${id}" hx-get="/order/${id}?v=${v}" hx-sync="this:queue last"
        hx-trigger="load, OrderChanged[${filter(id)}] from:body">…</div>`).join("")}
   <div id="list" hx-get="/order/list?v=${v}" hx-sync="this:queue last"
-       hx-trigger="load, OrderChanged from:body">…</div>`;
+       hx-trigger="load, OrderChanged from:body${v === "ext" ? ", ChannelOpened from:body" : ""}">…</div>`;
 
 // Log what each UI event carries when it reaches body.
 document.body.addEventListener("OrderChanged", (e) => log(`OrderChanged detail=${JSON.stringify({ id: e.detail?.id, data: e.detail?.data })}`));
+document.body.addEventListener("ChannelOpened", () => log("ChannelOpened"));
 document.body.addEventListener("OrderReceived", (e) => log(`OrderReceived detail=${JSON.stringify({ id: e.detail?.id, data: e.detail?.data })}`));
 
 if (v === "bridge") {

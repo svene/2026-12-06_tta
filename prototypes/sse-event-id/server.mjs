@@ -1,5 +1,5 @@
 // PROTOTYPE (throwaway, map #22 ticket #39 "UI event with an id"). Not production code.
-// Run: node prototypes/sse-event-id/server.mjs   then open http://localhost:8050/?v=sseid (or json, bridge)
+// Run: node prototypes/sse-event-id/server.mjs   then open http://localhost:8050/?v=sseid (or json, bridge, ext)
 // htmx 4.0.2 and its rewritten hx-sse extension (dist/ext/hx-sse.js), copied unchanged.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ const lastEventIds = [];           // Last-Event-ID headers the channel received
 // How each variant puts the id on the wire.
 //  sseid : the SSE id field (`id: 4711`) and data "x"; the component filters on detail.id
 //  json  : `data: {"id":"4711"}`; the component filters on JSON.parse(detail.data).id
-//  bridge: same wire as json; a page listener re-fires the UI event on body with the parsed data as detail
+//  bridge, ext: same wire as json; a page listener (bridge) or the extension hx-ui-events.js (ext) re-fires the UI event on body with the parsed data as detail
 function frame(v, event, id) {
   if (v === "sseid") return (id ? `id: ${id}\n` : "") + `event: ${event}\ndata: x\n\n`;
   return `event: ${event}\ndata: ${id ? JSON.stringify({ id }) : "{}"}\n\n`;
@@ -25,7 +25,7 @@ createServer((req, res) => {
   const p = url.pathname;
   const v = url.searchParams.get("v");
   if (p === "/") return send(res, "text/html", readFileSync(new URL("index.html", dir)));
-  if (p === "/htmx.js" || p === "/hx-sse.js") return send(res, "text/javascript", readFileSync(new URL(p.slice(1), dir)));
+  if (["/htmx.js", "/hx-sse.js", "/hx-ui-events.js"].includes(p)) return send(res, "text/javascript", readFileSync(new URL(p.slice(1), dir)));
   if (p === "/ui-events") {
     lastEventIds.push({ v, lastEventId: req.headers["last-event-id"] ?? null });
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -56,4 +56,4 @@ createServer((req, res) => {
   if (p === "/stats") return send(res, "application/json", JSON.stringify({ fetches, lastEventIds }));
   if (p === "/reset") { for (const k in fetches) delete fetches[k]; lastEventIds.length = 0; return send(res, "text/plain", "ok"); }
   res.writeHead(404).end();
-}).listen(8050, () => console.log("http://localhost:8050/?v=sseid | json | bridge"));
+}).listen(8050, () => console.log("http://localhost:8050/?v=sseid | json | bridge | ext"));
