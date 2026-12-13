@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.acme</groupId>
+    <artifactId>shop</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>ui-hono</artifactId>
+  <packaging>pom</packaging>
+
+  <name>ui-hono</name>
+  <description>The Front server: Hono on Node in front of Quarkus. Renders Page URLs and component routes with the templates of inbound-http-json-vm, serves the assets, and passes everything else to Quarkus verbatim.</description>
+
+  <properties>
+    <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+    <node.version>v26.13.1</node.version>
+    <!-- -DskipTests overrides it -->
+    <skipTests>false</skipTests>
+  </properties>
+
+  <dependencies>
+    <!-- Build order only: ui-hono imports the templates and the generated Page table, route and VM types from
+         inbound-http-json-vm's sources, which its process-classes writes. Nothing of the jar is used. -->
+    <dependency>
+      <groupId>org.acme</groupId>
+      <artifactId>inbound-http-json-vm</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>${frontend-maven-plugin.version}</version>
+        <configuration>
+          <nodeVersion>${node.version}</nodeVersion>
+          <installDirectory>${project.basedir}/node</installDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>install-node-and-npm</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <!-- No install scripts: esbuild ships its binary as an optional dependency and needs none -->
+              <arguments>ci --no-audit --no-fund --ignore-scripts</arguments>
+            </configuration>
+          </execution>
+          <!-- tsc checks ui-hono together with the templates and generated types it imports from inbound-http-json-vm:
+               a page or route renamed in Java breaks the build here. -->
+          <execution>
+            <id>typecheck</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run typecheck</arguments>
+            </configuration>
+          </execution>
+          <!-- dist/server.mjs and dist/assets/, under /assets/<version>/ with the version from here -->
+          <execution>
+            <id>build</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run build</arguments>
+              <environmentVariables>
+                <ASSET_VERSION>${project.version}</ASSET_VERSION>
+              </environmentVariables>
+            </configuration>
+          </execution>
+          <!-- The Front server against a stub upstream (test/server.test.ts); -DskipTests skips it -->
+          <execution>
+            <id>test</id>
+            <phase>test</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>test</arguments>
+              <skip>${skipTests}</skip>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

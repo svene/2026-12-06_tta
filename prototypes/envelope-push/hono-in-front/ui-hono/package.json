@@ -1,0 +1,25 @@
+{
+  "name": "ui-hono",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsx scripts/build.ts",
+    "test": "tsx --test test/*.test.ts",
+    "start": "node dist/server.mjs",
+    "dev": "tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java src/dev.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "5.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.acme</groupId>
+    <artifactId>shop</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>inbound-http-json-vm</artifactId>
+  <packaging>jar</packaging>
+
+  <name>inbound-http-json-vm</name>
+  <description>Inbound adapter: {route, vm} JSON envelopes and the Page table, which the Front server (ui-hono) renders with the Hono templates kept here.</description>
+
+  <properties>
+    <!-- Java is the source of truth for the view models, route and event names, and mutation URLs; the TS side is
+         generated from it (process-classes), type-checked (tsc noEmit) and bundled (esbuild), so a mismatch
+         breaks mvn verify. -->
+    <htmlrender.dir>${project.basedir}/src/main/java/org/acme/shop/cross/htmlrender</htmlrender.dir>
+    <typescript-generator.version>4.2.1</typescript-generator.version>
+    <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+    <node.version>v26.13.1</node.version>
+    <exec-maven-plugin.version>3.6.3</exec-maven-plugin.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.acme</groupId>
+      <artifactId>core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.acme</groupId>
+      <artifactId>lib-http</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
+    <!-- Unit tests for logic beyond translation (UiRouteReceiverUnitTest): plain JUnit, no Quarkus boot.
+         Receivers (*ActionReceivers included) are tested by @QuarkusTests in app-server. -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>cz.habarta.typescript-generator</groupId>
+        <artifactId>typescript-generator-maven-plugin</artifactId>
+        <version>${typescript-generator.version}</version>
+        <executions>
+          <!-- (a) View models (records named *VM) and the route and event name enums and UiPage -> vm-types.d.ts -->
+          <execution>
+            <id>generate-vm-types</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <jsonLibrary>jackson2</jsonLibrary>
+              <classPatterns>
+                <pattern>org.acme.shop.**.*VM</pattern>
+              </classPatterns>
+              <classes>
+                <class>org.acme.shop.cross.htmlrender.app.UiRouteName</class>
+                <class>org.acme.shop.cross.htmlrender.app.UiEventName</class>
+                <class>org.acme.shop.cross.htmlrender.app.UiPage</class>
+              </classes>
+              <outputFile>${htmlrender.dir}/generated/types/vm-types.d.ts</outputFile>
+              <outputFileType>declarationFile</outputFileType>
+              <outputKind>module</outputKind>
+              <mapClasses>asInterfaces</mapClasses>
+              <mapEnum>asUnion</mapEnum>
+            </configuration>
+          </execution>
+          <!-- (b) Mutation URLs: one URL-building client class per *ActionReceiver -> web-api.ts (see app/api.ts) -->
+          <execution>
+            <id>generate-web-api</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <jsonLibrary>jackson2</jsonLibrary>
+              <classPatterns>
+                <pattern>org.acme.shop.**.*ActionReceiver</pattern>
+              </classPatterns>
+              <outputFile>${htmlrender.dir}/generated/types/web-api.ts</outputFile>
+              <outputFileType>implementationFile</outputFileType>
+              <outputKind>module</outputKind>
+              <generateJaxrsApplicationClient>true</generateJaxrsApplicationClient>
+              <restNamespacing>perResource</restNamespacing>
+              <restResponseType>string</restResponseType>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- (c) The Page table: UiPage's paths, titles and routes -> ui-pages.ts, which ui-hono checks with satisfies.
+           typescript-generator writes only the UiPage union, not the constants' data. Declared between the two other
+           plugins, so it runs after codegen and before typecheck in process-classes. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>${exec-maven-plugin.version}</version>
+        <executions>
+          <execution>
+            <id>generate-page-table</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>java</goal>
+            </goals>
+            <configuration>
+              <mainClass>org.acme.shop.cross.htmlrender.infra.PageTableWriter</mainClass>
+              <arguments>
+                <argument>org.acme.shop.cross.htmlrender.app.UiPage</argument>
+                <argument>${htmlrender.dir}/generated/types/ui-pages.ts</argument>
+              </arguments>
+              <cleanupDaemonThreads>false</cleanupDaemonThreads>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>${frontend-maven-plugin.version}</version>
+        <configuration>
+          <nodeVersion>${node.version}</nodeVersion>
+          <installDirectory>${project.basedir}/node</installDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>install-node-and-npm</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <!-- No install scripts: esbuild ships its binary as an optional dependency and needs none --><arguments>ci --no-audit --no-fund --ignore-scripts</arguments>
+            </configuration>
+          </execution>
+          <!-- Declared after the typescript-generator executions, so they run after codegen in process-classes -->
+          <execution>
+            <id>typecheck</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run typecheck</arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

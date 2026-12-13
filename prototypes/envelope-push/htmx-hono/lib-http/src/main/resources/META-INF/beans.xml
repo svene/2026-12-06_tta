@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Marks this module as a bean archive, so Quarkus indexes it and discovers its CDI beans,
+     whether Maven or an IDE compiled it. Quarkus ignores the content. -->
+<beans xmlns="https://jakarta.ee/xml/ns/jakartaee" bean-discovery-mode="annotated"/>
