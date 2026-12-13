@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>push probe</title>
+  <script src="/js/htmx/4.0.2/htmx.js"></script>
+  <script src="/js/htmx/4.0.2/ext/hx-sse.js"></script>
+  <script>if (location.search.includes("nocatch")) window.__noCatch = true;</script>
+  <script src="/js/hono/hx-hono.js"></script>
+  <script>
+    window.__log = [];
+    const t0 = performance.now();
+    for (const e of ["htmx:sse:open", "htmx:sse:close", "htmx:sse:error", "htmx:sse:after:message", "htmx:error"])
+      document.addEventListener(e, ev => __log.push({e, t: Math.round(performance.now() - t0), err: String(ev.detail?.error ?? "")}));
+  </script>
+</head>
+<body hx-ext="hono">
+  <div id="error-banner" hidden></div>
+  <div id="push" hx-sse:connect="/push/reservations" hx-swap="innerHTML"></div>
+  <script>push.setAttribute("hx-sse:connect", "/push/reservations" + location.search.replace(/[?&]?nocatch/, ""))</script>
+  <div hx-sse:connect="/push/channel" hx-swap="none" id="channel"></div>
+  <div id="a">a</div><div id="b">b</div>
+</body>
+</html>

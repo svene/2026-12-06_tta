@@ -5,6 +5,7 @@ import {serve, type ServerType} from "@hono/node-server";
 import {serveStatic} from "@hono/node-server/serve-static";
 import {getConnInfo} from "@hono/node-server/conninfo";
 import {render, routes} from "./inbound";
+import {renderEventStream} from "./event-stream";
 import {defaultPage, pageList} from "./pages";
 import {errorHtml, pageFragment, shell} from "./shell";
 
@@ -92,6 +93,20 @@ export function createApp(options: FrontOptions): Hono {
 		}));
 	}
 
+	// PROTOTYPE (#26): a page with the push probes.
+	app.get("/push-probe", (c) => c.html(`<!doctype html><html><head><meta charset="utf-8"><title>push probe</title>
+<script src="/assets/${options.version}/js/htmx/4.0.2/htmx.js"></script>
+<script src="/assets/${options.version}/js/htmx/4.0.2/ext/hx-sse.js"></script>
+<script src="/assets/${options.version}/js/front.js"></script>
+<script>window.__log = []; const t0 = performance.now();
+for (const e of ["htmx:sse:open", "htmx:sse:error", "htmx:sse:after:message", "htmx:error"])
+  document.addEventListener(e, ev => __log.push({e, t: Math.round(performance.now() - t0), err: String(ev.detail?.error ?? "")}));
+</script></head>
+<body hx-ext="front-errors, form-problems"><div id="error-banner" hidden></div>
+<div id="push" hx-sse:connect="/push/reservations${new URL(c.req.url).search}" hx-swap="innerHTML"></div>
+<div hx-sse:connect="/push/channel" hx-swap="none" id="channel"></div><div id="a">a</div><div id="b">b</div>
+</body></html>`));
+
 	app.all("*", async (c) => {
 		const response = await upstreamFetch(`${upstream}${pathAndQuery(c)}`, {
 			method: c.req.method,
@@ -99,6 +114,11 @@ export function createApp(options: FrontOptions): Hono {
 			body: ["GET", "HEAD"].includes(c.req.method) ? undefined : c.req.raw.body,
 		});
 		if (!(response instanceof Response)) return c.html(errorHtml(response.message), response.status as any);
+		// PROTOTYPE (#26): a stream of Envelopes leaves as a stream of HTML.
+		if (response.ok && response.body && (response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+			const rendered = renderEventStream(response.body, (route, vm) => render(routes, route, vm));
+			return passOn(c, new Response(rendered, {status: response.status, headers: response.headers}));
+		}
 		return passOn(c, response);
 	});
 

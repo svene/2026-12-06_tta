@@ -27,7 +27,11 @@ export function registerHonoExtension(routes: Record<string, RouteDefinition>): 
 
 		// htmx 4 asks for text/html; the envelopes are JSON. HTML stays acceptable for error pages and redirects.
 		htmx_config_request: (_elt: Element, detail: any) => {
-			detail.ctx.request.headers["Accept"] = "application/json, text/html;q=0.9";
+			// PROTOTYPE (#26): hx-sse appends text/event-stream to every request's Accept; overwriting it makes an SSE
+			// endpoint answer 406. Keep it, whichever extension ran first.
+			const prior: string = detail.ctx.request.headers["Accept"] ?? "";
+			detail.ctx.request.headers["Accept"] = "application/json, text/html;q=0.9"
+				+ (prior.includes("text/event-stream") ? ", text/event-stream" : "");
 		},
 
 		htmx_after_request: (elt: Element, detail: any) => {
@@ -58,6 +62,37 @@ export function registerHonoExtension(routes: Record<string, RouteDefinition>): 
 			const envelope = JSON.parse(ctx.text);
 			if (typeof envelope?.route !== "string") return; // JSON, but not an envelope: leave it alone
 			ctx.text = render(routes, envelope.route, envelope.vm);
+		},
+
+		// PROTOTYPE (#26): an unnamed SSE message whose data is an Envelope is rendered before hx-sse swaps it.
+		// hx-sse swaps through htmx.swap(ctx), which never runs htmx_after_request, so the render must happen here.
+		// A named message is a UI event (hx-sse triggers it as a DOM event): left alone.
+		htmx_sse_before_message: (elt: Element, detail: any) => {
+			const message = detail.message;
+			if (message.event) return;
+			let envelope: any;
+			try {
+				envelope = JSON.parse(message.data);
+			} catch {
+				return; // not JSON: HTML, swapped as is
+			}
+			if (typeof envelope?.route !== "string") return;
+			if ((window as any).__noCatch) {
+				message.data = render(routes, envelope.route, envelope.vm);
+				return;
+			}
+			try {
+				const html = render(routes, envelope.route, envelope.vm);
+				// A channel Envelope names its target: a partial, so one stream can feed several components.
+				message.data = typeof envelope.target === "string"
+					? `<hx-partial hx-target="#${CSS.escape(envelope.target)}" hx-swap="innerHTML">${html}</hx-partial>`
+					: html;
+				succeeded(elt);
+			} catch (e) {
+				console.error("Envelope render failed", e);
+				failed(elt, "Something went wrong. Please try again.");
+				detail.cancelled = true; // skip this message, keep the stream
+			}
 		},
 
 		// The server is unreachable, or a hook threw (e.g. a template on an unexpected view model).

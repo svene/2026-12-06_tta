@@ -1,0 +1,9 @@
+htmx+hono ?count=100 {"items":8,"lags":[138,2,11,10,2,2,2,2],"a":"a #5: table for 5","b":"b #6: table for 6","banner":"hidden","events":{"sse:after:message":20}} errors: 0 
+   upstream streams open: before close 1 after close 0
+in front  ?count=100 {"items":8,"lags":[145,5,4,4,3,3,3,2],"a":"a #5: table for 5","b":"b #6: table for 6","banner":"hidden","events":{"sse:after:message":20}} errors: 0 
+   upstream streams open: before close 1 after close 0
+htmx+hono ?count=100&bad=3 {"items":8,"lags":[5,2,3,3,3,2,2],"a":"a #5: table for 5","b":"b #6: table for 6","banner":"hidden","events":{"sse:after:message":19}} errors: 1 Envelope render failed TypeError: Cannot read properties of undefined (reading 'length')
+    at Object.E [as r
+   upstream streams open: before close 1 after close 0
+in front  ?count=100&bad=3 {"items":8,"lags":[9,4,5,3,2,3,3],"a":"a #5: table for 5","b":"b #6: table for 6","banner":"hidden","events":{"sse:after:message":19}} errors: 0 
+   upstream streams open: before close 1 after close 0
