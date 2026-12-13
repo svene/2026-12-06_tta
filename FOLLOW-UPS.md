@@ -25,6 +25,5 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#11](https://github.com/svene/2026-12-06_tta/issues/11): validation, next steps (localised messages, the Technique's name, code generation for the Domain-value boilerplate); to chart as a wayfinder map when the validation work starts.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
-- [#41](https://github.com/svene/2026-12-06_tta/issues/41): write up the server push Technique and ADR 0009 (signals, not content), from the map Server push.
 - [#28](https://github.com/svene/2026-12-06_tta/issues/28): SSE through the Front server in a real cluster, a check that can reopen the delivery rule; waits for #9.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.

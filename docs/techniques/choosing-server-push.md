@@ -1,6 +1,6 @@
 # Choosing how the server pushes to the browser
 
-This is a guide, not a Technique. It compares the ways a TTA system can tell an open page that something changed when the page did not ask, and when each way fits. It recommends none of them yet. Which one fits depends on what the push carries, how often it comes, which UI approach the project uses ([Choosing a UI approach](choosing-a-ui.md)), and what runs between the browser and the system. This page collects what is known so the choice can be made later, one case at a time.
+This is a guide, not a Technique. It compares the ways a TTA system can tell an open page that something changed when the page did not ask, and when each way fits. Which one fits depends on what the push carries, how often it comes, which UI approach the project uses ([Choosing a UI approach](choosing-a-ui.md)), and what runs between the browser and the system. The Technique [Server push](server-push/README.md) makes the choice for TTA: signals, never content ([ADR 0009](../adr/0009-signals-not-content.md)), delivered by nothing, by polling or by SSE. This page keeps the comparison and the evidence behind its rules, including the ways the Technique leaves out.
 
 ## What it is
 
@@ -22,7 +22,7 @@ Every way of doing it answers two questions independently:
 
 ### Where TTA stands today
 
-The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEventReceiver` observes `OrderReceived` and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes `data: <event name>`. `js/ui-events.js` opens a plain `EventSource` and fires each name as an event on `document.body`. The list fetches again with `hx-trigger="OrderReceived from:body"` ([Kafka with htmx-hono](../technologies/kafka/quarkus.md#with-htmx-hono)). Several open questions below apply to this setup, whichever approach is chosen later:
+The Scaffolder's Kafka + htmx-hono projects push **signals over SSE**. `OrderEventReceiver` observes `OrderReceived` and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes `data: <event name>`. `js/ui-events.js` opens a plain `EventSource` and fires each name as an event on `document.body`. The list fetches again with `hx-trigger="OrderReceived from:body"` ([Kafka with htmx-hono](../technologies/kafka/quarkus.md#with-htmx-hono)). It falls short of the [Server push](server-push/README.md) rules in these ways, which [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) closes:
 
 - it sends no heartbeat, so a proxy timeout cuts an idle stream (see [Keep-alive](#keep-alive-and-proxies));
 - it does not catch up after a reconnect, and its plain `EventSource` stops for good when a reconnect gets an error status (see [Catch up after a gap](#signal-a-ui-event-components-fetch-again));
@@ -209,13 +209,13 @@ These are the combinations that make sense. The others (Envelopes over a WebSock
 
 ### Polling with signals
 
-Choose it when updates are rare or a delay of seconds is fine, the page shows few components, and the project wants no long-lived connections, no heartbeat, no fan-out and nothing new in the Front server. It works through every proxy and in every UI approach.
+The [Server push](server-push/README.md) Technique's other delivery, and its rule for a component while its record is pending. Choose it when updates are rare or a delay of seconds is fine, the page shows few components, and the project wants no long-lived connections, no heartbeat, no fan-out and nothing new in the Front server. It works through every proxy and in every UI approach.
 
 Accept load that grows with the number of open pages, whether anything changed or not, and a delay of up to one interval.
 
 ### SSE with signals
 
-This is TTA's setup today. Choose it when changes made elsewhere or asynchronous completions must show within a second, and one event leads to a few fetches. It keeps every data path a fetch of a Component route, so security and tests stay where they are, and it works unchanged with htmx + Hono and Hono in front.
+This is TTA's setup today, and the rule of the [Server push](server-push/README.md) Technique. Choose it when changes made elsewhere or asynchronous completions must show within a second, and one event leads to a few fetches. It keeps every data path a fetch of a Component route, so security and tests stay where they are, and it works unchanged with htmx + Hono and Hono in front.
 
 Accept:
 
@@ -265,13 +265,14 @@ flowchart TD
 
 ## Still to find out
 
-Before any of these becomes a rule of a Technique (each has a ticket on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22)):
+What can still change the rules of [Server push](server-push/README.md), each with its own ticket where there is one:
 
-- **Push to the page that asked**: decided in principle ([#38](https://github.com/svene/2026-12-06_tta/issues/38), analysis in [research/push-audiences.md](https://github.com/svene/2026-12-06_tta/blob/research/push-audiences/research/push-audiences.md)). It does not go to the one page that asked. An Action's later result is state: the server stores it, and a UI event signals the change to the user (all tabs and devices), or to the session when there is no login. Who a push reaches is given by identity, by tenant, role or user, on the one channel `GET /ui-events`. A component that shows one record filters by the id the UI event carries: `hx-trigger="OrderChanged[detail.id=='4711'] from:body"`. The id travels in the event's data and reaches the component through a small extension (see [Only the component that shows it](#signal-a-ui-event-components-fetch-again), [#39](https://github.com/svene/2026-12-06_tta/issues/39)). Which values the Technique and the Scaffolder pick on the four axes (delivery, audience, payload, durability) is [#31](https://github.com/svene/2026-12-06_tta/issues/31). Today every message reaches every open page.
-- **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster.
+- **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster ([#28](https://github.com/svene/2026-12-06_tta/issues/28)). What it finds can reopen the delivery rule.
 - **Session expiry with OIDC**: whether a reconnect after expiry backs off on the cross-origin redirect, as expected, instead of looping (see [Session expiry](#session-expiry)).
 - **hx-multipart as a channel**: `hx-multipart:connect` holding `GET /ui-events` open like hx-sse, its reconnect with `HX-Last-Part-ID`, and `htmx:multipart:after:connection` firing `ChannelOpened` in `hx-ui-events`. Not tried; its reconnect checks the Content-Type, so unlike hx-sse it should not loop on a login page (see [Session expiry](#session-expiry)).
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
+
+Push to the page that asked, once open here, is decided ([#38](https://github.com/svene/2026-12-06_tta/issues/38), analysis in [research/push-audiences.md](https://github.com/svene/2026-12-06_tta/blob/research/push-audiences/research/push-audiences.md)): it never goes to the one page that asked, but to an Audience given by identity on the one channel; see [Server push: Audience](server-push/README.md#audience).
 
 ## Sources
 

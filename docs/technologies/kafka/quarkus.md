@@ -98,6 +98,8 @@ When a message is processed asynchronously, the page cannot just re-fetch after 
 3. `js/ui-events.js` turns each message into an event on `document.body`.
 4. The list re-fetches on that event (`hx-trigger="OrderReceived from:body"`).
 
+This is the older setup. The [Server push](../../techniques/server-push/README.md) Technique adds the id in the data, a heartbeat, catch-up on `ChannelOpened`, `hx-sync="this:queue last"` and a consumer group per replica; the Scaffolder adopts it in [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29).
+
 An immediate re-fetch on the `204` would usually miss the order. See [htmx-hono](../../techniques/htmx-hono/).
 
 ## Sources

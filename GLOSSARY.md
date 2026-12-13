@@ -34,7 +34,7 @@ An outbound port: an interface declared by the core for something it needs from 
 _Avoid_: secondary port, repository interface (as a role name)
 
 **Receiver**:
-An inbound adapter. It turns an outside event (a request, a message, a timer tick) into a call on a Handler.
+An inbound adapter. It turns an outside event (a request, a message, a timer tick) into a call on a Handler. An EventReceiver is the one kind that calls no Handler: it observes an event the core fires and sends a UI event on the [Push channel](#ui) the browser opened ([Server push](docs/techniques/server-push/README.md)).
 _Avoid_: primary adapter, controller, resource, consumer (as a role name)
 
 **Service**:
@@ -107,12 +107,24 @@ A request from the UI that changes state, sent to its own URL rather than to a C
 _Avoid_: command, form post (for the general case), mutation endpoint
 
 **UI event**:
-A named signal an Action or the server sends to the browser, optionally with the id of the changed record, on which the components showing the changed data fetch their Component route again. A component that shows one record fetches only on the UI events with its id.
+A named signal an Action or the server sends to the browser, optionally with the id of the changed record, on which the components showing the changed data fetch their Component route again. A component that shows one record fetches only on the UI events with its id. On a Push channel the id travels in the message's data, never in the SSE `id:` field. A UI event never carries what to show ([ADR 0009](docs/adr/0009-signals-not-content.md)).
 _Avoid_: domain event (for this kind), trigger
 
 **Push channel**:
-A long-lived connection on which the server sends an open page messages it did not ask for: UI events, or content to swap. SSE, a WebSocket and a streamed multipart answer are push channels; polling is not one.
+A long-lived connection on which the server sends an open page messages it did not ask for: UI events, or content to swap. SSE, a WebSocket and a streamed multipart answer are push channels; polling is not one. In TTA a page opens one, `GET /ui-events`, and it carries only UI events.
 _Avoid_: socket, live connection, subscription
+
+**Catch-up**:
+The fetch every listening component makes when the Push channel opens, the first time included, signalled by the UI event `ChannelOpened`. It reads what the UI events lost while the channel was down would have signalled; there is no replay.
+_Avoid_: resync, replay (for this kind)
+
+**Audience**:
+Who a UI event reaches: everyone, a tenant, a role or a user, taken from the identity the Push channel opened with, never chosen by the page. Named by a path of stable ids that starts with the tenant, such as `t20260131-1/role/clerk`. A component narrows further by the id in the browser.
+_Avoid_: topic, room, group, subscription (for this kind)
+
+**Pending**:
+The stored state of work an Action started and that has not finished. The Component route renders it, and while it lasts the component also polls; the page never holds a pending indicator of its own.
+_Avoid_: loading, spinner state (for this kind)
 
 **Front server**:
 A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
