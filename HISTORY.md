@@ -78,6 +78,15 @@ Contracts beyond HTTP, built ([svene/2026-11-29_tta-scaffolder#24](https://githu
   - `AvroArchitectureTest` (3 rules) and 6 planted cases (schema-in-core, field-without-default, receiver-constructs-delivery, remark-made-required, wire-type-in-app-server, find-latest).
   - `verify` of a generated project: 17 s with Kafka alone, 43 s with `--avro`. The last full `bin/matrix --all -j 4` (19m28s) had one Playwright timeout under load in a state without Avro, which passed alone; the run before the registration change was clean (18m53s).
 
+The restaurant ([svene/2026-11-29_tta-scaffolder#30](https://github.com/svene/2026-11-29_tta-scaffolder/issues/30), [PR #31](https://github.com/svene/2026-11-29_tta-scaffolder/pull/31), merged 2026-12-15 as 919738b):
+
+- "The restaurant: 5 tables, orders per table, three pages (Restaurant, Tables, Kitchen); the Frontend demo leaves for #40." Done before svene/2026-11-29_tta-scaffolder#29, which builds the pending flows and the push on it.
+- Domain: five fixed tables in the cross slice `cross.table`; a request is pending, then confirmed in the background with the smallest free table that fits, or declined; orders belong to an occupied table and go when its guests leave. The JSON API and the variants without a UI have the same Actions.
+- Pages: `/restaurant` (the Default page), `/tables`, `/kitchen`. The pending request polls by its id; the `ReservationConfirmed` signal comes with #29.
+- With Kafka, an order shows "sent" until the kitchen received it. The order lists carry `hx-sync="this:replace"`: without it, htmx 4 queues the second refetch on an element the first `outerHTML` swap removes.
+- The Frontend demo's rule across fields, its 409 for a taken name and its Fail button wait for the TTA demo app ([#40](https://github.com/svene/2026-12-06_tta/issues/40)).
+- The generated Playwright suite runs with one worker and frees the tables before each test, since all tests share them ([End-to-end testing, rule 11](docs/techniques/e2e-testing/README.md#specs)).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

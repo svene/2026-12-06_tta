@@ -50,7 +50,7 @@ export const port = portFrom("E2E_PORT", mode === "jar" ? JAR_PORT : DEV_PORT);
 
 export const baseURL = `http://localhost:${port}`;
 // Answers 2xx once the app is up: the webServer and the dev warm-up wait for it.
-export const readyURL = `${baseURL}/uiroute/ReservationPage`;
+export const readyURL = `${baseURL}/uiroute/RestaurantPage`;
 ```
 
 - **`jar`** (the default without Kafka): `./mvnw -B -q package -DskipTests`, then `java -Dquarkus.http.port=${port} -jar app-server/target/quarkus-app/quarkus-run.jar`, never reused. Every run gets a fresh app and fresh seed data; the port is 8089, so a dev server on 8080 is left alone.

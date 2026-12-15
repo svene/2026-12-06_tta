@@ -57,7 +57,7 @@ The browser now speaks HTTP with HTML to the Front server, and the Front server 
 ### URLs
 
 - **Java owns the names.** The route names and the Page URLs are declared on the system's side and generated into TypeScript. The Front server holds no literal route name or Page URL. With an OpenAPI spec of the view models, the spec owns the route names and the Page URLs the system redirects to, and the Page table is TypeScript in the system's UI module, typed against the spec ([HTTP JSON view models with OpenAPI: With hono-in-front](../../technologies/http-json-vm/openapi.md#with-hono-in-front)).
-- **A Page URL is a plain path** (`/restaurant`, `/frontend-demo`), never `/uiroute/…`. It may share its path with an Action: the Page URL is a `GET`, the Action a `POST`, and the pass-through takes what the Page table does not match.
+- **A Page URL is a plain path** (`/restaurant`, `/kitchen`), never `/uiroute/…`. It may share its path with an Action: the Page URL is a `GET`, the Action a `POST`, and the pass-through takes what the Page table does not match.
 - **A link to another page is a real link to its Page URL**, in a template as in the Menu: `<a href="/reservations/list">`, never `hx-get` with `hx-push-url`. htmx pushes Page URLs only: a Component route's URL answers a fragment, so pushing one breaks back, reload and bookmarks.
 - **The first entry of the Page table is the [Default page](../../../GLOSSARY.md#ui).** The Front server answers `/` with a `302` to its Page URL. An empty Page table fails the boot.
 - **The [Menu](../../../GLOSSARY.md#ui) is drawn from the Page table**, in its order, by the shell: an entry per page, each a real link, `<a class="navbar-item" href="<Page URL>">`. A new page gets its entry without a template change.

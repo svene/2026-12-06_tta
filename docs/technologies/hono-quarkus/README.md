@@ -35,9 +35,9 @@ Java owns it, as it owns `UiRouteName`: a `UiPage` enum in `cross.htmlrender.app
 
 ```java
 public enum UiPage implements UiPageDefinition {
-    Restaurant("/restaurant", "Restaurant",
-        PageRoute.of(UiRouteName.ReservationPage), PageRoute.of(UiRouteName.OrderPage)),
-    FrontendDemo("/frontend-demo", "Frontend demo", PageRoute.of(UiRouteName.FrontendDemoPage)),
+    Restaurant("/restaurant", "Restaurant", PageRoute.of(UiRouteName.RestaurantPage)),
+    Tables("/tables", "Tables", PageRoute.of(UiRouteName.TablesPage)),
+    Kitchen("/kitchen", "Kitchen", PageRoute.of(UiRouteName.KitchenPage)),
     ;
     // path(), title(), routes(), and a UiPageCatalog bean handing values() to infra
 }
@@ -53,8 +53,9 @@ Two steps turn it into TypeScript, both in `process-classes`:
 ```ts
 // generated/types/ui-pages.ts
 export const uiPages = {
-    Reservations: {path: "/reservations", title: "Reservations", routes: [{name: "ReservationPage"}]},
-    NewReservation: {path: "/reservations/new", title: "New reservation", routes: [{name: "ReservationForm"}]},
+    Restaurant: {path: "/restaurant", title: "Restaurant", routes: [{name: "RestaurantPage"}]},
+    Tables: {path: "/tables", title: "Tables", routes: [{name: "TablesPage"}]},
+    Kitchen: {path: "/kitchen", title: "Kitchen", routes: [{name: "KitchenPage"}]},
 } as const;
 
 // ui-hono/src/pages.ts
