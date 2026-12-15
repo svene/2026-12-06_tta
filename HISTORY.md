@@ -106,6 +106,14 @@ Server push, part 1 of 4: the channel with every UI ([svene/2026-11-29_tta-scaff
 - Building it showed that `queue last` loses the waiting refetch when the element is swapped with `outerHTML`; the listening components use `outerMorph` ([Server push with htmx](docs/techniques/server-push/htmx.md)). The missing retry of the first connect became [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43).
 - The trial of building with Sonnet from a written design: no return to Opus needed ([the result](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743000610), [what it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743662827)).
 
+Server push, part 2 of 4: pending reservations ([svene/2026-11-29_tta-scaffolder#36](https://github.com/svene/2026-11-29_tta-scaffolder/issues/36), [PR #45](https://github.com/svene/2026-11-29_tta-scaffolder/pull/45), merged 2026-12-15 as 6ed569a):
+
+- "a pending reservation confirmed in the background": `ReservationHandler.decide` fires a CDI event with the reservation's id, and the UI broadcasts it as `ReservationConfirmed`; polling stays as the fallback until the reservation is decided. `ReservationRequested` is now `ReservationAccepted` everywhere.
+- Text typed into an order form survives a refetch that another page caused: the occupied tables morph, and each orders block has an id made from its booking and `hx-morph-skip-children`.
+- [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/36#issuecomment-7745057761).
+
+Follow-up to part 1 ([PR #44](https://github.com/svene/2026-11-29_tta-scaffolder/pull/44), merged 2026-12-15 as 845baf8): the conventions tests also fail when a component that lists `ChannelOpened` swaps with `outerHTML`.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
