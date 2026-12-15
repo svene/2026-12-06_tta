@@ -27,3 +27,4 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#28](https://github.com/svene/2026-12-06_tta/issues/28): SSE through the Front server in a real cluster, a check that can reopen the delivery rule; waits for #9.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
+- [#42](https://github.com/svene/2026-12-06_tta/issues/42): a grilling session on why Scaffolder work takes so long and so many tokens, with the figures measured on svene/2026-11-29_tta-scaffolder#30.
