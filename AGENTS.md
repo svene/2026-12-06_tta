@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repo defines the Triptych architecture (TTA) and the Technologies and Techniques that fit into it. It holds documentation only.
+This repo defines the Triptych architecture (TTA) and the Technologies and Techniques that fit into it. It holds documentation only, apart from `scripts/`.
 
 - **Vocabulary**: write in the terms of [GLOSSARY.md](GLOSSARY.md). A new or changed term goes into the glossary in the same change.
 - **Placement**: a Technique's general rules live in `docs/techniques/<technique>/`. Its rules for one Technology live in `docs/technologies/<technology>/` and link back to the Technique.

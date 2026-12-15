@@ -29,5 +29,5 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#28](https://github.com/svene/2026-12-06_tta/issues/28): SSE through the Front server in a real cluster, a check that can reopen the delivery rule; waits for #9.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
-- [#43](https://github.com/svene/2026-12-06_tta/issues/43): a script that measures what a Scaffolder issue costs (tokens, model calls, compactions), to compare with svene/2026-11-29_tta-scaffolder#30.
+- [#43](https://github.com/svene/2026-12-06_tta/issues/43): [scripts/session-cost.py](scripts/session-cost.py) measures what a Scaffolder issue costs (tokens, model calls, compactions); still to do: the figures of svene/2026-11-29_tta-scaffolder#32 as a comment there, to compare with svene/2026-11-29_tta-scaffolder#30.
 - [#44](https://github.com/svene/2026-12-06_tta/issues/44): session settings for the Scaffolder, without unused connectors and skills; measured first, applied once approved.

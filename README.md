@@ -42,3 +42,5 @@ What came from which repo, and what was dropped and why: [Provenance](docs/prove
 ## Contributing
 
 How to write here (vocabulary, placement, page outline, provenance, diagrams): [AGENTS.md](AGENTS.md).
+
+What a piece of work cost in Claude Code (weighted tokens, model calls, compactions), for example one Scaffolder issue: `scripts/session-cost.py ~/.claude/projects/<project> <session-id>...`
