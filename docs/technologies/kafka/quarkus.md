@@ -43,7 +43,7 @@ How the [Kafka Technology](README.md) is realised with Quarkus and SmallRye Reac
 - **Deserialization failures never reach the Receiver.** With `fail-on-deserialization-failure=false` and a dead-letter strategy, SmallRye itself writes the original bytes to the DLQ. It adds the headers `dead-letter-reason`, `dead-letter-topic` and the others.
 - **Structural problems the Receiver detects** make it throw `UnprocessableMessageException`. The scaffolder puts it in `cross.messaging`; the demo has it in `cross.kafka`. The message is nacked, and the exception message becomes the `dead-letter-reason` header. A tombstone is written to the DLQ as JSON `null`, not as a tombstone. On the demo's Avro channel it stays a real tombstone.
 - **Retries.** The Receiver method carries MicroProfile Fault Tolerance's `@Retry(maxRetries = 3, delay = 1, delayUnit = ChronoUnit.SECONDS)`, 3 retries 1 s apart in both the scaffolder and the demo. Where the Receiver throws `UnprocessableMessageException`, the `@Retry` must name it in `abortOn`. Every other exception counts as transient.
-- **Thread.** A retrying Receiver must not block the event loop. The scaffolder uses `@Blocking` up to 1.0.0 ([what changes next](../../techniques/virtual-threads/quarkus.md#the-tta-scaffolder)). The demo uses `@RunOnVirtualThread` on the method, as the [virtual threads](../../techniques/virtual-threads/README.md) Technique requires.
+- **Thread.** A retrying Receiver must not block the event loop. The scaffolder (since 1.1.0) and the demo use `@RunOnVirtualThread` on the method, as the [virtual threads](../../techniques/virtual-threads/README.md) Technique requires, with the [concurrency cap](../../techniques/virtual-threads/quarkus.md#kafka) that keeps messages one at a time and in order. Up to 1.0.0 the scaffolder used `@Blocking`.
 - **Failure strategy after the retries.**
   - `failure-strategy=dead-letter-queue`, the standard one used by the scaffolder, sends the message to the DLQ.
   - The demo registers a custom strategy, `failure-strategy=dead-letter-or-fail-stop` (`DeadLetterOrFailStop` in `inbound-kafka`). It dead-letters only an `UnprocessableMessageException`, and for anything else it stops the channel without committing.
@@ -80,7 +80,7 @@ In production code, send with a SmallRye `Emitter`. In tests that play a foreign
 From tta 0.7, `KafkaConventionsTest` in `app-server` fails the build when:
 
 - a consumer lacks the dead-letter config, or lacks `earliest` in dev and test;
-- a `@Retry` consumer is not `@Blocking`, or (with validation) retries unprocessable messages;
+- with validation, a `@Retry` consumer retries unprocessable messages (up to 1.0.0 also: a `@Retry` consumer is not `@Blocking`; since 1.1.0 [`ArchitectureTest`](../../techniques/virtual-threads/quarkus.md#enforcement) checks the thread);
 - a broker address hides Dev Services;
 - a class other than an outbound `*Service` sends;
 - `core` uses a Kafka type;

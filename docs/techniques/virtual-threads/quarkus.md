@@ -191,7 +191,7 @@ Without the annotation, Quarkus would silently fall back to a platform thread. W
 
 The second rule also looks at `@Blocking` on the class: on a REST Receiver it moves a method returning `Uni` to a worker thread, and the first rule skips those.
 
-This version of the two rules comes from the tta Scaffolder ([below](#the-tta-scaffolder)). The demo's own (@07dadee) is older: one rule for all entry points, which accepts the annotation on the class everywhere and doesn't look at Contracts, containers or `@Blocking` on a class. The demo's code is not affected: its `@Incoming` and `@Scheduled` methods all carry the annotation themselves.
+This version of the two rules comes from the tta Scaffolder 1.1.0 ([below](#the-tta-scaffolder)). The demo's own (@07dadee) is older: one rule for all entry points, which accepts the annotation on the class everywhere and doesn't look at Contracts, containers or `@Blocking` on a class. The demo's code is not affected: its `@Incoming` and `@Scheduled` methods all carry the annotation themselves.
 
 ## Testing
 
@@ -275,9 +275,15 @@ The switch also exposed a race in the demo's fail-stop test, which the same chan
 
 ## The tta Scaffolder
 
-Up to 1.0.0 the Scaffolder does not adopt this Technique: its Kafka Receivers carry `@Blocking` (platform worker threads, one message at a time), and its `KafkaConventionsTest.retried_consumers_are_blocking` requires it. Releases after 0.7.0 say so in the generated `docs/kafka-messaging.md`. What stood in the way was Java 21, which rule 8 excludes; 1.0.0 dropped it.
+Since 1.1.0 ([scaffolder#34](https://github.com/svene/2026-11-29_tta-scaffolder/issues/34), [PR 41](https://github.com/svene/2026-11-29_tta-scaffolder/pull/41)) every generated project follows this Technique; there is no option to turn it off.
 
-[scaffolder#34](https://github.com/svene/2026-11-29_tta-scaffolder/issues/34) adopts it, always on and without an option, for every entry point; planned for 1.1.0, and not merged as of 2026-12-15 ([PR 41](https://github.com/svene/2026-11-29_tta-scaffolder/pull/41)). It reports:
+- **REST Receivers** carry `@RunOnVirtualThread` on the class, **Kafka Receivers** on the `@Incoming` method. So does the `@Scheduled` method of `JsBundleWatcher` (htmx-hono, dev mode).
+- **Kafka** has the [concurrency cap](#kafka), and `OrderMessageReceiverTest.messages_are_processed_one_at_a_time_in_order` checks it.
+- **The two thread rules** of the [Enforcement](#enforcement) section are in the generated `ArchitectureTest`. The third, about `AsyncEvents`, is not: generated code fires no async CDI events yet.
+
+Up to 1.0.0 the Kafka Receivers carried `@Blocking` (platform worker threads, one message at a time), and `KafkaConventionsTest.retried_consumers_are_blocking` required it; 1.1.0 removed that rule. What stood in the way was Java 21, which rule 8 excludes; 1.0.0 dropped it.
+
+PR 41 reports:
 
 - **Order.** Ten messages with a Handler that sleeps 50 ms: without `max-concurrency=1` the ordering test fails; with it, order is kept and at most one message is in flight.
 - **Pinning.** The [check](#the-pinning-check) over the `app-server` tests of a `kafka` + `htmx-hono` project, with and without `openapi`, on Java 25: no events. A control program that pins on purpose gave one with the same settings, so the recording does see pinning.
@@ -286,4 +292,4 @@ Up to 1.0.0 the Scaffolder does not adopt this Technique: its Kafka Receivers ca
 
 See the [Technique](README.md#sources). Files in the supermarket demo @07dadee: [virtual-threads-in-this-project.md](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/docs/architecture/virtual-threads-in-this-project.md), [ArchitectureTest](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/app-server/src/test/java/org/svenehrke/triptychdemo/devsupport/ArchitectureTest.java), [AsyncEvents](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/core/src/main/java/org/svenehrke/triptychdemo/cross/events/AsyncEvents.java), [EventExecutorProducer](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/inbound-event/src/main/java/org/svenehrke/triptychdemo/cross/events/EventExecutorProducer.java), [AsyncEventsTest](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/app-server/src/test/java/org/svenehrke/triptychdemo/server/AsyncEventsTest.java), [application.properties](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/blob/07dadee/app-server/src/main/resources/application.properties).
 
-Where the annotation counts, in Quarkus 3.40.1 (the decisive code is the same in 3.33.2): [EndpointIndexer](https://github.com/quarkusio/quarkus/blob/3.40.1/independent-projects/resteasy-reactive/common/processor/src/main/java/org/jboss/resteasy/reactive/common/processor/EndpointIndexer.java) (REST), [QuarkusMediatorConfigurationUtil](https://github.com/quarkusio/quarkus/blob/3.40.1/extensions/smallrye-reactive-messaging/deployment/src/main/java/io/quarkus/smallrye/reactivemessaging/deployment/QuarkusMediatorConfigurationUtil.java) (`@Incoming`), [SchedulerProcessor](https://github.com/quarkusio/quarkus/blob/3.40.1/extensions/scheduler/deployment/src/main/java/io/quarkus/scheduler/deployment/SchedulerProcessor.java) (`@Scheduled`). The two thread rules and the Scaffolder's evidence: [PR 41](https://github.com/svene/2026-11-29_tta-scaffolder/pull/41).
+Where the annotation counts, in Quarkus 3.40.1 (the decisive code is the same in 3.33.2): [EndpointIndexer](https://github.com/quarkusio/quarkus/blob/3.40.1/independent-projects/resteasy-reactive/common/processor/src/main/java/org/jboss/resteasy/reactive/common/processor/EndpointIndexer.java) (REST), [QuarkusMediatorConfigurationUtil](https://github.com/quarkusio/quarkus/blob/3.40.1/extensions/smallrye-reactive-messaging/deployment/src/main/java/io/quarkus/smallrye/reactivemessaging/deployment/QuarkusMediatorConfigurationUtil.java) (`@Incoming`), [SchedulerProcessor](https://github.com/quarkusio/quarkus/blob/3.40.1/extensions/scheduler/deployment/src/main/java/io/quarkus/scheduler/deployment/SchedulerProcessor.java) (`@Scheduled`). The two thread rules: the Scaffolder's generated [ArchitectureTest @v1.1.0](https://github.com/svene/2026-11-29_tta-scaffolder/blob/v1.1.0/src/test/resources/golden/kafka/app-server/src/test/java/org/acme/shop/devsupport/ArchitectureTest.java); its evidence: [PR 41](https://github.com/svene/2026-11-29_tta-scaffolder/pull/41).

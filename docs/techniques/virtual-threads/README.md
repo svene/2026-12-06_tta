@@ -169,7 +169,7 @@ A first analysis (2026-10-06) recommended no change: virtual threads would simpl
 
 The approved plan put the virtual-thread hand-off in each async observer and rejected passing an executor in core as "a threading concern in core". The implementation did the reverse, for the ordering reason in [Async events](#async-events-on-the-executor-not-per-observer); core only names the executor by a qualifier, so it stays free of threading technology.
 
-Up to 1.0.0 the tta Scaffolder does not adopt this Technique: its Kafka Receivers use `@Blocking` ([Kafka with Quarkus: DLQ mechanics](../../technologies/kafka/quarkus.md#the-dlq-mechanics)). The adoption is under way ([The tta Scaffolder](quarkus.md#the-tta-scaffolder)).
+Projects made by the tta Scaffolder follow this Technique since 1.1.0, without an option; up to 1.0.0 their Kafka Receivers used `@Blocking` ([The tta Scaffolder](quarkus.md#the-tta-scaffolder)).
 
 ## Sources
 

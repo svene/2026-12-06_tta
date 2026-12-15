@@ -91,6 +91,15 @@ Planted faults as edits ([svene/2026-11-29_tta-scaffolder#32](https://github.com
 
 - Planted faults are stored as edits instead of file copies, and an edit whose text is missing fails the run; the full matrix runs only in CI. All 43 golden states and 87 planted cases stay.
 
+Java 25 only ([svene/2026-11-29_tta-scaffolder#33](https://github.com/svene/2026-11-29_tta-scaffolder/issues/33), [PR #40](https://github.com/svene/2026-11-29_tta-scaffolder/pull/40), merged 2026-12-15 as bbcaa7c, released in 1.0.0):
+
+- "Java 25 only, for generated projects and the Scaffolder itself. First in the order of the Scaffolder work", before virtual threads and server push.
+
+Virtual threads ([svene/2026-11-29_tta-scaffolder#34](https://github.com/svene/2026-11-29_tta-scaffolder/issues/34), [PR #41](https://github.com/svene/2026-11-29_tta-scaffolder/pull/41), merged 2026-12-15 as 8a85855, released in 1.1.0):
+
+- "Virtual threads always on in generated projects." This settles the `@Blocking` item above: the Scaffolder offers the Technique, without an option ([The tta Scaffolder](docs/techniques/virtual-threads/quarkus.md#the-tta-scaffolder)).
+- Its architecture rules are stricter than the demo's, which follows in [svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
