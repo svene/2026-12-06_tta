@@ -22,7 +22,7 @@ Every way of doing it answers two questions independently:
 
 ### Where TTA stands today
 
-The Scaffolder's projects push **signals over SSE**, with both UIs and with or without Kafka, by the [Server push](server-push/README.md) rules. An EventReceiver observes the core's CDI event and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes the event's name and the record's id. The page opens the channel with hx-sse, the `hx-ui-events` extension fires each message as an event on `document.body`, and the components that list it fetch again ([with Quarkus](server-push/quarkus.md), [with htmx](server-push/htmx.md)). [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) brought this; before it, only the Kafka projects pushed, with a plain `EventSource`, a bare event name, no heartbeat and no catch-up.
+Since 1.2.0, the Scaffolder's projects push **signals over SSE**, with both UIs and with or without Kafka, by the [Server push](server-push/README.md) rules. An EventReceiver observes the core's CDI event and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes the event's name and the record's id. The page opens the channel with hx-sse, the `hx-ui-events` extension fires each message as an event on `document.body`, and the components that list it fetch again ([with Quarkus](server-push/quarkus.md), [with htmx](server-push/htmx.md)). [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) brought this; before it, only the Kafka projects pushed, with a plain `EventSource`, a bare event name, no heartbeat and no catch-up.
 
 What a generated project does not have:
 

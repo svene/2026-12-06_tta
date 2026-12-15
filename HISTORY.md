@@ -100,31 +100,33 @@ Virtual threads ([svene/2026-11-29_tta-scaffolder#34](https://github.com/svene/2
 - "Virtual threads always on in generated projects." This settles the `@Blocking` item above: the Scaffolder offers the Technique, without an option ([The tta Scaffolder](docs/techniques/virtual-threads/quarkus.md#the-tta-scaffolder)).
 - Its architecture rules are stricter than the demo's, which follows in [svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2).
 
-Server push, part 1 of 4: the channel with every UI ([svene/2026-11-29_tta-scaffolder#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35), [PR #42](https://github.com/svene/2026-11-29_tta-scaffolder/pull/42), merged 2026-12-15 as e821e12):
+Server push, part 1 of 4: the channel with every UI ([svene/2026-11-29_tta-scaffolder#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35), [PR #42](https://github.com/svene/2026-11-29_tta-scaffolder/pull/42), merged 2026-12-15 as e821e12, released in 1.2.0):
 
 - "server push, the UI-event channel with every UI": `/ui-events` is generated with htmx + Hono and with Hono in front, not only with Kafka.
 - Building it showed that `queue last` loses the waiting refetch when the element is swapped with `outerHTML`; the listening components use `outerMorph` ([Server push with htmx](docs/techniques/server-push/htmx.md)). The missing retry of the first connect became [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43).
 - The trial of building with Sonnet from a written design: no return to Opus needed ([the result](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743000610), [what it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743662827)).
 
-Server push, part 2 of 4: pending reservations ([svene/2026-11-29_tta-scaffolder#36](https://github.com/svene/2026-11-29_tta-scaffolder/issues/36), [PR #45](https://github.com/svene/2026-11-29_tta-scaffolder/pull/45), merged 2026-12-15 as 6ed569a):
+Server push, part 2 of 4: pending reservations ([svene/2026-11-29_tta-scaffolder#36](https://github.com/svene/2026-11-29_tta-scaffolder/issues/36), [PR #45](https://github.com/svene/2026-11-29_tta-scaffolder/pull/45), merged 2026-12-15 as 6ed569a, released in 1.2.0):
 
 - "a pending reservation confirmed in the background": `ReservationHandler.decide` fires a CDI event with the reservation's id, and the UI broadcasts it as `ReservationConfirmed`; polling stays as the fallback until the reservation is decided. `ReservationRequested` is now `ReservationAccepted` everywhere.
 - Text typed into an order form survives a refetch that another page caused: the occupied tables morph, and each orders block has an id made from its booking and `hx-morph-skip-children`.
 - [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/36#issuecomment-7745057761).
 
-Follow-up to part 1 ([PR #44](https://github.com/svene/2026-11-29_tta-scaffolder/pull/44), merged 2026-12-15 as 845baf8): the conventions tests also fail when a component that lists `ChannelOpened` swaps with `outerHTML`.
+Follow-up to part 1 ([PR #44](https://github.com/svene/2026-11-29_tta-scaffolder/pull/44), merged 2026-12-15 as 845baf8, released in 1.2.0): the conventions tests also fail when a component that lists `ChannelOpened` swaps with `outerHTML`.
 
-Server push, part 3 of 4: orders and the other pages ([svene/2026-11-29_tta-scaffolder#37](https://github.com/svene/2026-11-29_tta-scaffolder/issues/37), [PR #46](https://github.com/svene/2026-11-29_tta-scaffolder/pull/46), merged 2026-12-15 as e9e3044):
+Server push, part 3 of 4: orders and the other pages ([svene/2026-11-29_tta-scaffolder#37](https://github.com/svene/2026-11-29_tta-scaffolder/issues/37), [PR #46](https://github.com/svene/2026-11-29_tta-scaffolder/pull/46), merged 2026-12-15 as e9e3044, released in 1.2.0):
 
 - "orders and the other pages": `OrderPlaced` and `GuestsLeft` go out on the channel besides the `HX-Trigger` answer, so the Kitchen and the other open pages follow without a reload. With Kafka an order shows "sent" until `OrderReceived`.
 - The fan-out across replicas is documented as a limit, not built: the orders live in one replica's memory, and a second consumer could signal before the status is stored ([Fan-out across replicas](docs/techniques/server-push/quarkus.md#fan-out-across-replicas)).
 - [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/37#issuecomment-7747475668).
 
-Server push, part 4 of 4: dev reload ([svene/2026-11-29_tta-scaffolder#38](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38), [PR #47](https://github.com/svene/2026-11-29_tta-scaffolder/pull/47), merged 2026-12-15 as 0f1f0ab):
+Server push, part 4 of 4: dev reload ([svene/2026-11-29_tta-scaffolder#38](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38), [PR #47](https://github.com/svene/2026-11-29_tta-scaffolder/pull/47), merged 2026-12-15 as 0f1f0ab, released in 1.2.0):
 
 - "dev reload on the channel": the UI event `DevReload` with a build id on `/ui-events`, in dev only; `DevReloadSSE`, `js/dev-reload.js` and the Front server's `/__dev-reload` are gone.
 - [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38#issuecomment-7747476321). The four parts of [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) together: 4.23 M weighted tokens, 207 calls.
 - The docs here now describe the channel as generated, with `hx-morph-skip-children` in [Server push with htmx](docs/techniques/server-push/htmx.md#keeping-a-part-of-a-component-hx-morph-skip-children). The skills follow in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
+
+Two flaky generated tests ([PR #48](https://github.com/svene/2026-11-29_tta-scaffolder/pull/48), merged 2026-12-15 as c47e77e, released in 1.2.0), found by the CI run on `main` after part 4: the dev reload spec counts a reload that is already under way, and the test that messages are processed one at a time counts only its own messages.
 
 ## This repo
 

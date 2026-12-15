@@ -1,6 +1,6 @@
 # Server push with Quarkus
 
-How the [Server push Technique](README.md) is realised with Quarkus and Maven, for the delivery SSE. The Scaffolder generates it with every UI, except for the login parts and the fan-out across replicas ([Where TTA stands today](../choosing-server-push.md#where-tta-stands-today)). The code below comes from the prototypes listed under [Sources](#sources).
+How the [Server push Technique](README.md) is realised with Quarkus and Maven, for the delivery SSE. The Scaffolder generates it with every UI since 1.2.0, except for the login parts and the fan-out across replicas ([Where TTA stands today](../choosing-server-push.md#where-tta-stands-today)). The code below comes from the prototypes listed under [Sources](#sources).
 
 ## Where the files are
 
