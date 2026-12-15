@@ -124,7 +124,7 @@ So the executor is changed where the event is fired, not in the observers. Core 
 
 ## Applying it to a new feature
 
-1. **Each new Receiver entry point** that blocks gets the virtual-thread marker, on the method or its class. A streaming entry point returns a stream instead.
+1. **Each new Receiver entry point** that blocks gets the virtual-thread marker, where the framework honours it: not every kind of entry point takes it from the class ([with Quarkus](quarkus.md#how-quarkus-decides-the-thread)). A streaming entry point returns a stream instead.
 2. **A new Kafka Receiver** inherits the concurrency cap if it is set globally; check that it is.
 3. **A new async event** is fired through core's event class, never directly.
 4. **New Handlers, SPIs and Services** take and return plain types.
@@ -169,7 +169,7 @@ A first analysis (2026-10-06) recommended no change: virtual threads would simpl
 
 The approved plan put the virtual-thread hand-off in each async observer and rejected passing an executor in core as "a threading concern in core". The implementation did the reverse, for the ordering reason in [Async events](#async-events-on-the-executor-not-per-observer); core only names the executor by a qualifier, so it stays free of threading technology.
 
-The tta Scaffolder does not adopt this Technique: its Kafka Receivers use `@Blocking` ([Kafka with Quarkus: DLQ mechanics](../../technologies/kafka/quarkus.md#the-dlq-mechanics)).
+Up to 1.0.0 the tta Scaffolder does not adopt this Technique: its Kafka Receivers use `@Blocking` ([Kafka with Quarkus: DLQ mechanics](../../technologies/kafka/quarkus.md#the-dlq-mechanics)). The adoption is under way ([The tta Scaffolder](quarkus.md#the-tta-scaffolder)).
 
 ## Sources
 
