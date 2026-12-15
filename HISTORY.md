@@ -100,6 +100,12 @@ Virtual threads ([svene/2026-11-29_tta-scaffolder#34](https://github.com/svene/2
 - "Virtual threads always on in generated projects." This settles the `@Blocking` item above: the Scaffolder offers the Technique, without an option ([The tta Scaffolder](docs/techniques/virtual-threads/quarkus.md#the-tta-scaffolder)).
 - Its architecture rules are stricter than the demo's, which follows in [svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2).
 
+Server push, part 1 of 4: the channel with every UI ([svene/2026-11-29_tta-scaffolder#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35), [PR #42](https://github.com/svene/2026-11-29_tta-scaffolder/pull/42), merged 2026-12-15 as e821e12):
+
+- "server push, the UI-event channel with every UI": `/ui-events` is generated with htmx + Hono and with Hono in front, not only with Kafka.
+- Building it showed that `queue last` loses the waiting refetch when the element is swapped with `outerHTML`; the listening components use `outerMorph` ([Server push with htmx](docs/techniques/server-push/htmx.md)). The missing retry of the first connect became [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43).
+- The trial of building with Sonnet from a written design: no return to Opus needed ([the result](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743000610), [what it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35#issuecomment-7743662827)).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
