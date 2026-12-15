@@ -82,7 +82,7 @@ A template knows its View model's type, the generated route and event names and 
   </div>
   ```
 
-  The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches, so the form comes back empty.
+  The Action answers `204` and fires the event; nothing is swapped by the `204` itself, and the wrapper re-fetches, so the form comes back empty. A component that shows data uses `hx-swap="outerMorph"` instead: with `outerHTML`, an event that arrives during a running fetch is lost ([Server push with htmx](../server-push/htmx.md#a-component-that-listens)).
 - **A form's fields spread their [Field constraints](../../../GLOSSARY.md#validation)**: `<input name="persons" ${attrs(vm.constraints.persons)}>`, never a hand-written `required`, `min` or `maxlength`. Each form has a `[data-form-problems]` element (`<p class="help is-danger" data-form-problems>`) for problems that name no field. Errors are never rendered by a template: the browser shows them at the fields ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension), [ADR 0005](../../adr/0005-form-errors-are-problem-details.md)).
 - **A link to another page is a link to its Page URL**, as in the Menu ([Pages and navigation](#pages-and-navigation)), never an `hx-get` of the page's Component route into the main area with a pushed URL.
 - **Stringify only in `render`.** A template returns its `HtmlResult`; calling `String(…)` on one elsewhere breaks nesting and escaping.
