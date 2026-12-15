@@ -155,7 +155,7 @@ Three properties of htmx 4 shape it:
 
 - **Extensions are global.** The hooks run for every request on the page, whatever `hx-ext` says; `<body hx-ext="hono">` only documents it. Hence the checks before rendering.
 - **Hooks are synchronous.** htmx never awaits them, so every template must already be in the bundle when the response arrives. Lazy loading would need a `ctx.fetch` override in `htmx_config_request`: fetch the JSON, `await import()` the template's chunk, and return `new Response(html, {headers: {"content-type": "text/html"}})`.
-- **Load order matters.** `registerExtension` runs when the bundle is parsed and must happen before htmx processes the page. So the shell loads htmx, then the bundle, both plain `<script>`s: neither `defer`, `async` nor a module.
+- **Load order matters.** `registerExtension` runs when the bundle is parsed and must happen before htmx processes the page. So the shell loads htmx, its `hx-sse` extension, then the bundle, all plain `<script>`s: neither `defer`, `async` nor a module.
 
 ### The shell and its libraries
 
@@ -163,9 +163,10 @@ The static shell `index.html` (its content: [with Quarkus: The static shell](../
 
 1. the vendored Bulma stylesheet, at a versioned path (`/css/bulma/1.0.4/bulma.min.css`);
 2. htmx, vendored at a versioned path (`/js/htmx/4.0.2/htmx.js`);
-3. the bundle (`/js/hono/hx-hono.js`; as decided, `/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew));
-4. the dev-reload script;
-5. with Kafka, `/js/ui-events.js`, `defer` (it only listens; see [Kafka with Quarkus: With htmx-hono](../../technologies/kafka/quarkus.md#with-htmx-hono)).
+3. htmx's `hx-sse` extension, from the same versioned path (`/js/htmx/4.0.2/ext/hx-sse.js`);
+4. the bundle (`/js/hono/hx-hono.js`; as decided, `/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew)).
+
+Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an element outside `#app` ([Server push with htmx: The channel](../server-push/htmx.md#the-channel)).
 
 **Libraries are vendored**, byte for byte, at a path that names their version: no CDN, no npm package for them, no Sass. Upgrading is a new version directory and a changed link.
 
@@ -202,7 +203,7 @@ Rejected: a field in the Envelope (an Action answers `204` without one), the bun
 
 ### The dev loop
 
-Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the bundle file; when it changes, it pushes a `reload` event over server-sent events, and a small script in the shell reloads the page. The endpoint exists only in the dev profile: elsewhere the script gets a `404`, and `EventSource` does not retry a non-200 answer, so it makes one request and goes quiet. Once [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) is done, the reload is the UI event `DevReload` on the page's one Push channel, `/ui-events`, and the separate endpoint goes away ([Server push with Quarkus: Dev mode](../server-push/quarkus.md#dev-mode)).
+Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the bundle file; when it changes, it pushes the UI event `DevReload` on the page's one Push channel, `/ui-events`, and the page reloads. Only the dev profile sends it ([Server push with Quarkus: Dev mode](../server-push/quarkus.md#dev-mode)).
 
 With the [Version skew](#version-skew) fix the dev reload stays, and the watch build uses the same hashed path, rewriting the shell on each build. If that does not work with the bundler's watch mode, development keeps the unhashed name, and the docs say so; the Scaffolder finds out in [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27).
 

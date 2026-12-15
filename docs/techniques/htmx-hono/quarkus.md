@@ -8,13 +8,13 @@ The TypeScript lives in `src/main/java`, next to the Java of its slice:
 
 | Path (under `src/main/java/<pkg>/`) | Holds |
 |---|---|
-| `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`) |
+| `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`), `hx-ui-events.ts` (the extension of the Push channel); `UiEventsSSE` and `UiChannelOpened` ([Server push with Quarkus](../server-push/quarkus.md)) |
 | `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `UiRouteName`, `UiEventName`; as decided, not yet generated ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): `pages.ts` (the Page table) and, without OpenAPI, `UiPage` ([Pages and navigation](README.md#pages-and-navigation)) |
 | `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`; generated, git-ignored |
 | `feature/<x>/` | `<x>-<component>.ts` templates beside the `*VM` records and Receivers |
-| `cross/devreload/` | `DevReloadSSE`, `JsBundleWatcher` |
+| `cross/devreload/` | `JsBundleWatcher` |
 
-Static resources, under `src/main/resources/META-INF/resources/`: `index.html`, `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/dev-reload.js`, and with Kafka `js/ui-events.js`.
+Static resources, under `src/main/resources/META-INF/resources/`: `index.html`, `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/htmx/4.0.2/ext/hx-sse.js`.
 
 The types the helpers rest on:
 
@@ -25,6 +25,7 @@ export type RouteDefinition = {url: (...args: any[]) => string; render: (vm: any
 
 // main.ts
 registerHonoExtension(routes);
+registerUiEventsExtension();
 ```
 
 `routeHelpers<RouteName, EventName>()` returns `nameUrl(name)` (`${basePath}uiroute/${name}`), `nameIdUrl(name, id)` (adds `?id=` with the id URI-encoded) and `eventName(name)`, which returns its argument and exists for the type check.
@@ -59,11 +60,10 @@ As decided ([Version skew](README.md#version-skew)), not yet generated ([svene/2
 
 `./mvnw quarkus:dev -pl app-server -am` in one terminal, `npm run watch` in `inbound-http-json-vm` in another. Java changes need nothing more: Quarkus dev mode restarts on the next request. For the bundle, `cross.devreload`:
 
-- **`JsBundleWatcher`** (`@IfBuildProfile("dev") @ApplicationScoped @Startup`): `@Scheduled(every = "1s")` reads the bundle's modification time and calls `broadcastReload()` when it changed. The path is `dev-reload.bundle`, by default `../inbound-http-json-vm/target/classes/META-INF/resources/js/hono/hx-hono.js`, relative to the dev-mode working directory `app-server`.
-- **`DevReloadSSE`** (`@IfBuildProfile("dev") @ApplicationScoped`): a Vert.x `@Route(path = "/dev-reload", methods = GET)` that answers `text/event-stream`, `Cache-Control: no-cache`, keeps each response in a set, sends `event: connected`, and on a broadcast `event: reload` to every open page.
-- **`js/dev-reload.js`**: `new EventSource("/dev-reload").addEventListener("reload", () => location.reload())`.
+- **`JsBundleWatcher`** (`@IfBuildProfile("dev") @ApplicationScoped @Startup`): `@Scheduled(every = "1s")` reads the bundle's modification time and broadcasts the UI event `DevReload` on the [Push channel](../../../GLOSSARY.md#ui) when it changed, with that time as the id. It also does so when a page opens the channel (`@Observes UiChannelOpened`), so a page that missed the change reloads after its reconnect. The path is `dev-reload.bundle`, by default `../inbound-http-json-vm/target/classes/META-INF/resources/js/hono/hx-hono.js`, relative to the dev-mode working directory `app-server`.
+- **The `hx-ui-events` extension** reloads the page when the id differs from the first one it got ([Server push with htmx: Dev reload](../server-push/htmx.md#dev-reload)).
 
-Both beans must be dev-only (row 13). They need `quarkus-scheduler` and `quarkus-reactive-routes` in the module.
+`JsBundleWatcher` must be dev-only (row 13). It needs `quarkus-scheduler` in the module; the channel needs `quarkus-reactive-routes`.
 
 ## Testing
 
@@ -76,7 +76,7 @@ The hono repo (Quarkus 3.32.4, htmx 4.0.0, hyperscript 0.9.93, `hono` ^4.13.5, e
 - **Files.** All TypeScript in one package, `dev/svenehrke/demo/inbound/web/`: `hx-hono.ts` (the extension and the bundle's entry in one), `render.ts`, `route-types.ts`, `routes.ts`, `jtsperson.ts` and one file per person template (`personpage.ts`, `persontable.ts`, `personrow.ts`, `persondetailrow.ts`, `persondetails.ts`, `persondetailscard.ts`, `personedit.ts`). `tsconfig.json` set only `strict`.
 - **Build.** `npm run build`: esbuild, IIFE, into `src/main/resources/META-INF/resources/js/hono/hx-hono.js`, git-ignored. `npm run build:prod` added `--minify` and had to run before `mvn package`. esbuild does no type check, so nothing in the build caught a missing route.
 - **Watch.** `npm run watch` ran `watch.ts` with Bun: a recursive `fs.watch` on `src/main/java` that rebuilt on a `.ts` change, debounced 200 ms.
-- **Reload.** The same `JsBundleWatcher` and `DevReloadSSE`; its `js/dev.js` reloaded on the event and logged to the console. The browser cached `hx-hono.js` hard, so a change sometimes needed Ctrl+Shift+R.
+- **Reload.** A `JsBundleWatcher` like the one above, and a `DevReloadSSE` with a stream of its own for the reload event; its `js/dev.js` reloaded on the event and logged to the console. The browser cached `hx-hono.js` hard, so a change sometimes needed Ctrl+Shift+R.
 - **Shell.** `index.html` loaded Bulma 1.0.4, `htmx.org/4.0.0`, `hx-hono.js`, hyperscript, then, deferred, `main.js` (an Alpine store for dark mode), `dev.js` and Alpine 3.16.3, plus Google Material Icons. A Bulma hero `is-link` header carried a dark-mode toggle; `#app` had `hx-target="#app" hx-swap="innerHTML"`.
 
 The tta Scaffolder replaced each of these; why is in the Technique's [How it got here](README.md#how-it-got-here).

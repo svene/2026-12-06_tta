@@ -48,7 +48,10 @@ public enum UiRouteName implements UiRoute {
     }
 }
 
-public enum UiEventName { ReservationAccepted }          // + OrderSubmitted, OrderReceived with Kafka
+public enum UiEventName {
+    ReservationAccepted, ReservationConfirmed, GuestsLeft, OrderPlaced,
+    ChannelOpened, DevReload                             // + OrderReceived with Kafka
+}
 
 public final class HtmxHeaders {
     public static final String HX_TRIGGER = "HX-Trigger";
@@ -152,7 +155,7 @@ export const reservationApi = new ReservationActionReceiverClient(urlOnly);
 | `initialize` | `install-node-and-npm`, then `npm ci --no-audit --no-fund --ignore-scripts` |
 | `process-classes` | after the two generators: `typecheck` (`npm run typecheck`), then `bundle` |
 
-So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loop are the [htmx-hono](../../techniques/htmx-hono/) Technique's business. The module also depends on `quarkus-scheduler` and `quarkus-reactive-routes`, which serve the dev live-reload.
+So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loop are the [htmx-hono](../../techniques/htmx-hono/) Technique's business. The module also depends on `quarkus-reactive-routes`, which serves the Push channel `/ui-events` ([Server push with Quarkus](../../techniques/server-push/quarkus.md)), and `quarkus-scheduler`, which watches the bundle for the [dev reload](../../techniques/htmx-hono/quarkus.md#dev-reload).
 
 ## The static shell
 

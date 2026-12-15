@@ -81,7 +81,7 @@ With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the 
 4. `GET /`: a `302` to the [Default page](../../../GLOSSARY.md#ui), `defaultPage` in `pages.ts` (the table's first entry).
 5. `app.all("*")`: the pass-through.
 
-In development a sixth, `GET /__dev-reload`, comes before the pass-through ([The dev loop](#the-dev-loop)).
+The Push channel `GET /ui-events` is an ordinary pass-through in production. In development a sixth handler for it comes before the pass-through and adds the dev reload to the stream ([The dev loop](#the-dev-loop)).
 
 The upstream call, in short:
 
@@ -158,7 +158,7 @@ Two processes, each in its own watch mode:
 
 `src/dev.ts` starts the Front server with the version `dev`, assets revalidated on every load, the browser bundle rebuilt on change, and a live reload. A template change restarts the Front server in about 250 ms (measured 226 and 275 ms in the prototype); requests during the restart are refused.
 
-The live reload exists in development only. Quarkus's own dev reload watched the bundle, which is gone, so `ui-hono` serves `GET /__dev-reload`: server-sent events (`streamSSE` from `hono/streaming`, `retry: 500`) whose data is an id that changes on each restart. The shell includes the `EventSource` script only in development; the browser reloads when the id it gets after a reconnect differs. Once [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) is done, the Front server instead adds the UI event `DevReload` with that id, in development only, to the `/ui-events` stream it passes through, and `/__dev-reload` goes away ([Server push with Quarkus: Dev mode](../../techniques/server-push/quarkus.md#dev-mode)).
+The live reload exists in development only, as the UI event `DevReload` on the page's one Push channel. Quarkus has no bundle to watch here, so the Front server sends it: in development, `ui-hono` has its own handler for `GET /ui-events`, which passes Quarkus's stream through and adds `DevReload` on each opening and after each rebuild of the browser bundle, never inside a message from Quarkus. Its id is the time of the Front server's start or of the last rebuild, so a restart after a template change counts too. The page reloads when the id differs from the first one it got ([Server push with htmx: Dev reload](../../techniques/server-push/htmx.md#dev-reload)).
 
 A Java change reaches the browser through the Front server once Quarkus has reloaded it; Quarkus scans for changes at most every 2 s. A View model change needs Maven to regenerate `vm-types.d.ts` and `ui-pages.ts` (`mvn process-classes`); `tsx watch` then restarts.
 

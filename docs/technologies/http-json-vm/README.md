@@ -83,7 +83,7 @@ flowchart LR
   - **Invalid input** is a `400` (never `422`) with type `INVALID_INPUT` and a pointer per field, as on the JSON API. The [Form problems extension](../../../GLOSSARY.md#validation) shows each violation at its field through the browser's Constraint Validation API; the form is not re-rendered ([with validation](validation.md)).
   - **A Business rule** is a `409` with its own Problem type; the extension shows its `detail` for the whole form.
   - **A `404`, `405` or `5xx`** answers `application/problem+json` from the global mappers. The browser marks the element failed in an error banner with a generic text and never shows the problem's `detail` (see [htmx-hono](../../techniques/htmx-hono/)).
-- **Asynchronous processing needs a pushed event.** When an action only starts work (it publishes to Kafka, say), an immediate re-fetch would miss the result. The action's event then only resets the form, and the server pushes a second event over server-sent events once the result exists ([Kafka with Quarkus: With htmx-hono](../kafka/quarkus.md#with-htmx-hono)).
+- **Asynchronous processing needs a pushed event.** When an action only starts work (it publishes to Kafka, say), an immediate re-fetch shows the work as pending, without its result. The server pushes a second event over server-sent events once the result exists, and the components re-fetch again ([Kafka with Quarkus: With htmx-hono](../kafka/quarkus.md#with-htmx-hono)).
 
 ### Java is the source of truth
 

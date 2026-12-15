@@ -149,7 +149,7 @@ Four layers:
 - **The system's server stays unchanged.** Its JSON API, its tests and an OpenAPI spec of it hold as they are. The Page table is the one new thing it declares.
 - **Generic handlers, not code per route.** The prototype's Front server was about 140 lines without comments, and adding a page changes none of them.
 - **The pass-through is not strictly verbatim.** `@hono/node-server` sets `Content-Type: text/plain` on an answer that has none, a `204` or `302` included. htmx ignores it. Avoiding it means writing the pass-through with Node's `http` module.
-- **The dev loop.** A template change restarts the Front server in about 250 ms; requests during the restart are refused. The browser does not reload by itself: the Front server needs its own live reload. A View model change still waits for the system's build to regenerate the TypeScript types.
+- **The dev loop.** A template change restarts the Front server in about 250 ms; requests during the restart are refused. The browser does not reload by itself: in development the Front server adds a reload event to the Push channel it passes through. A View model change still waits for the system's build to regenerate the TypeScript types.
 - **htmx + Hono stays** a Technique of its own, for a team that wants a plain JSON server and one runtime and accepts the costs of rendering in the browser. When each approach fits: [Choosing a UI approach](../choosing-a-ui.md).
 
 ## Sources

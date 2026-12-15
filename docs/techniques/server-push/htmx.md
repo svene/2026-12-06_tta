@@ -1,6 +1,6 @@
 # Server push with htmx
 
-How the browser side of the [Server push Technique](README.md) is realised with htmx 4, for the UIs that use it: [htmx + Hono](../htmx-hono/README.md) and [Hono in front](../hono-in-front/README.md). The server side is on [Server push with Quarkus](quarkus.md). The Scaffolder generates this once [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) is done; until then its Kafka projects open a plain `EventSource` in `js/ui-events.js`.
+How the browser side of the [Server push Technique](README.md) is realised with htmx 4, for the UIs that use it: [htmx + Hono](../htmx-hono/README.md) and [Hono in front](../hono-in-front/README.md). The server side is on [Server push with Quarkus](quarkus.md). The Scaffolder generates it with both UIs, with or without Kafka.
 
 ## The channel
 
@@ -11,14 +11,14 @@ The shell loads htmx, its `hx-sse` extension and `hx-ui-events`, and opens the c
 <script src="/js/htmx/4.0.2/ext/hx-sse.js"></script>
 <script src="/js/hx-ui-events.js"></script>
 ...
-<div hx-sse:connect="/ui-events" hx-ui-events></div>
+<div hx-sse:connect="/ui-events" hx-ui-events hidden></div>
 ```
 
-`hx-ui-events` is a small extension of the project's own (`js/hx-ui-events.js`). It does three things on the element that carries the attribute:
+The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono.js` with htmx + Hono, `js/front.js` with Hono in front). It does three things on the element that carries the attribute:
 
 - it fires each named SSE message as an event on `document.body`, with the parsed JSON data as `detail`, and stops hx-sse from swapping the message;
 - it fires `ChannelOpened` on `document.body` each time the channel opens, the first time included;
-- it reloads the page when a reconnect gets a `401`, so the login takes over ([Session expiry](../choosing-server-push.md#session-expiry)).
+- in a project with a login, it reloads the page when a reconnect gets a `401`, so the login takes over ([Session expiry](../choosing-server-push.md#session-expiry)). The Scaffolder generates no login and leaves this hook out.
 
 ```js
 (() => {
@@ -48,9 +48,22 @@ The shell loads htmx, its `hx-sse` extension and `hx-ui-events`, and opens the c
 
 A message without an event name (a heartbeat comment never reaches the hooks) is left alone. Where the page sets the `extensions` whitelist in `htmx-config`, it lists `sse` and `ui-events`.
 
+### Dev reload
+
+In development the channel also carries the UI event `DevReload`, with the build id of the browser script in its data ([Dev mode](quarkus.md#dev-mode)). The extension remembers the first id it gets and reloads the page when a later one differs. In `htmx_sse_before_message`, before the `htmx.trigger`, with `let buildId;` beside `let api;`:
+
+```js
+if (m.event === "DevReload") {
+  if (buildId !== undefined && data.id !== buildId) location.reload();
+  buildId ??= data.id;
+}
+```
+
+The server sends the id on every opening as well as on every change, so a page whose channel was down during a rebuild reloads when it reconnects. Production never sends the event.
+
 ### When the first connect fails
 
-hx-sse reconnects only a stream that has been open once. If the very first `GET /ui-events` of a page fails, by a network error or an error status such as `503`, it does not try again: the page has no channel and `ChannelOpened` never fires, until the page is loaded again. Components that [poll while pending](#polling-while-pending) still get their result.
+hx-sse reconnects only a stream that has been open once. If the very first `GET /ui-events` of a page fails, by a network error or an error status such as `503`, it does not try again: the page has no channel and `ChannelOpened` never fires, until the page is loaded again. The Scaffolder has this gap too ([svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43)). Components that [poll while pending](#polling-while-pending) still get their result.
 
 ## A component that listens
 
@@ -70,11 +83,34 @@ A component lists the UI events it shows, `ChannelOpened` for the catch-up, and 
 
 - **`hx-sync="this:queue last"`** on every listening component: while a fetch runs, one more waits, with the values of the latest event. htmx's default is `queue first` ([The last fetch wins](../choosing-server-push.md#signal-a-ui-event-components-fetch-again)).
 - **The element survives its own swap.** `queue last` works only on an element that stays: the waiting fetch belongs to the element it started from. A component swaps its content (htmx's default, as above, where the Component route answers the content only) or, where the answer contains the component's own element, uses `hx-swap="outerMorph"`. With `outerHTML` the first answer replaces the element; the waiting fetch is still sent, but htmx drops its answer, so the page stays on the older state until the next event.
-- **A form is the exception.** A component that holds a form the user fills in does not list `ChannelOpened`, because a fetch on a reopened channel would wipe what was typed. It fetches only on the UI event that says it was submitted, with `hx-swap="outerHTML"`: the form must come back empty, and a morph keeps the typed values. The dropped answer does no harm there, because it is the same empty form.
+- **A form is the exception.** A component that holds a form the user fills in does not list `ChannelOpened`, because a fetch on a reopened channel would wipe what was typed. It fetches only on the UI event that says it was submitted, with `hx-swap="outerHTML"`: the form must come back empty, and a morph keeps the typed values. The dropped answer does no harm there, because it is the same empty form. A form *inside* a component that refetches needs [`hx-morph-skip-children`](#keeping-a-part-of-a-component-hx-morph-skip-children).
 - **`throttle:`** only where many open pages listen to a busy stream, never `delay:`: `hx-trigger="OrderReceived from:body throttle:1s"`. For 30 pages and 60 events in 5 s, `throttle:1s` cut the fetches from 717 to 180; `delay:` showed nothing until the stream stopped ([Load](../choosing-server-push.md#signal-a-ui-event-components-fetch-again)).
 - **The id is text.** The server writes ids as JSON strings, so the filter compares strings: `detail.id=='17'`.
 
 With htmx + Hono the template renders these attributes; with Hono in front, the Front server renders them the same way. Nothing on the channel differs between the two: the Front server passes `/ui-events` through unchanged.
+
+### Keeping a part of a component: `hx-morph-skip-children`
+
+A component that refetches may contain a part that its answer must not touch: a form with typed text, or a part that loads itself. `outerMorph` alone is not enough. The answer holds that part in its initial state, so the morph would put a loaded part back to its placeholder. `hx-morph-skip-children` on a block makes the morph leave the block's children alone:
+
+```html
+<div id="occupied-tables" hx-get="/c/occupied-tables"
+     hx-trigger="ReservationConfirmed from:body, GuestsLeft from:body, ChannelOpened from:body"
+     hx-sync="this:queue last" hx-swap="outerMorph">
+  <div class="box" id="table-4">
+    Table 4, 3 guests
+    <!-- the id names the booking, not the table -->
+    <div id="orders-of-booking-17" hx-morph-skip-children>
+      <div hx-get="/c/table-orders?id=4" hx-trigger="load" hx-swap="outerHTML"></div>
+    </div>
+  </div>
+</div>
+```
+
+- **The block's id names the record it belongs to.** The morph keeps a block whose id is in both the old and the new content. A new id is inserted as new content and loads itself. Here the orders belong to a booking: while the same guests sit at table 4, the typed order stays; when new guests sit down, the id changes and they get an empty form and their own list. With the table's number as the id, they would see the previous guests' text.
+- **The block refreshes itself.** The outer component's answer no longer reaches the children, so whatever changes in there listens to its own UI events. Here the order list lists `OrderPlaced` and `ChannelOpened`.
+- **The block's own attributes are still updated.** `hx-morph-skip` is the stricter variant: the element stays as it is, attributes included.
+- **It works only with a morph** (`outerMorph`, `innerMorph`). With `outerHTML` or `innerHTML` the block is replaced like everything else.
 
 ## Polling while pending
 
@@ -108,11 +144,12 @@ With Playwright ([End-to-end testing](../e2e-testing/README.md)):
 
 - **A second page sees a change**: open two pages, act on the first, and expect the second to show the change without a reload.
 - **Pending turns finished**: make a reservation, expect "Waiting…", then the confirmed text, with no reload in between.
+- **Typed text survives**: type into a form inside a refetching component on one page, cause the refetch from another, and expect the text to stay. Then change the record the block belongs to, and expect an empty form ([hx-morph-skip-children](#keeping-a-part-of-a-component-hx-morph-skip-children)).
 - **Catch-up**: remove the channel element from the page, make a change through the API, put the element back, call `htmx.process` on it, and expect the change. This covers `ChannelOpened` and the fetch it leads to, not a real network gap. Two obvious ways to make a gap do not work:
   - Playwright's `setOffline` does not end a stream that is already open; messages still arrive.
-  - Blocking `/ui-events` with `page.route` before the page loads fails the first connect, which hx-sse never retries ([below](#when-the-first-connect-fails)). Blocking it works only for a stream that was open and that the server then ends.
+  - Blocking `/ui-events` with `page.route` before the page loads fails the first connect, which hx-sse never retries ([above](#when-the-first-connect-fails)). Blocking it works only for a stream that was open and that the server then ends.
 - **Two events in a row**: fire a second UI event while the first fetch runs, and expect the newest state. This catches a component that loses its waiting fetch to `outerHTML`.
-- **Dev reload** (dev mode only): change the bundle and expect the page to reload.
+- **Dev reload**: in dev mode, change the bundle and expect the page to reload. Against the packaged application, expect the channel to open and send no `DevReload`.
 
 ## htmx bugs
 
@@ -125,4 +162,6 @@ htmx 4.0.2 has two bugs that the prototypes ran into, collected in [htmx bugs fo
 
 - htmx 4.0.2 `dist/ext/hx-sse.js`: `htmx:sse:before:message`, `htmx:sse:after:connection`, `htmx:sse:error` with `{connection, error, status}`, its reconnect and `pauseOnBackground`.
 - [svene/2026-11-29_tta-scaffolder#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35), the first build of this page's rules: `outerHTML` losing the waiting fetch, the form exception, and the catch-up test. Checked again on 2026-12-15 with htmx 4.0.2 in Chrome 158: the three swap styles under two events, the end of polling with `outerMorph`, a failed first connect (network error and `503`), and `setOffline` on an open stream.
+- The Scaffolder's other three parts, main at 0f1f0ab: [PR #45](https://github.com/svene/2026-11-29_tta-scaffolder/pull/45) (pending reservations, `hx-morph-skip-children` with the booking's id and its Playwright test), [PR #46](https://github.com/svene/2026-11-29_tta-scaffolder/pull/46) (orders and the other pages), [PR #47](https://github.com/svene/2026-11-29_tta-scaffolder/pull/47) (dev reload on the channel).
+- htmx 4.0.2 `dist/htmx.js`: the config `morphSkip` and `morphSkipChildren`, and how the morph matches elements by id.
 - The prototypes listed in [Server push: Sources](README.md#sources); the extension as written on [prototype/session-expiry](https://github.com/svene/2026-12-06_tta/tree/prototype/session-expiry/prototypes/session-expiry) @ bbd3053, with the `401` reload moved into it from the page.

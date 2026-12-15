@@ -114,6 +114,18 @@ Server push, part 2 of 4: pending reservations ([svene/2026-11-29_tta-scaffolder
 
 Follow-up to part 1 ([PR #44](https://github.com/svene/2026-11-29_tta-scaffolder/pull/44), merged 2026-12-15 as 845baf8): the conventions tests also fail when a component that lists `ChannelOpened` swaps with `outerHTML`.
 
+Server push, part 3 of 4: orders and the other pages ([svene/2026-11-29_tta-scaffolder#37](https://github.com/svene/2026-11-29_tta-scaffolder/issues/37), [PR #46](https://github.com/svene/2026-11-29_tta-scaffolder/pull/46), merged 2026-12-15 as e9e3044):
+
+- "orders and the other pages": `OrderPlaced` and `GuestsLeft` go out on the channel besides the `HX-Trigger` answer, so the Kitchen and the other open pages follow without a reload. With Kafka an order shows "sent" until `OrderReceived`.
+- The fan-out across replicas is documented as a limit, not built: the orders live in one replica's memory, and a second consumer could signal before the status is stored ([Fan-out across replicas](docs/techniques/server-push/quarkus.md#fan-out-across-replicas)).
+- [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/37#issuecomment-7747475668).
+
+Server push, part 4 of 4: dev reload ([svene/2026-11-29_tta-scaffolder#38](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38), [PR #47](https://github.com/svene/2026-11-29_tta-scaffolder/pull/47), merged 2026-12-15 as 0f1f0ab):
+
+- "dev reload on the channel": the UI event `DevReload` with a build id on `/ui-events`, in dev only; `DevReloadSSE`, `js/dev-reload.js` and the Front server's `/__dev-reload` are gone.
+- [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38#issuecomment-7747476321). The four parts of [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) together: 4.23 M weighted tokens, 207 calls.
+- The docs here now describe the channel as generated, with `hx-morph-skip-children` in [Server push with htmx](docs/techniques/server-push/htmx.md#keeping-a-part-of-a-component-hx-morph-skip-children). The skills follow in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

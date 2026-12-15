@@ -91,16 +91,16 @@ Each failure message says what to change. The other rows of the [rules table](RE
 
 ## With htmx-hono
 
-When a message is processed asynchronously, the page cannot just re-fetch after the request. In the scaffolder's "Orders" section:
+When a message is processed asynchronously, the result does not exist yet when the Action answers. The page shows the order as pending and learns of the result over the [Push channel](../../../GLOSSARY.md#ui) ([Server push](../../techniques/server-push/README.md)). In the Scaffolder's orders, with htmx + Hono and with Hono in front alike:
 
-1. `OrderActionReceiver` (POST `/orders`) calls `submit`. It answers `204` and `HX-Trigger: OrderSubmitted`, which only resets the form.
-2. Once the order has come back from Kafka, `OrderEventReceiver` observes `OrderReceived` and broadcasts it over server-sent events (`UiEventsSSE`, GET `/ui-events`).
-3. `js/ui-events.js` turns each message into an event on `document.body`.
-4. The list re-fetches on that event (`hx-trigger="OrderReceived from:body"`).
+1. `OrderActionReceiver` (POST `/orders`) calls `submit`, broadcasts `OrderPlaced` with the order's id, and answers `204` with `HX-Trigger: OrderPlaced`. The form comes back empty, and the order lists fetch again and show the order as "sent".
+2. Once the order has come back from Kafka and its status is stored, `OrderEventReceiver` observes `OrderReceived` and broadcasts it with the order's id on `GET /ui-events` (`UiEventsSSE`).
+3. The `hx-ui-events` extension fires each message as an event on `document.body`.
+4. The order lists fetch again, and the order is no longer "sent". They list `OrderPlaced`, `OrderReceived` and `ChannelOpened`, with `hx-sync="this:queue last"` and `hx-swap="outerMorph"` ([A component that listens](../../techniques/server-push/htmx.md#a-component-that-listens)).
 
-This is the older setup. The [Server push](../../techniques/server-push/README.md) Technique adds the id in the data, a heartbeat, catch-up on `ChannelOpened`, `hx-sync="this:queue last"` and a consumer group per replica; the Scaffolder adopts it in [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29).
+A list fetches again on every `OrderReceived`, whatever its id. A fetch per row would need a Component route and a View model for one order, for no visible gain.
 
-An immediate re-fetch on the `204` would usually miss the order. See [htmx-hono](../../techniques/htmx-hono/).
+**Several replicas.** `orders-in` is on one shared consumer group, so one replica processes each order and only that replica's pages get `OrderReceived`. The other pages catch up at their next fetch or on `ChannelOpened`. A consumer group per replica for the broadcast closes this, but only with a shared store for the orders and a broadcast that comes after the status is stored; the Scaffolder keeps orders in memory and documents the limit ([Fan-out across replicas](../../techniques/server-push/quarkus.md#fan-out-across-replicas)).
 
 ## Sources
 
