@@ -160,6 +160,11 @@ Problem details ([#3](https://github.com/svene/2026-12-06_tta/issues/3)) and for
 - **svene/2026-09-03_hypermedia-quarkus-browser-hono**: its hono extension never swaps an `application/problem+json` response and marks the element failed ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)); this matters once its server answers problem details. Port it after the Scaffolder has it: the code is in [htmx + Hono: The extension](docs/techniques/htmx-hono/README.md#the-extension) (`ctx.swap = "none"` in `htmx_after_request`), plus `#error-banner` in `index.html`. With forms, also the Form problems extension and the extension's form exception ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
   As done: the edit form sends the `PUT` itself instead of its Save button, because Form problems acts only on a form's own request. The server still answers no problem details, so the end-to-end tests stub them.
 
+Virtual-thread rules ([svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2)), done 2026-12-16 in [PR 3](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/pull/3):
+
+- [svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2): the demo's ArchUnit rule accepts `@RunOnVirtualThread` on the class everywhere; adopt the stricter rules from [Virtual threads with Quarkus](docs/techniques/virtual-threads/quarkus.md#enforcement).
+  As done: no Receiver had to change. Each case was planted once to see the new rules fail: the annotation only on the class, for `@Incoming` and `@Scheduled`, single and repeated; a REST method whose `@GET` is only on its interface; `@Blocking` on the class. The old rules passed with all of them.
+
 ## Other hypermedia repos
 
 Not TTA, but orchestrated from here: the repos [svene/2026-09-05_hypermedia-htmx-umbrella-project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) references.
