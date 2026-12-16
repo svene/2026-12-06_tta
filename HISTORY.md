@@ -77,6 +77,7 @@ Contracts beyond HTTP, built ([svene/2026-11-29_tta-scaffolder#24](https://githu
   - Out: a delivery confirmation to the supplier in our own schema in `outbound-kafka`. Auto-registered only in dev and test; otherwise the deployment registers the generated class's schema, which the build writes to `target/registry/<topic>-value.avsc`, because quarkus-avro's `avro.java.string` keeps the `.avsc` source from matching by content. `find-latest` was tried and dropped: it breaks rolling deployments (older instances fail to send once a newer version is registered); a test shows an old class still sending after a newer version is registered.
   - `AvroArchitectureTest` (3 rules) and 6 planted cases (schema-in-core, field-without-default, receiver-constructs-delivery, remark-made-required, wire-type-in-app-server, find-latest).
   - `verify` of a generated project: 17 s with Kafka alone, 43 s with `--avro`. The last full `bin/matrix --all -j 4` (19m28s) had one Playwright timeout under load in a state without Avro, which passed alone; the run before the registration change was clean (18m53s).
+- svene/2026-11-29_tta-scaffolder#24 closed 2026-12-16: nothing left to build. The `tta:triptych` skill's notes on new features, its last open item, are a box in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
 
 The restaurant ([svene/2026-11-29_tta-scaffolder#30](https://github.com/svene/2026-11-29_tta-scaffolder/issues/30), [PR #31](https://github.com/svene/2026-11-29_tta-scaffolder/pull/31), merged 2026-12-15 as 919738b):
 
