@@ -104,7 +104,7 @@ async function connect(elt, url, request) {
 - **No error banner** for the channel's first connect, because htmx sees no failed request. The page does itself what the banner would ask the user to do. The page does not show that live updates are missing meanwhile; components that [poll while pending](#polling-while-pending) still get their result.
 - **With a login, a `401` is not retried.** It goes back to htmx, whose handling of `HX-Refresh: true` reloads the page into the login ([Session expiry](quarkus.md#session-expiry)). Without that line the page would retry the `401` for as long as it stays open. The `htmx_sse_error` hook does not help here: hx-sse fires that event only for a stream that has been open. This follows from the htmx 4.0.2 source and is not tested; the Scaffolder generates no login and leaves the line out.
 
-The Scaffolder generates the retry with both UIs since [PR #49](https://github.com/svene/2026-11-29_tta-scaffolder/pull/49), merged after 1.2.0 and not released yet. A project generated with 1.2.0 does not have it.
+The Scaffolder generates the retry with both UIs since [PR #49](https://github.com/svene/2026-11-29_tta-scaffolder/pull/49), released in 1.3.0. A project generated with 1.2.0 does not have it.
 
 ## A component that listens
 

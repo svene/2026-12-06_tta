@@ -22,13 +22,12 @@ Every way of doing it answers two questions independently:
 
 ### Where TTA stands today
 
-Since 1.2.0, the Scaffolder's projects push **signals over SSE**, with both UIs and with or without Kafka, by the [Server push](server-push/README.md) rules. An EventReceiver observes the core's CDI event and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes the event's name and the record's id. The page opens the channel with hx-sse, the `hx-ui-events` extension fires each message as an event on `document.body`, and the components that list it fetch again ([with Quarkus](server-push/quarkus.md), [with htmx](server-push/htmx.md)). [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) brought this; before it, only the Kafka projects pushed, with a plain `EventSource`, a bare event name, no heartbeat and no catch-up.
+Since 1.2.0, the Scaffolder's projects push **signals over SSE**, with both UIs and with or without Kafka, by the [Server push](server-push/README.md) rules. An EventReceiver observes the core's CDI event and calls `UiEventsSSE.broadcast`, a Vert.x route at `GET /ui-events` that writes the event's name and the record's id. The page opens the channel with hx-sse, the `hx-ui-events` extension fires each message as an event on `document.body`, and the components that list it fetch again ([with Quarkus](server-push/quarkus.md), [with htmx](server-push/htmx.md)). [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) brought this; before it, only the Kafka projects pushed, with a plain `EventSource`, a bare event name, no heartbeat and no catch-up. Since 1.3.0, a page also retries its first connect ([When the first connect fails](server-push/htmx.md#when-the-first-connect-fails)).
 
 What a generated project does not have:
 
 - **fan-out across replicas**: `OrderReceived` reaches only the pages of the replica that consumed the message (see [Fan-out across replicas](server-push/quarkus.md#fan-out-across-replicas));
-- **a login**, so a project that adds one also adds the rules for [Session expiry](#session-expiry);
-- **in 1.2.0, a retry of the first connect**: a page whose first connect fails has no channel until it is loaded again. It is built ([svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43)) and comes with the next release ([When the first connect fails](server-push/htmx.md#when-the-first-connect-fails)).
+- **a login**, so a project that adds one also adds the rules for [Session expiry](#session-expiry).
 
 ## What the push carries
 
