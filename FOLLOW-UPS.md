@@ -6,7 +6,6 @@ What is still to do, here and in the other repos that must change because of thi
 
 One checkbox per item of the other repos. A session working in that repo makes the change and reports its commit; the coordinating session in this repo ticks the box.
 
-- [#3](https://github.com/svene/2026-12-06_tta/issues/3): problem details for HTTP errors ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)).
 - [#4](https://github.com/svene/2026-12-06_tta/issues/4): the OpenAPI Technique ([ADR 0004](docs/adr/0004-spec-first-openapi.md)).
 - [#5](https://github.com/svene/2026-12-06_tta/issues/5): form errors as problem details ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
 
@@ -19,7 +18,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24): generated Contracts in their feature slice with the two slice rules, and an Avro channel (DLQ reasons, outbound schema registration), from the map Contracts beyond HTTP.
 - [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43): server push, retry a page's first connect to the channel; hx-sse retries only a stream that was open once.
 - [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27): htmx-hono Page URLs, the Menu as links (both UIs) and the version-skew reload, from the map htmx-hono navigation and version skew; low priority.
-- svene/2026-09-03_hypermedia-quarkus-browser-hono: its boxes in [#3](https://github.com/svene/2026-12-06_tta/issues/3) and [#5](https://github.com/svene/2026-12-06_tta/issues/5); the detail is in [a comment on #3](https://github.com/svene/2026-12-06_tta/issues/3#issuecomment-7648768437).
 
 ## Open topics in this repo
 

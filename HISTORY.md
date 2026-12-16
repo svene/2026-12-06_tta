@@ -150,6 +150,11 @@ Pointing them here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)) and 
 - **svene/2026-09-03_hypermedia-quarkus-browser-hono**: note that its general docs moved here (architecture.md, development.md: htmx + Hono and end-to-end tests).
   Hono 5: `hono` from ^4.13.5 to 5.0.1 (`package.json`, both lock files); the bundle, the type check and the end-to-end tests pass.
 
+Problem details ([#3](https://github.com/svene/2026-12-06_tta/issues/3)) and form errors ([#5](https://github.com/svene/2026-12-06_tta/issues/5)), done 2026-12-16:
+
+- **svene/2026-09-03_hypermedia-quarkus-browser-hono**: its hono extension never swaps an `application/problem+json` response and marks the element failed ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)); this matters once its server answers problem details. Port it after the Scaffolder has it: the code is in [htmx + Hono: The extension](docs/techniques/htmx-hono/README.md#the-extension) (`ctx.swap = "none"` in `htmx_after_request`), plus `#error-banner` in `index.html`. With forms, also the Form problems extension and the extension's form exception ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
+  As done: the edit form sends the `PUT` itself instead of its Save button, because Form problems acts only on a form's own request. The server still answers no problem details, so the end-to-end tests stub them.
+
 ## Other hypermedia repos
 
 Not TTA, but orchestrated from here: the repos [svene/2026-09-05_hypermedia-htmx-umbrella-project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project) references.
