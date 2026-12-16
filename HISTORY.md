@@ -126,6 +126,11 @@ Server push, part 4 of 4: dev reload ([svene/2026-11-29_tta-scaffolder#38](https
 - [What it cost](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38#issuecomment-7747476321). The four parts of [svene/2026-11-29_tta-scaffolder#29](https://github.com/svene/2026-11-29_tta-scaffolder/issues/29) together: 4.23 M weighted tokens, 207 calls.
 - The docs here now describe the channel as generated, with `hx-morph-skip-children` in [Server push with htmx](docs/techniques/server-push/htmx.md#keeping-a-part-of-a-component-hx-morph-skip-children). The skills follow in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
 
+Server push, the first connect ([svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43), [PR #49](https://github.com/svene/2026-11-29_tta-scaffolder/pull/49), merged 2026-12-16 as 968c138, not released yet):
+
+- "server push, retry a page's first connect to the channel; hx-sse retries only a stream that was open once": the `hx-ui-events` extension retries inside the one pending htmx request, so there is never a second stream ([When the first connect fails](docs/techniques/server-push/htmx.md#when-the-first-connect-fails)). It also ends the double stream of a channel element that is processed again while the channel is down.
+- The PR names two checks as not done: seeing each new Playwright spec fail without the change, and Hono in front against its real `502`.
+
 Two flaky generated tests ([PR #48](https://github.com/svene/2026-11-29_tta-scaffolder/pull/48), merged 2026-12-15 as c47e77e, released in 1.2.0), found by the CI run on `main` after part 4: the dev reload spec counts a reload that is already under way, and the test that messages are processed one at a time counts only its own messages.
 
 ## This repo

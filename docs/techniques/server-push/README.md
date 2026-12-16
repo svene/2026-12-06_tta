@@ -138,7 +138,7 @@ What it costs:
 - **A burst of fetches for every event**: one per listening component on every open page. `hx-sync="this:queue last"` limits a component to one fetch per fetch duration, and `throttle:` limits it further.
 - **One extra round trip** after each signal.
 - **With SSE**: a long-lived connection per page, a heartbeat, a fan-out across replicas, and an Ingress set up for long responses. Over HTTP/1.1 a browser holds at most six connections per host across all its tabs.
-- **A page whose first connect fails has no channel** until it is loaded again: hx-sse reconnects only a stream that was open once ([When the first connect fails](htmx.md#when-the-first-connect-fails)).
+- **A page can be without a channel for a while, and does not say so.** The first connect and a broken stream are both retried, with a delay that grows to 60 s, so after a long outage a page may need up to about 80 s to follow again. hx-sse reconnects only a stream that was open once, so the project's own extension retries the first connect ([When the first connect fails](htmx.md#when-the-first-connect-fails)).
 - **No streamed output.** Token-by-token output or a log tail would need content pushed in order; that is [SSE or streamed multipart with content](../choosing-server-push.md#sse-or-streamed-multipart-with-content), outside this Technique.
 
 Rejected: pushing content (rendered HTML or Envelopes) as the rule, see [ADR 0009](../../adr/0009-signals-not-content.md).

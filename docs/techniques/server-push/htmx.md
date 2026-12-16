@@ -14,10 +14,11 @@ The shell loads htmx, its `hx-sse` extension and `hx-ui-events`, and opens the c
 <div hx-sse:connect="/ui-events" hx-ui-events hidden></div>
 ```
 
-The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono.js` with htmx + Hono, `js/front.js` with Hono in front). It does three things on the element that carries the attribute:
+The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono.js` with htmx + Hono, `js/front.js` with Hono in front). It does four things on the element that carries the attribute:
 
 - it fires each named SSE message as an event on `document.body`, with the parsed JSON data as `detail`, and stops hx-sse from swapping the message;
 - it fires `ChannelOpened` on `document.body` each time the channel opens, the first time included;
+- it retries the page's first connect until the channel opens ([When the first connect fails](#when-the-first-connect-fails));
 - in a project with a login, it reloads the page when a reconnect gets a `401`, so the login takes over ([Session expiry](../choosing-server-push.md#session-expiry)). The Scaffolder generates no login and leaves this hook out.
 
 ```js
@@ -35,6 +36,12 @@ The three scripts load in this order and none is deferred, so the extensions are
       if (typeof data !== "object" || data === null || Array.isArray(data)) data = {};
       htmx.trigger(document.body, m.event, data);
       return false;
+    },
+    htmx_before_request: (elt, {ctx}) => {
+      if (!on(elt)) return;
+      if (api.htmxProp(elt).sse) return false; // open, or hx-sse is reconnecting it: never a second stream
+      clearTimeout(ctx.requestTimeout); // it would end the retries; connect() times each attempt instead
+      ctx.fetch = (url, request) => connect(elt, url, request); // see "When the first connect fails"
     },
     htmx_sse_after_connection: (elt) => {
       if (on(elt)) htmx.trigger(document.body, "ChannelOpened", {});
@@ -63,7 +70,41 @@ The server sends the id on every opening as well as on every change, so a page w
 
 ### When the first connect fails
 
-hx-sse reconnects only a stream that has been open once. If the very first `GET /ui-events` of a page fails, by a network error or an error status such as `503`, it does not try again: the page has no channel and `ChannelOpened` never fires, until the page is loaded again. The Scaffolder has this gap too ([svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43)). Components that [poll while pending](#polling-while-pending) still get their result.
+hx-sse reconnects only a stream that has been open once. On its own it does not try again when the very first `GET /ui-events` of a page fails, for example with a `503` during a deploy: the page would have no channel, and `ChannelOpened` would never fire, until the page is loaded again. So `hx-ui-events` retries the first connect itself.
+
+**The first connect stays one pending htmx request, and the retries happen inside it.** In `htmx_before_request` the extension replaces `ctx.fetch` for the channel element with a function that tries until an event stream answers:
+
+```js
+async function connect(elt, url, request) {
+  const given = request.signal;
+  for (let delay = 500; ; delay = Math.min(delay * 2, 60_000)) {
+    const attempt = new AbortController();
+    const abort = () => attempt.abort();
+    given.addEventListener("abort", abort); // kept on success: aborting the request still ends the stream
+    const timeout = setTimeout(abort, htmx.config.defaultTimeout);
+    try {
+      const response = await fetch(url, {...request, signal: attempt.signal});
+      if (response.status === 401) return response; // only with a login: htmx follows its HX-Refresh
+      if (response.ok && response.headers.get("content-type")?.includes("text/event-stream")) return response;
+    } catch {
+      // network error or timeout: try again
+    } finally {
+      clearTimeout(timeout);
+    }
+    given.removeEventListener("abort", abort);
+    attempt.abort(); // frees the connection of an answer nobody reads
+    await new Promise((resolve) => setTimeout(resolve, delay * (0.7 + Math.random() * 0.6)));
+    if (given.aborted || !elt.isConnected) throw new DOMException("The channel element is gone", "AbortError");
+  }
+}
+```
+
+- **What is retried**: a network error, a timeout (`htmx.config.defaultTimeout`, 60 s), an error status, and a `200` that is not `text/event-stream`. There is no limit. The delays are those of hx-sse's own reconnect: 500 ms, doubled up to 60 s, with 30 % jitter.
+- **Never two streams.** htmx and hx-sse see a single slow request. hx-sse takes over the one good response, and its own reconnect starts only after that, so the two never meet. Do not trigger the connect again from outside (`htmx.process`, a timer, `htmx:error`): each of these issues a second request, which can become a second stream that delivers every event twice. The guard in `htmx_before_request` also covers a channel element that is processed again while it is open or reconnecting.
+- **No error banner** for the channel's first connect, because htmx sees no failed request. The page does itself what the banner would ask the user to do. The page does not show that live updates are missing meanwhile; components that [poll while pending](#polling-while-pending) still get their result.
+- **With a login, a `401` is not retried.** It goes back to htmx, whose handling of `HX-Refresh: true` reloads the page into the login ([Session expiry](quarkus.md#session-expiry)). Without that line the page would retry the `401` for as long as it stays open. The `htmx_sse_error` hook does not help here: hx-sse fires that event only for a stream that has been open. This follows from the htmx 4.0.2 source and is not tested; the Scaffolder generates no login and leaves the line out.
+
+The Scaffolder generates the retry with both UIs since [PR #49](https://github.com/svene/2026-11-29_tta-scaffolder/pull/49), merged after 1.2.0 and not released yet. A project generated with 1.2.0 does not have it.
 
 ## A component that listens
 
@@ -145,9 +186,11 @@ With Playwright ([End-to-end testing](../e2e-testing/README.md)):
 - **A second page sees a change**: open two pages, act on the first, and expect the second to show the change without a reload.
 - **Pending turns finished**: make a reservation, expect "Waiting…", then the confirmed text, with no reload in between.
 - **Typed text survives**: type into a form inside a refetching component on one page, cause the refetch from another, and expect the text to stay. Then change the record the block belongs to, and expect an empty form ([hx-morph-skip-children](#keeping-a-part-of-a-component-hx-morph-skip-children)).
-- **Catch-up**: remove the channel element from the page, make a change through the API, put the element back, call `htmx.process` on it, and expect the change. This covers `ChannelOpened` and the fetch it leads to, not a real network gap. Two obvious ways to make a gap do not work:
+- **The first connect is retried**: block `/ui-events` with `page.route` before one page loads, make a change from another page, and expect the first page *not* to show it; otherwise the test proves nothing. Then `unroute`, and expect the change without a reload. Run it once with an aborted request and once with a `503`. The delay grows while the block lasts, so allow 60 s for the change to appear and raise the test's own timeout.
+- **One stream only**: with `/ui-events` blocked, call `htmx.process` on the channel element, unblock, and expect exactly one `ChannelOpened` and one `200` answer. Wait about 2 s before counting, so that a second stream has time to show up.
+- **Catch-up**: remove the channel element from the page, make a change through the API, put the element back, call `htmx.process` on it, and expect the change. This covers `ChannelOpened` and the fetch it leads to, not a real network gap. Two obvious ways to make a gap in an open stream do not work:
   - Playwright's `setOffline` does not end a stream that is already open; messages still arrive.
-  - Blocking `/ui-events` with `page.route` before the page loads fails the first connect, which hx-sse never retries ([above](#when-the-first-connect-fails)). Blocking it works only for a stream that was open and that the server then ends.
+  - Blocking `/ui-events` with `page.route` before the page loads tests the retry of the first connect (above), not hx-sse's reconnect. Blocking it makes a gap only for a stream that was open and that the server then ends.
 - **Two events in a row**: fire a second UI event while the first fetch runs, and expect the newest state. This catches a component that loses its waiting fetch to `outerHTML`.
 - **Dev reload**: in dev mode, change the bundle and expect the page to reload. Against the packaged application, expect the channel to open and send no `DevReload`.
 
@@ -163,5 +206,6 @@ htmx 4.0.2 has two bugs that the prototypes ran into, collected in [htmx bugs fo
 - htmx 4.0.2 `dist/ext/hx-sse.js`: `htmx:sse:before:message`, `htmx:sse:after:connection`, `htmx:sse:error` with `{connection, error, status}`, its reconnect and `pauseOnBackground`.
 - [svene/2026-11-29_tta-scaffolder#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35), the first build of this page's rules: `outerHTML` losing the waiting fetch, the form exception, and the catch-up test. Checked again on 2026-12-15 with htmx 4.0.2 in Chrome 158: the three swap styles under two events, the end of polling with `outerMorph`, a failed first connect (network error and `503`), and `setOffline` on an open stream.
 - The Scaffolder's other three parts, main at 0f1f0ab: [PR #45](https://github.com/svene/2026-11-29_tta-scaffolder/pull/45) (pending reservations, `hx-morph-skip-children` with the booking's id and its Playwright test), [PR #46](https://github.com/svene/2026-11-29_tta-scaffolder/pull/46) (orders and the other pages), [PR #47](https://github.com/svene/2026-11-29_tta-scaffolder/pull/47) (dev reload on the channel).
-- htmx 4.0.2 `dist/htmx.js`: the config `morphSkip` and `morphSkipChildren`, and how the morph matches elements by id.
+- [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43), the design of the first connect's retry and what its prototype showed (htmx 4.0.2, Chromium 159); built in [PR #49](https://github.com/svene/2026-11-29_tta-scaffolder/pull/49), main at 968c138.
+- htmx 4.0.2 `dist/htmx.js`: `ctx.fetch` and `htmx:before:request`, the handling of `HX-Refresh`, the config `morphSkip` and `morphSkipChildren`, and how the morph matches elements by id.
 - The prototypes listed in [Server push: Sources](README.md#sources); the extension as written on [prototype/session-expiry](https://github.com/svene/2026-12-06_tta/tree/prototype/session-expiry/prototypes/session-expiry) @ bbd3053, with the `401` reload moved into it from the page.

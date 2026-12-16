@@ -17,7 +17,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech#2](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/issues/2): the demo's ArchUnit rule accepts `@RunOnVirtualThread` on the class everywhere; adopt the stricter rules from [Virtual threads with Quarkus](docs/techniques/virtual-threads/quarkus.md#enforcement).
 - [svene/2026-11-29_tta-scaffolder#23](https://github.com/svene/2026-11-29_tta-scaffolder/issues/23): upgrade the generated projects to Quarkus 4; on 4.0.2 three JSON tests in `ReservationReceiverTest` fail, not investigated yet.
 - [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24): generated Contracts in their feature slice with the two slice rules, and an Avro channel (DLQ reasons, outbound schema registration), from the map Contracts beyond HTTP.
-- [svene/2026-11-29_tta-scaffolder#43](https://github.com/svene/2026-11-29_tta-scaffolder/issues/43): server push, retry a page's first connect to the channel; hx-sse retries only a stream that was open once.
 - [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27): htmx-hono Page URLs, the Menu as links (both UIs) and the version-skew reload, from the map htmx-hono navigation and version skew; low priority.
 
 ## Open topics in this repo
