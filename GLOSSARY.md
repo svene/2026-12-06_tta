@@ -147,7 +147,7 @@ The navigation bar of an HTML UI, one entry per page, the Default page first, dr
 _Avoid_: nav, navigation bar (in prose)
 
 **Bundle version**:
-The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer, and an open page whose own differs reloads. A Front server has none of its own: it is deployed with the system.
+The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer to htmx, and an open page whose own differs reloads. A Front server has none of its own: it is deployed with the system.
 _Avoid_: app version, release (for this kind), build number
 
 ## Messaging

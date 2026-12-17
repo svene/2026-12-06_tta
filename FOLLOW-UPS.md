@@ -15,7 +15,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#9](https://github.com/svene/2026-12-06_tta/issues/9): hono-in-front, a Kubernetes example with two containers in one pod (svene/2026-11-29_tta-scaffolder).
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
 - [svene/2026-11-29_tta-scaffolder#23](https://github.com/svene/2026-11-29_tta-scaffolder/issues/23): upgrade the generated projects to Quarkus 4; on 4.0.2 three JSON tests in `ReservationReceiverTest` fail, not investigated yet.
-- [svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61): htmx-hono, the version-skew fix (the bundle's hash in its file name with cache headers; an open page that notices a new server and reloads), from the map htmx-hono navigation and version skew; optional, low priority.
 
 ## Open topics in this repo
 

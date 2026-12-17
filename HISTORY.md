@@ -139,7 +139,13 @@ Page URLs ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11
 - Hono in front, the Menu as boosted links ([#57](https://github.com/svene/2026-11-29_tta-scaffolder/issues/57), [PR #62](https://github.com/svene/2026-11-29_tta-scaffolder/pull/62)): the Front server's `server.ts` is unchanged. The Push channel's element got an `id` and `hx-preserve`, so a navigation keeps its stream.
 - htmx-hono, the Page table and the shell on every Page URL ([#58](https://github.com/svene/2026-11-29_tta-scaffolder/issues/58), [PR #63](https://github.com/svene/2026-11-29_tta-scaffolder/pull/63)): `index.html` moved out of `META-INF/resources`, and `PageReceiver` serves it, from `UiPage` or, with OpenAPI, from the spec.
 - htmx-hono, pages and the Menu from the Page table in the browser ([#59](https://github.com/svene/2026-11-29_tta-scaffolder/issues/59), [PR #64](https://github.com/svene/2026-11-29_tta-scaffolder/pull/64)): the `page-table` extension. The static `pages/*.html` fragments and the Menu's `hx-get` entries are gone.
-- The docs here now describe this as what the Scaffolder generates. Not built, and optional: the version-skew fix ([#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
+- The docs here now describe this as what the Scaffolder generates. The version-skew fix is the next entry.
+
+Version skew ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27), parts 4 and 5; merged and released in 1.5.0 on 2026-12-17), from the follow-up "htmx-hono, the version-skew fix (the bundle's hash in its file name with cache headers; an open page that notices a new server and reloads), from the map htmx-hono navigation and version skew; optional, low priority":
+
+- The bundle's hash in its file name, and cache headers ([#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [PR #65](https://github.com/svene/2026-11-29_tta-scaffolder/pull/65)): `bundle.mjs` replaces the esbuild command line and writes the shell, whose source moved to `src/main/shell/index.html`. The open question, whether the hashed name works with esbuild's watch mode, is answered: it does, and the dev reload watches the built shell.
+- An open page notices a new server and reloads ([#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61), [PR #66](https://github.com/svene/2026-11-29_tta-scaffolder/pull/66)): the header `TTA-Bundle` on every answer to htmx, compared before the answer is read. The other open question, how the bundle learns its own hash, is answered too: it reads its file name.
+- The docs here now describe this as what the Scaffolder generates; the skills follow in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
 
 ## This repo
 

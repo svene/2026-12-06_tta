@@ -11,7 +11,7 @@ How the [HTTP with JSON view models Technology](README.md) is realised with Quar
 | `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName`, `UiPage` ([The static shell](#the-static-shell)) |
 | `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
 | `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `pages.ts`, `api.ts` |
-| `inbound-http-json-vm`, `src/main/resources/shell` | the static shell | `index.html` |
+| `inbound-http-json-vm`, `src/main/shell` | the static shell's source | `index.html` |
 | `inbound-http-json-vm`, `META-INF/resources` | the vendored browser libraries | htmx, Bulma |
 | assembly module | the tests | `ReservationUiTest`, `PagesTest` |
 
@@ -158,11 +158,11 @@ export const reservationApi = new ReservationActionReceiverClient(urlOnly);
 | `initialize` | `install-node-and-npm`, then `npm ci --no-audit --no-fund --ignore-scripts` |
 | `process-classes` | after the two generators: `typecheck` (`npm run typecheck`), then `bundle` |
 
-So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loop are the [htmx-hono](../../techniques/htmx-hono/) Technique's business. The module also depends on `quarkus-reactive-routes`, which serves the Push channel `/ui-events` ([Server push with Quarkus](../../techniques/server-push/quarkus.md)), and `quarkus-scheduler`, which watches the bundle for the [dev reload](../../techniques/htmx-hono/quarkus.md#dev-reload).
+So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loop are the [htmx-hono](../../techniques/htmx-hono/) Technique's business. The module also depends on `quarkus-reactive-routes`, which serves the Push channel `/ui-events` ([Server push with Quarkus](../../techniques/server-push/quarkus.md)), and `quarkus-scheduler`, which watches the built shell for the [dev reload](../../techniques/htmx-hono/quarkus.md#dev-reload).
 
 ## The static shell
 
-`index.html` is in `inbound-http-json-vm`'s `src/main/resources/shell/`, outside `META-INF/resources`, so it has no URL of its own. It holds the [Push channel](../../techniques/server-push/htmx.md#the-channel), the `<nav>` of the [Menu](../../../GLOSSARY.md#ui), the error banner and the main area, the Menu and the main area empty:
+`index.html` is in `inbound-http-json-vm`'s `src/main/shell/`. The npm build writes the copy that is served, which names the hashed bundle, to `target/classes/shell/` ([The bundle](../../techniques/htmx-hono/quarkus.md#the-bundle)), outside `META-INF/resources`, so it has no URL of its own. It holds the [Push channel](../../techniques/server-push/htmx.md#the-channel), the `<nav>` of the [Menu](../../../GLOSSARY.md#ui), the error banner and the main area, the Menu and the main area empty:
 
 ```html
 <div id="ui-events-channel" hx-sse:connect="/ui-events" hx-ui-events hx-preserve hidden></div>
@@ -178,7 +178,7 @@ The scripts it loads, and their order, belong to [htmx-hono](../../techniques/ht
 
 Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with this one file, and the bundle fills `#app` and the Menu from the [Page table](../../../GLOSSARY.md#ui) ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)):
 
-- **One Receiver, `PageReceiver`, serves the shell** for every Page URL: a `GET` per page path, each answering `index.html` as `text/html`, whatever the request's `HX-*` headers. A path that is no Page URL stays a `404`: no catch-all. `Shell` reads the file once, and in dev mode on every request.
+- **One Receiver, `PageReceiver`, serves the shell** for every Page URL: a `GET` per page path, each answering the built `index.html` as `text/html` with `Cache-Control: no-cache`, whatever the request's `HX-*` headers. A path that is no Page URL stays a `404`: no catch-all. `Shell` reads the file once, and in dev mode on every request.
 - **Without OpenAPI** the pages are the constants of the Java enum `UiPage` in `cross.htmlrender.app`, the same as with Hono in front ([The Page table](../hono-quarkus/README.md#the-page-table)). `PageReceiver`, in `infra`, observes the Vert.x `Router` at startup and registers one route per page, for `GET` and `HEAD`, so a new page needs no Java but its constant. `PageTableCheck` fails the boot on a broken table; here the paths a page may not have are Quarkus's own: `/uiroute/`, `/ui-events`, `/js/`, `/css/` and `/api/`.
 - **With OpenAPI** the paths come from the spec, and `PageReceiver`, in `app`, implements the generated Contract ([Page URLs](openapi.md#page-urls)).
 - **`GET /` answers `302`** with `Location` set to the [Default page](../../../GLOSSARY.md#ui)'s Page URL, the Page table's first entry.
@@ -186,7 +186,7 @@ Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with this one file, an
 ## Testing
 
 - **`ReservationUiTest`** (`@QuarkusTest`, RestAssured) in the assembly module: `GET /uiroute/ReservationPage` answers `route` and the VM, an unknown route `404`, `POST /reservations` `204` with `HX-Trigger: ReservationAccepted`, and the invalid cases of [with validation](validation.md#testing).
-- **`PagesTest`** (`@QuarkusTest`, RestAssured) in the assembly module: every Page URL answers the shell, with and without htmx's headers, an unknown path `404`, and `/` a `302` to the Page table's first entry.
+- **`PagesTest`** (`@QuarkusTest`, RestAssured) in the assembly module: every Page URL answers the shell, with `no-cache`, with and without htmx's headers, an unknown path `404`, and `/` a `302` to the Page table's first entry.
 - **`UiRouteReceiverUnitTest`** (JUnit, AssertJ) in `inbound-http-json-vm`: it builds a `UiRouteReceiver` with its own route enum and stub sources and checks the lookup, the `404`, and both boot failures, without Quarkus.
 
 ## Sources

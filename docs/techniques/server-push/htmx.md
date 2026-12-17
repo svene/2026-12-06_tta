@@ -16,7 +16,7 @@ The shell loads htmx, its `hx-sse` extension and `hx-ui-events`, and opens the c
 
 A boosted navigation and a history restore swap the whole `body`, this element included. `hx-preserve`, which needs the `id`, keeps the element and its open stream across the swap; without it every navigation would close the channel and open a new one.
 
-The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono.js` with htmx + Hono, `js/front.js` with Hono in front). It does four things on the element that carries the attribute:
+The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono-<hash>.js` with htmx + Hono, `js/front.js` with Hono in front). It does four things on the element that carries the attribute:
 
 - it fires each named SSE message as an event on `document.body`, with the parsed JSON data as `detail`, and stops hx-sse from swapping the message;
 - it fires `ChannelOpened` on `document.body` each time the channel opens, the first time included;
