@@ -21,3 +21,4 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#28](https://github.com/svene/2026-12-06_tta/issues/28): SSE through the Front server in a real cluster, a check that can reopen the delivery rule.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
+- [#48](https://github.com/svene/2026-12-06_tta/issues/48): the Front server behind an Ingress that ends TLS: Quarkus sees `http` and the Ingress's address; to decide whom the Front server trusts for `X-Forwarded-*`.
