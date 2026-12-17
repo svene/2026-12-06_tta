@@ -92,9 +92,12 @@ c.req.raw.headers.forEach((value, name) => {
     if (n.startsWith("x-forwarded-") || n === "forwarded" || n === "host" || n === "connection") return;
     headers.set(name, value);
 });
+const peer = getConnInfo(c).remote.address;       // the socket's address
+const viaProxy = isTrusted(trusted, peer);        // TRUSTED_PROXIES; nobody by default
+const received = c.req.raw.headers;
 headers.set("X-Forwarded-Host", c.req.header("host"));
-headers.set("X-Forwarded-Proto", new URL(c.req.url).protocol.replace(":", ""));
-headers.set("X-Forwarded-For", remoteAddress);   // from the socket, via getConnInfo()
+headers.set("X-Forwarded-Proto", (viaProxy && received.get("x-forwarded-proto")) || new URL(c.req.url).protocol.replace(":", ""));
+headers.set("X-Forwarded-For", (viaProxy && clientAddress(received.get("x-forwarded-for"), trusted)) || peer);
 return fetch(UPSTREAM + path, {
     method, headers, body, redirect: "manual",
     // @ts-expect-error Node's fetch needs this to stream a request body
@@ -103,6 +106,8 @@ return fetch(UPSTREAM + path, {
 ```
 
 On the way back, the pass-through drops `connection`, `keep-alive`, `transfer-encoding`, `content-encoding` and `content-length`, and copies the rest. `@hono/node-server` keeps several `Set-Cookie` headers apart. Setting `X-Forwarded-For` was decided after the prototype, which left it out (Quarkus then saw `127.0.0.1` as every client's address).
+
+`clientAddress` returns the rightmost entry that is not a trusted proxy ([the rule](../../techniques/hono-in-front/README.md#behind-an-ingress-that-ends-tls)). It has to be one address, since Quarkus takes the leftmost entry of a list. `isTrusted` asks Node's `BlockList`, which also matches an IPv4 address in its IPv6 form (`::ffff:10.42.0.7`) against an IPv4 range.
 
 Its traps, each met in the prototype:
 
@@ -126,6 +131,8 @@ With both, Quarkus believes whoever reaches it: called directly with `X-Forwarde
 ```properties
 quarkus.http.proxy.trusted-proxies=127.0.0.1
 ```
+
+This stays as it is behind an Ingress: Quarkus still talks to the Front server only. Which Ingress to trust is the Front server's setting ([Behind an Ingress](#behind-an-ingress)).
 
 Listening on `localhost` has a side effect: Quarkus then validates the host and answers every request for another one, forwarded or not, with `400`. So a page asked for under the project's real host name failed, while `localhost` worked. The project switches that check off in production; a deployment that knows its host names can list them in `quarkus.http.host-validation.allowed-hosts` instead, `localhost` included for the readiness probe:
 
@@ -159,6 +166,30 @@ The Scaffolder generates an example to adapt: a `Dockerfile` per image and `kube
 
 Tried on k3d (one node, k3s 1.35): the pod becomes ready, and Quarkus's port refuses a connection from outside the pod. Pages are served under a real host name through an Ingress. When Quarkus stops, the pod is not ready until its container is back. A rolling restart under load lost no request.
 
+### Behind an Ingress
+
+Where the Ingress ends TLS, the `ui-hono` container needs its address ([the rule and its conditions](../../techniques/hono-in-front/README.md#behind-an-ingress-that-ends-tls)):
+
+```yaml
+env:
+  - name: TRUSTED_PROXIES
+    value: <the Ingress's address>
+```
+
+`TRUSTED_PROXIES` takes addresses and CIDR ranges, separated by commas. An entry that is neither stops the Front server at its start, with a message naming it. The generated `kubernetes/deployment.yaml` has the setting commented out, so a project trusts nobody until it fills in its Ingress. The Scaffolder generates this since 1.8.0; an older project gets it with `./ttaw diff`.
+
+Tried on k3d on 2026-12-17, with TLS ended at Traefik 3.6.13, F5 NGINX Ingress Controller 5.8.2 and Envoy Gateway 1.10.1:
+
+| `TRUSTED_PROXIES` | What Quarkus sees |
+|---|---|
+| not set | `http` and the Ingress's address; the login cookie without `Secure` |
+| the Ingress's address | `https`, the real host and the client's address, `Secure` on the cookie; forged headers change nothing |
+| the pod range, the client's address kept (`externalTrafficPolicy: Local`) | the same |
+| the pod range, the client's address replaced by the node (`Cluster`) | the Ingress's address; behind NGINX, **a forged client address gets through** (Envoy Gateway not tried) |
+| the pod range, the client a pod in it | the Ingress's address; behind NGINX and Envoy Gateway, **a forged client address gets through** |
+
+Not tried: several proxies in a row, and an Ingress that rewrites `Host`.
+
 ## The dev loop
 
 Two processes, each in its own watch mode:
@@ -176,7 +207,7 @@ A Java change reaches the browser through the Front server once Quarkus has relo
 
 - **`tsc --noEmit`** in the build.
 - **Quarkus's own tests**, unchanged ([HTTP JSON view models with Quarkus: Testing](../http-json-vm/quarkus.md#testing)).
-- **`ui-hono`'s tests**, `node:test` run by `tsx --test` against a stub upstream on a free port: the verbatim pass-through (`Set-Cookie`, `Location`, `HX-Trigger`, problem details, `204`), a redirect passed on and not followed, the client's `X-Forwarded-*` dropped and fresh ones set, page or fragment with `Vary`, history restore, a `401`/`403` passed through and not rendered as a `200`, a `5xx` and a render failure, the versioned static files and the `/` redirect. These are [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
+- **`ui-hono`'s tests**, `node:test` run by `tsx --test` against a stub upstream on a free port: the verbatim pass-through (`Set-Cookie`, `Location`, `HX-Trigger`, problem details, `204`), a redirect passed on and not followed, the client's `X-Forwarded-*` dropped and fresh ones set, the headers behind a trusted proxy, page or fragment with `Vary`, history restore, a `401`/`403` passed through and not rendered as a `200`, a `5xx` and a render failure, the versioned static files and the `/` redirect. These are [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
 - **A conventions test** (`HonoInFrontConventionsTest` in the assembly module) for what can be checked statically: no literal route name or Page URL in `ui-hono`, no `raw(` on View model data, no `hx-push-url` on a `/uiroute/` URL, Quarkus no longer serving the shell, htmx or Bulma.
 - **Playwright** ([End-to-end testing with Quarkus](../../techniques/e2e-testing/quarkus.md)), with `baseURL` on the Front server. `webServer` is an array, started in order: Quarkus, then `ui-hono`. The existing specs run unchanged apart from their start URL (a Page URL instead of `/`), plus `navigation.spec.ts`: link navigation through the Menu's links, back, forward and reload, a component swap that pushes nothing, the one Push channel across navigation, a page that fails to load, `401` and `403`. The cookie and the `302` are left to `ui-hono`'s tests. In the Scaffolder's first version (PR #15): 10 tests on Chromium, 12 with Kafka, and 10 against `quarkus:dev` with `npm run dev`.
 
