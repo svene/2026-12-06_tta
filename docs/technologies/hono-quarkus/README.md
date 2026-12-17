@@ -127,6 +127,12 @@ With both, Quarkus believes whoever reaches it: called directly with `X-Forwarde
 quarkus.http.proxy.trusted-proxies=127.0.0.1
 ```
 
+Listening on `localhost` has a side effect: Quarkus then validates the host and answers every request for another one, forwarded or not, with `400`. So a page asked for under the project's real host name failed, while `localhost` worked. The project switches that check off in production; a deployment that knows its host names can list them in `quarkus.http.host-validation.allowed-hosts` instead, `localhost` included for the readiness probe:
+
+```properties
+%prod.quarkus.http.host-validation.require-localhost=false
+```
+
 Authentication, authorisation and CSRF stay where they are; a `401` or `403` Quarkus answers reaches the browser unchanged.
 
 One more change: the Actions carry no `@Produces(APPLICATION_JSON)`. The browser's `Accept` reaches them unchanged, and htmx 4 sends `Accept: text/html`, which such an Action answers with `406`. Their answer is a `204` or problem details, whose media type `ProblemResponse` sets itself.
@@ -143,11 +149,15 @@ flowchart LR
     end
 ```
 
-- the `ui-hono` container listens on the public port; its readiness probe is a `GET` of a static asset or a health path of its own;
-- the Quarkus container listens on `localhost`; its readiness probe is `/q/health/ready` (with `quarkus-smallrye-health`);
+- the `ui-hono` container listens on the public port; its readiness probe only checks that the port accepts a connection;
+- the Quarkus container listens on `localhost`, where the kubelet cannot reach it: an `httpGet` probe calls the pod's IP, and one on Quarkus's port is refused. Its readiness probe is therefore `/q/health/ready` (with `quarkus-smallrye-health`) on the **Front server's** port, which passes it on; it answers `502` while Quarkus is down;
+- that makes `/q/health` reachable from outside as well, as every path Quarkus answers; an Ingress can leave `/q` out;
+- the Front server handles `SIGTERM` itself: Node as a container's first process ignores the signal, and the pod would wait for its whole grace period. It stops accepting connections, finishes the open requests and exits after 5 seconds at the latest, which also ends open SSE streams;
 - both come from one Maven build and carry the same version; `/assets/<version>/` takes it from the build (the Maven project version, or a manifest esbuild writes), not from a hash computed at startup as in the prototype.
 
-Proposed, not yet tried on a cluster: the prototype and the Scaffolder's tests run both as local processes. The Scaffolder generates no Kubernetes files, and its projects do not have `quarkus-smallrye-health` yet.
+The Scaffolder generates an example to adapt: a `Dockerfile` per image and `kubernetes/deployment.yaml` with the Deployment and its Service.
+
+Tried on k3d (one node, k3s 1.35): the pod becomes ready, and Quarkus's port refuses a connection from outside the pod. Pages are served under a real host name through an Ingress. When Quarkus stops, the pod is not ready until its container is back. A rolling restart under load lost no request.
 
 ## The dev loop
 

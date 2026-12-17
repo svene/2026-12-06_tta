@@ -116,7 +116,7 @@ Version skew ([compared with server-rendered HTML](../../technologies/http-json-
 
 ### Deployment
 
-- **One unit.** The Front server and the system are built together and deployed together. On Kubernetes, one pod with two containers: the Front server on the public port, the system on the pod's `localhost`, each with its own readiness probe.
+- **One unit.** The Front server and the system are built together and deployed together. On Kubernetes, one pod with two containers: the Front server on the public port, the system on the pod's `localhost`, each with its own readiness probe. The system's probe goes through the Front server, since nothing outside the pod reaches the system directly.
 - **Development** runs two local processes, the system's dev mode and the Front server in watch mode, with the same proxy configuration as in production.
 
 ## Applying it to a new feature
