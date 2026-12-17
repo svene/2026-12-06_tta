@@ -7,12 +7,13 @@ How the [HTTP with JSON view models Technology](README.md) is realised with Quar
 | Where | What | In the reservation slice |
 |---|---|---|
 | `core` | the Handler and the domain type | `ReservationHandler`, `Reservation` |
-| `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the [Field constraints](../../../GLOSSARY.md#validation) mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `FieldConstraints` (until [ADR 0005](../../adr/0005-form-errors-are-problem-details.md): `FormErrors`) |
-| `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName`; as decided, without OpenAPI, `UiPage` ([The static shell](#the-static-shell)) |
+| `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the [Field constraints](../../../GLOSSARY.md#validation) mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `Shell`, `PageReceiver` and the Page table's classes ([The static shell](#the-static-shell)), `FieldConstraints` (until [ADR 0005](../../adr/0005-form-errors-are-problem-details.md): `FormErrors`) |
+| `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName`, `UiPage` ([The static shell](#the-static-shell)) |
 | `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
-| `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `api.ts` |
-| `inbound-http-json-vm`, `META-INF/resources` | the static shell and the vendored browser libraries | `index.html` |
-| assembly module | the tests | `ReservationUiTest` |
+| `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `pages.ts`, `api.ts` |
+| `inbound-http-json-vm`, `src/main/resources/shell` | the static shell | `index.html` |
+| `inbound-http-json-vm`, `META-INF/resources` | the vendored browser libraries | htmx, Bulma |
+| assembly module | the tests | `ReservationUiTest`, `PagesTest` |
 
 JSON comes from `quarkus-rest-jackson`. (The hono repo used JSON-B; nothing in the wire depends on the choice.)
 
@@ -125,9 +126,11 @@ Two `typescript-generator-maven-plugin` (4.2.1) executions, both in `process-cla
 
 **`generate-vm-types`**: the types and the names.
 
-- classes: `**.*VM`, plus `UiRouteName` and `UiEventName`;
+- classes: `**.*VM`, plus `UiRouteName`, `UiEventName` and `UiPage`;
 - `outputKind=module`, `outputFileType=declarationFile`, `mapClasses=asInterfaces`, `mapEnum=asUnion`;
 - output: `generated/types/vm-types.d.ts`, with `type UiRouteName = "ReservationPage" | …`.
+
+**The Page table** is data, not only names, so `PageTableWriter` writes it: from `UiPage` into `generated/types/ui-pages.ts`, in the same phase ([Hono in front with Quarkus: The Page table](../hono-quarkus/README.md#the-page-table)).
 
 **`generate-web-api`**: the action URLs.
 
@@ -159,25 +162,31 @@ So `mvn verify` fails on a TypeScript error (row 14). The bundle and the dev loo
 
 ## The static shell
 
-`index.html` is a static resource in `inbound-http-json-vm`'s `META-INF/resources`. It holds the error banner, the `<nav>` of the [Menu](../../../GLOSSARY.md#ui) and the main area:
+`index.html` is in `inbound-http-json-vm`'s `src/main/resources/shell/`, outside `META-INF/resources`, so it has no URL of its own. It holds the [Push channel](../../techniques/server-push/htmx.md#the-channel), the `<nav>` of the [Menu](../../../GLOSSARY.md#ui), the error banner and the main area, the Menu and the main area empty:
 
 ```html
+<div id="ui-events-channel" hx-sse:connect="/ui-events" hx-ui-events hx-preserve hidden></div>
+<nav class="navbar" aria-label="main navigation" hx-boost:inherited="true">
+  … <div id="menu" class="navbar-start"></div> …
+</nav>
+…
 <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
 <main id="app"></main>
 ```
 
 The scripts it loads, and their order, belong to [htmx-hono](../../techniques/htmx-hono/).
 
-**As decided** ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)), Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with this one file, and the bundle fills `#app` and the Menu from the [Page table](../../../GLOSSARY.md#ui):
+Quarkus answers every [Page URL](../../../GLOSSARY.md#ui) with this one file, and the bundle fills `#app` and the Menu from the [Page table](../../../GLOSSARY.md#ui) ([htmx + Hono: Pages and navigation](../../techniques/htmx-hono/README.md#pages-and-navigation)):
 
-- **One Receiver serves the shell** for every Page URL: a `GET` per page path, each answering `index.html` as `text/html`. With an OpenAPI spec the paths come from the spec ([Page URLs](openapi.md#page-urls)); without one, from a Java enum `UiPage` in `cross.htmlrender.app`, generated into TypeScript beside `UiRouteName`. A path that is no Page URL stays a `404`: no catch-all.
-- **`GET /` answers `302`** with `Location` set to the [Default page](../../../GLOSSARY.md#ui)'s Page URL, the Page table's first entry, instead of serving the welcome file.
-
-**What the Scaffolder generates until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27):** `index.html` is served as the welcome file for `/`, with no resource class for it. `<main id="app">` loads the Default page's static fragment, `pages/<page>.html`, on load; each fragment holds the page's `<title>` and one `<div hx-get="/uiroute/<X>Page" hx-trigger="load">` per Component route, and the Menu swaps them into `#app` without pushing a URL.
+- **One Receiver, `PageReceiver`, serves the shell** for every Page URL: a `GET` per page path, each answering `index.html` as `text/html`, whatever the request's `HX-*` headers. A path that is no Page URL stays a `404`: no catch-all. `Shell` reads the file once, and in dev mode on every request.
+- **Without OpenAPI** the pages are the constants of the Java enum `UiPage` in `cross.htmlrender.app`, the same as with Hono in front ([The Page table](../hono-quarkus/README.md#the-page-table)). `PageReceiver`, in `infra`, observes the Vert.x `Router` at startup and registers one route per page, for `GET` and `HEAD`, so a new page needs no Java but its constant. `PageTableCheck` fails the boot on a broken table; here the paths a page may not have are Quarkus's own: `/uiroute/`, `/ui-events`, `/js/`, `/css/` and `/api/`.
+- **With OpenAPI** the paths come from the spec, and `PageReceiver`, in `app`, implements the generated Contract ([Page URLs](openapi.md#page-urls)).
+- **`GET /` answers `302`** with `Location` set to the [Default page](../../../GLOSSARY.md#ui)'s Page URL, the Page table's first entry.
 
 ## Testing
 
 - **`ReservationUiTest`** (`@QuarkusTest`, RestAssured) in the assembly module: `GET /uiroute/ReservationPage` answers `route` and the VM, an unknown route `404`, `POST /reservations` `204` with `HX-Trigger: ReservationAccepted`, and the invalid cases of [with validation](validation.md#testing).
+- **`PagesTest`** (`@QuarkusTest`, RestAssured) in the assembly module: every Page URL answers the shell, with and without htmx's headers, an unknown path `404`, and `/` a `302` to the Page table's first entry.
 - **`UiRouteReceiverUnitTest`** (JUnit, AssertJ) in `inbound-http-json-vm`: it builds a `UiRouteReceiver` with its own route enum and stub sources and checks the lookup, the `404`, and both boot failures, without Quarkus.
 
 ## Sources

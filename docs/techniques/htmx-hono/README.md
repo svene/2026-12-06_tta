@@ -14,7 +14,7 @@ Five pieces, all TypeScript, built into one browser bundle:
 | `render` | looks up the template for `route`, runs it on `vm`, and turns the result into a string; the only place that stringifies |
 | the route table | `routes`: one entry per [Component route](../../../GLOSSARY.md#ui), its URL and its template; checked against the generated route names |
 | the templates | one function per route, `(vm: XVM) => html\`…\``, in the feature next to its View model |
-| the [Page table](../../../GLOSSARY.md#ui) | `pages`: one entry per [Page URL](../../../GLOSSARY.md#ui), the page's title and its Component routes, in order; the shell builds the main area and the [Menu](../../../GLOSSARY.md#ui) from it ([Pages and navigation](#pages-and-navigation)) |
+| the [Page table](../../../GLOSSARY.md#ui) | `pages`: one entry per [Page URL](../../../GLOSSARY.md#ui), the page's title and its Component routes, in order; the `page-table` extension fills the shell's main area and the [Menu](../../../GLOSSARY.md#ui) from it ([Pages and navigation](#pages-and-navigation)) |
 
 The extension hooks into a request at three points:
 
@@ -60,9 +60,10 @@ sequenceDiagram
 
 All of it lives in the inbound module of the HTTP with JSON view models Technology (`inbound-http-json-vm`), next to the Java of the same slice. It never reaches the core.
 
-- **Cross slice** (`cross/htmlrender`): the extension, `render`, the route types and helpers, the URL-only HTTP client, the route table, the Page table, the API clients, the bundle's entry.
+- **Cross slice** (`cross/htmlrender`): the extensions, `render`, the route types and helpers, the URL-only HTTP client, the route table, the Page table, the API clients, the bundle's entry.
 - **Feature slice**: the templates, one file per route, beside the `*VM` records and Receivers of the feature.
-- **Static resources**: the shell `index.html`, the one answer to every Page URL; htmx and Bulma, vendored; the built bundle.
+- **The shell** `index.html`: the one answer to every Page URL. It is no static resource: it has no URL of its own.
+- **Static resources**: htmx and Bulma, vendored; the built bundle.
 
 A template knows its View model's type, the generated route and event names and the generated Action clients, nothing else. The page's state lives in the DOM and on the server; there is no client-side store.
 
@@ -102,16 +103,18 @@ It also used three small devices the scaffolder does not carry:
 
 ### Pages and navigation
 
-Decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) ([#20](https://github.com/svene/2026-12-06_tta/issues/20), [#19](https://github.com/svene/2026-12-06_tta/issues/19)). The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): its projects have a static fragment `pages/<page>.html` per page (its `<title>` and an `hx-trigger="load"` element per Component route), a Menu of `hx-get="/pages/<page>.html" hx-target="#app"` entries, and no pushed URL, so the address stays `/`.
+Decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) ([#20](https://github.com/svene/2026-12-06_tta/issues/20), [#19](https://github.com/svene/2026-12-06_tta/issues/19)). The Scaffolder generates it since 1.4.0.
 
 - **The Page table drives the pages.** It maps each Page URL to the page's title and its Component routes, in order. Where its Page URLs are declared: [Where Page URLs are declared](#where-page-urls-are-declared).
 - **The server answers every Page URL with the one static shell.** A path that is no Page URL stays a real `404`; there is no catch-all answering `200`. `/` answers a `302` to the [Default page](../../../GLOSSARY.md#ui), the Page table's first entry.
-- **The shell fills its main area from `location.pathname`.** Before htmx processes the `body`, the bundle looks the path up in the Page table and, while `<main id="app">` is empty, puts in one placeholder per Component route, `<div hx-get="<the route's URL>" hx-trigger="load">`, and sets `document.title` from the table. In the prototype an extension's `htmx_before_process` hook did it. The static `pages/*.html` fragments go. The price: no hand-written layout around a page's placeholders; a page that needs one gets it from its page template.
+- **The shell fills its main area from `location.pathname`.** Before htmx processes the `body`, the bundle looks the path up in the Page table and, while `<main id="app">` is empty, puts in one placeholder per Component route, `<div hx-get="<the route's URL>" hx-trigger="load">`, and sets `document.title` from the table. An extension of the project's own, `page-table`, does it in its `htmx_before_process` hook; it sets the title again in `htmx_finally_swap`, because htmx sets the shell's own `<title>` after a swap. A path that is not in the table, which only an old bundle can meet, shows the error banner. The price: no hand-written layout around a page's placeholders; a page that needs one gets it from its page template.
 - **The Menu is drawn from the Page table**, in its order, into the shell's `<nav>`: one real link per page, `<a class="navbar-item" href="<Page URL>">`.
-- **Whether htmx loads the Menu's links is the project's switch, on by default**: `hx-boost:inherited="true"` on the `<nav>`, or nothing. Plain `hx-boost="true"` boosts nothing in htmx 4, silently: inheritance is explicit there. The Scaffolder will generate the boosted form.
+- **Whether htmx loads the Menu's links is the project's switch, on by default**: `hx-boost:inherited="true"` on the `<nav>`, or nothing. Plain `hx-boost="true"` boosts nothing in htmx 4, silently: inheritance is explicit there. The Scaffolder generates the boosted form.
   - **Boosted** is smoother: htmx and the bundle do not run again, and htmx swaps the `body` with the shell it gets back. The URL is pushed before the swapped body is processed, so the fill sees the new path.
   - **Real links** are simplest: every click is a plain page load, and back and forward never depend on htmx's history restore.
 - **What must run once belongs in the `<head>` or the bundle**, never inline in the `<body>`: a boosted swap replaces the `body` and runs its inline scripts again.
+- **An element that must outlive a navigation has an `id` and `hx-preserve`.** The Push channel's element is the one case: without them every boosted click, back and forward would close the channel and open a new one ([The channel](../server-push/htmx.md#the-channel)).
+- **A page that fails to load changes nothing**: a status of 400 or more shows the error banner and keeps the current page and its URL.
 - **A Component route URL is never pushed** into the history (`hx-push-url`): back, a reload or a bookmark would get its Envelope, not a page ([Navigation](../../technologies/http-json-vm/compared-with-server-html.md#navigation)).
 - **Navigation from an Action names a Page URL**, never a Component route, whatever header carries it: `HX-Redirect`, or `HX-Location` if ever used. An Action may instead, or also, fire a UI event; that is unchanged.
 
@@ -166,7 +169,7 @@ The static shell `index.html` (its content: [with Quarkus: The static shell](../
 3. htmx's `hx-sse` extension, from the same versioned path (`/js/htmx/4.0.2/ext/hx-sse.js`);
 4. the bundle (`/js/hono/hx-hono.js`; as decided, `/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew)).
 
-Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an element outside `#app` ([Server push with htmx: The channel](../server-push/htmx.md#the-channel)).
+Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an element outside `#app` that stays across navigation ([Server push with htmx: The channel](../server-push/htmx.md#the-channel)).
 
 **Libraries are vendored**, byte for byte, at a path that names their version: no CDN, no npm package for them, no Sass. Upgrading is a new version directory and a changed link.
 
@@ -187,7 +190,7 @@ If the bundle ever has to split:
 
 ### Version skew
 
-After a deploy, an open page still runs its old bundle against the new server ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)). A project may accept that as a cost of browser rendering. If it does not, this is the documented fix, decided in [#21](https://github.com/svene/2026-12-06_tta/issues/21); the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)).
+After a deploy, an open page still runs its old bundle against the new server ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)). A project may accept that as a cost of browser rendering. If it does not, this is the documented fix, decided in [#21](https://github.com/svene/2026-12-06_tta/issues/21); the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
 
 - **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time and built into the bundle. A release with an unchanged bundle reloads nothing.
 - **The bundle's file name carries the hash**, `hx-hono-<hash>.js`, and the build writes that name into the static shell. The server serves the hashed file `immutable` with a long `max-age`, and the shell, at every Page URL, `no-cache`.
@@ -205,7 +208,7 @@ Rejected: a field in the Envelope (an Action answers `204` without one), the bun
 
 Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the bundle file; when it changes, it pushes the UI event `DevReload` on the page's one Push channel, `/ui-events`, and the page reloads. Only the dev profile sends it ([Server push with Quarkus: Dev mode](../server-push/quarkus.md#dev-mode)).
 
-With the [Version skew](#version-skew) fix the dev reload stays, and the watch build uses the same hashed path, rewriting the shell on each build. If that does not work with the bundler's watch mode, development keeps the unhashed name, and the docs say so; the Scaffolder finds out in [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27).
+With the [Version skew](#version-skew) fix the dev reload stays, and the watch build uses the same hashed path, rewriting the shell on each build. If that does not work with the bundler's watch mode, development keeps the unhashed name, and the docs say so; the Scaffolder finds out in [svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60).
 
 ### What enforces them
 
@@ -229,14 +232,14 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates).
 2. **Route table.** One entry per route in `routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. The `satisfies` check fails until every route has one.
 3. **API client.** One line in `api.ts` per Action Receiver: `export const <x>Api = new <X>ActionReceiverClient(urlOnly);`.
-4. **Navigation.** A new page gets a Page URL (a path in the spec, or a `UiPage` constant), a Page table entry in `pages.ts` (its title and its Component routes, in order) and, with OpenAPI, the path's `GET` on the Receiver that serves the shell. The Menu follows from the table; to make the page the Default page, make it the table's first entry. A link inside a template is `<a href="<Page URL>">`. Never push a Component route URL ([Pages and navigation](#pages-and-navigation)). Until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27), a generated project instead gets a fragment `pages/<x>.html` and a Menu entry `hx-get="/pages/<x>.html" hx-target="#app"`, and pushes no URL.
+4. **Navigation.** Without OpenAPI, a new page is one `UiPage` constant: its Page URL, its title and its Component routes, in order; the Page table is generated from it and the shell is served for it. With OpenAPI, it is a path in the spec, its method on the Receiver that serves the shell, and its entry in `pages.ts`; a missing one of the last two fails the build. The Menu follows from the table; to make the page the Default page, make it the table's first entry (with OpenAPI, also the target of the Receiver's `/` redirect). A link inside a template is `<a href="<Page URL>">`. Never push a Component route URL ([Pages and navigation](#pages-and-navigation)).
 5. **Build.** The type check runs before the bundle; a missing route, a renamed field or a changed Action breaks it.
 
 ## Testing
 
 - **The type check** is the first test: `tsc --noEmit` runs in the build, before bundling. The bundler does no type check of its own; the hono repo, which built with the bundler alone, caught a missing route only in the editor.
 - **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400` problem details.
-- **Pages**: a server test that every Page URL answers the shell, an unknown path a `404`, and `/` a `302` to the Default page. In a browser, the [end-to-end tests](../e2e-testing/README.md) cover the Menu, back and forward, and a reload of a Page URL.
+- **Pages**: a server test that every Page URL answers the shell, an unknown path a `404`, and `/` a `302` to the Default page. In a browser, the [end-to-end tests](../e2e-testing/README.md) cover the Menu, back and forward, a reload of a Page URL, a page that fails to load, and the one Push channel across navigation.
 - **Version skew**, with the fix: a unit test checks that the shell names a bundle file that exists; an end-to-end test checks that a different `TTA-Bundle` header causes a reload, and that a second mismatch shows the banner.
 - **Templates and the extensions** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
 
@@ -276,5 +279,6 @@ The umbrella project's [History.md](https://github.com/svene/2026-09-05_hypermed
 - the [htmx-hono skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/htmx-hono) @544d9fe: SKILL.md "The technique" (the browser side), step 4's checklist rows 8–13, 15, 17, `references/add-page.md` steps 8–9, PROVENANCE.md;
 - the [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) @c936155: README, docs/Variants.md, docs/History.md (Phase 8, the throughlines), docs/Variant-Comparison.md (the architecture trade-offs, "Low lock-in", "When each model makes sense");
 - the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702: `hx-hono.ts`, `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts`, `main.ts`, the reservation and order templates, `index.html`, `dev-reload.js`.
-- [svene/2026-11-29_tta-scaffolder#19](https://github.com/svene/2026-11-29_tta-scaffolder/pull/19) (2026-12-11): the Menu in the shell with a static fragment `pages/<page>.html` per page, and no pushed URL; what the Scaffolder generates until [svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27).
+- [svene/2026-11-29_tta-scaffolder#19](https://github.com/svene/2026-11-29_tta-scaffolder/pull/19) (2026-12-11): the Menu in the shell with a static fragment `pages/<page>.html` per page, and no pushed URL; what the Scaffolder generated before 1.4.0.
+- svene/2026-11-29_tta-scaffolder, PRs [#62](https://github.com/svene/2026-11-29_tta-scaffolder/pull/62), [#63](https://github.com/svene/2026-11-29_tta-scaffolder/pull/63), [#64](https://github.com/svene/2026-11-29_tta-scaffolder/pull/64) (2026-12-16, released in 1.4.0): [Pages and navigation](#pages-and-navigation) as generated, with the `page-table` extension, the title set after the swap, the preserved Push channel and the failed page load.
 - the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) (2026-12-12) and its tickets [#20](https://github.com/svene/2026-12-06_tta/issues/20) (Page URLs and the view-model spec), [#19](https://github.com/svene/2026-12-06_tta/issues/19) (which URL htmx 4 re-fetches; prototype on branch `prototype/page-urls`, `prototypes/page-urls/FINDINGS.md`, htmx 4.0.2), [#21](https://github.com/svene/2026-12-06_tta/issues/21) (version skew).

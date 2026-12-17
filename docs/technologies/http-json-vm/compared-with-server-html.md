@@ -46,7 +46,7 @@ htmx 4 keeps no snapshot of the page. When the user goes back or forward to an e
 - **Server-rendered:** a page URL answers the whole page to a plain `GET` and a fragment to an htmx request. One URL, two renderings, chosen by a request header.
 - **Browser-rendered:** a page URL answers the static shell, the same file for every page, and the shell fills its main area from the address. A Component route URL is never pushed: it answers an Envelope, and a reload of it would show the raw JSON.
 
-The browser-rendered side, as decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18):
+The browser-rendered side, decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18):
 
 - **The shell answers every [Page URL](../../../GLOSSARY.md#ui).** The server answers each Page URL of its [Page table](../../../GLOSSARY.md#ui) with the one static shell. A path that is no Page URL stays a real `404`; there is no catch-all answering `200`.
 - **The shell fills the main area from `location.pathname`.** The bundle looks the path up in the Page table and puts one placeholder per Component route into the empty main area, each loading its route; it sets `document.title` from the table.
@@ -82,7 +82,7 @@ What htmx 4 does, measured in the prototype for [#19](https://github.com/svene/2
 
 Two rules follow, for both sides. What must run once belongs in the `<head>` or the bundle, never inline in the `<body>`. A server treats a request without `HX-Request`, or with `HX-Request-Type: full`, as a request for the full page. [Hono in front](../../techniques/hono-in-front/README.md#page-or-fragment) already did; its Front server needed no change for boosted links.
 
-The Scaffolder does not generate this yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): its htmx-hono projects keep the address at `/` and swap static page fragments into the main area without pushing a URL.
+The Scaffolder generates all of this since 1.4.0.
 
 ### Version skew
 
@@ -91,7 +91,7 @@ After a deploy, a page that was already open keeps running its old code against 
 - **Server-rendered:** template and View model are rendered by the same, new server, so every fragment matches. Only the open page's htmx attributes can still name an old URL.
 - **Browser-rendered:** the open page keeps its old bundle, with the old templates and the old generated types, while envelopes come from the new server. A renamed or removed field renders as `undefined`; a template that throws marks the element failed. The bundle's path (`/js/hono/hx-hono.js`) names no version, so a browser may even keep an old copy across a reload.
 
-A project may accept this as a cost of browser rendering: the page is right again after the next reload. If it does not, the fix below is the documented way, decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) ([#21](https://github.com/svene/2026-12-06_tta/issues/21)). It closes both halves: a reload or a new tab never gets a cached old bundle, and an open page notices a deploy. The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)).
+A project may accept this as a cost of browser rendering: the page is right again after the next reload. If it does not, the fix below is the documented way, decided in the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) ([#21](https://github.com/svene/2026-12-06_tta/issues/21)). It closes both halves: a reload or a new tab never gets a cached old bundle, and an open page notices a deploy. The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
 
 - **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time. It changes exactly when the browser code changes: the templates, the generated types, the extension. It is not the release version and not a version of the View models: a release whose bundle is unchanged reloads nothing.
 - **The bundle has a hashed path.** The bundler writes `hx-hono-<hash>.js`, and the build writes that name into the static shell. The server serves the hashed file `immutable` with a long `max-age`, and the shell, at every Page URL, `no-cache`. So a reload always gets the current shell, and the shell names the current bundle.
@@ -167,7 +167,7 @@ Hono templates are TypeScript template literals: `${…}` for a value, `.map(…
 
 Neither side is the clear winner. Browser rendering loses nothing in HTTP caching, and it wins on typing (where the engine is Thymeleaf), wire tests and contracts, the lean server and the template syntax. Server rendering wins on first paint, reading without JavaScript, and keeping the View model on the server; where the UI is behind a login and the View models hold only what the user may see, those weigh little.
 
-Two costs of browser rendering needed a decision: navigation and version skew. The map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) settled both: Page URLs answered by the static shell make navigation a tie, and version skew is either accepted or fixed by a reload when the Bundle version changes, which loses unsaved input and needs care with rolling deploys. The Scaffolder does not generate either yet ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)).
+Two costs of browser rendering needed a decision: navigation and version skew. The map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) settled both: Page URLs answered by the static shell make navigation a tie, and version skew is either accepted or fixed by a reload when the Bundle version changes, which loses unsaved input and needs care with rolling deploys. The Scaffolder generates the Page URLs since 1.4.0, the version-skew fix not yet ([svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
 
 The umbrella project's [Variant-Comparison.md](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/blob/c936155/docs/Variant-Comparison.md) compares all its projects, and its "When each model makes sense" table says which suits which use case.
 

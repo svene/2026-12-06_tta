@@ -11,8 +11,10 @@ The shell loads htmx, its `hx-sse` extension and `hx-ui-events`, and opens the c
 <script src="/js/htmx/4.0.2/ext/hx-sse.js"></script>
 <script src="/js/hx-ui-events.js"></script>
 ...
-<div hx-sse:connect="/ui-events" hx-ui-events hidden></div>
+<div id="ui-events-channel" hx-sse:connect="/ui-events" hx-ui-events hx-preserve hidden></div>
 ```
+
+A boosted navigation and a history restore swap the whole `body`, this element included. `hx-preserve`, which needs the `id`, keeps the element and its open stream across the swap; without it every navigation would close the channel and open a new one.
 
 The three scripts load in this order and none is deferred, so the extensions are registered before htmx processes the page. `hx-ui-events` is a small extension of the project's own. The Scaffolder has no separate file for it: it is `hx-ui-events.ts`, bundled into the UI's one script (`js/hono/hx-hono.js` with htmx + Hono, `js/front.js` with Hono in front). It does four things on the element that carries the attribute:
 
@@ -188,6 +190,7 @@ With Playwright ([End-to-end testing](../e2e-testing/README.md)):
 - **Typed text survives**: type into a form inside a refetching component on one page, cause the refetch from another, and expect the text to stay. Then change the record the block belongs to, and expect an empty form ([hx-morph-skip-children](#keeping-a-part-of-a-component-hx-morph-skip-children)).
 - **The first connect is retried**: block `/ui-events` with `page.route` before one page loads, make a change from another page, and expect the first page *not* to show it; otherwise the test proves nothing. Then `unroute`, and expect the change without a reload. Run it once with an aborted request and once with a `503`. The delay grows while the block lasts, so allow 60 s for the change to appear and raise the test's own timeout.
 - **One stream only**: with `/ui-events` blocked, call `htmx.process` on the channel element, unblock, and expect exactly one `ChannelOpened` and one `200` answer. Wait about 2 s before counting, so that a second stream has time to show up.
+- **The channel outlives a navigation**: click through the Menu, go back and forward, and expect a single `/ui-events` request in all; then push an event and expect the component to refetch.
 - **Catch-up**: remove the channel element from the page, make a change through the API, put the element back, call `htmx.process` on it, and expect the change. This covers `ChannelOpened` and the fetch it leads to, not a real network gap. Two obvious ways to make a gap in an open stream do not work:
   - Playwright's `setOffline` does not end a stream that is already open; messages still arrive.
   - Blocking `/ui-events` with `page.route` before the page loads tests the retry of the first connect (above), not hx-sse's reconnect. Blocking it makes a gap only for a stream that was open and that the server then ends.
