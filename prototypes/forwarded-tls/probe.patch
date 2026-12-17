@@ -1,0 +1,75 @@
+diff --git a/app-server/pom.xml b/app-server/pom.xml
+index 1b37765..b7d3906 100644
+--- a/app-server/pom.xml
++++ b/app-server/pom.xml
+@@ -17,6 +17,10 @@
+   <description>The runnable deployable: assembles the other modules plus the Quarkus configuration.</description>
+ 
+   <dependencies>
++        <dependency>
++            <groupId>io.quarkus</groupId>
++            <artifactId>quarkus-elytron-security-properties-file</artifactId>
++        </dependency>
+     <!-- The hexagon and every adapter module; app-server only assembles them -->
+     <dependency>
+       <groupId>${project.groupId}</groupId>
+diff --git a/app-server/src/main/java/org/acme/shop/probe/Probe.java b/app-server/src/main/java/org/acme/shop/probe/Probe.java
+new file mode 100644
+index 0000000..a3c0bab
+--- /dev/null
++++ b/app-server/src/main/java/org/acme/shop/probe/Probe.java
+@@ -0,0 +1,33 @@
++package org.acme.shop.probe;
++
++import io.vertx.core.http.HttpServerRequest;
++import jakarta.ws.rs.*;
++import jakarta.ws.rs.core.*;
++import java.net.URI;
++import java.util.*;
++
++/** tta#48 prototype: the scheme, host and client address Quarkus sees, and the headers they came from. */
++@Path("/probe")
++public class Probe {
++	@GET
++	@Produces(MediaType.APPLICATION_JSON)
++	public Map<String, Object> show(@Context HttpServerRequest request, @Context UriInfo uri, @Context SecurityContext security) {
++		Map<String, Object> out = new LinkedHashMap<>();
++		out.put("uri", uri.getAbsolutePath().toString());
++		out.put("secure", security.isSecure());
++		out.put("client", request.remoteAddress().toString());
++		Map<String, String> received = new TreeMap<>();
++		request.headers().forEach(h -> {
++			String name = h.getKey().toLowerCase();
++			if (name.startsWith("x-") || name.equals("forwarded")) received.merge(name, h.getValue(), (a, b) -> a + " | " + b);
++		});
++		out.put("headers", received);
++		return out;
++	}
++
++	@GET
++	@Path("/redirect")
++	public Response redirect() {
++		return Response.seeOther(URI.create("/probe")).build();
++	}
++}
+diff --git a/app-server/src/main/resources/application.properties b/app-server/src/main/resources/application.properties
+index 1e1bf8a..7910061 100644
+--- a/app-server/src/main/resources/application.properties
++++ b/app-server/src/main/resources/application.properties
+@@ -23,3 +23,16 @@ quarkus.http.proxy.trusted-proxies=127.0.0.1
+ # Listening on localhost, Quarkus would refuse every request for another host with a 400, and the Front server passes on
+ # the host the browser asked for. To accept your own host names only, set quarkus.http.host-validation.allowed-hosts.
+ %prod.quarkus.http.host-validation.require-localhost=false
++
++# --- tta#48 prototype only: shows what Quarkus sees ---
++quarkus.http.access-log.enabled=true
++quarkus.http.access-log.pattern=ACCESS client=%h "%r" %s
++quarkus.http.auth.form.enabled=true
++quarkus.http.auth.form.login-page=/probe/login
++quarkus.http.auth.form.landing-page=/probe
++quarkus.http.auth.session.encryption-key=prototype-only-key-0123456789
++quarkus.http.auth.permission.protected.paths=/protected
++quarkus.http.auth.permission.protected.policy=authenticated
++quarkus.security.users.embedded.enabled=true
++quarkus.security.users.embedded.plain-text=true
++quarkus.security.users.embedded.users.probe=probe

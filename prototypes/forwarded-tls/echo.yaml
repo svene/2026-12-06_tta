@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: echo}
+data:
+  e.mjs: |
+    import http from "node:http";
+    http.createServer((q, r) => {
+      const h = {};
+      for (let i = 0; i < q.rawHeaders.length; i += 2) if (/^(x-|forwarded|host)/i.test(q.rawHeaders[i])) (h[q.rawHeaders[i]] ??= []).push(q.rawHeaders[i+1]);
+      r.end(JSON.stringify({socket: q.socket.remoteAddress, headers: h}) + "\n");
+    }).listen(3000, process.env.HOST);
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: echo}
+spec:
+  selector: {matchLabels: {app: echo}}
+  template:
+    metadata: {labels: {app: echo}}
+    spec:
+      volumes: [{name: e, configMap: {name: echo}}]
+      containers:
+        - {name: e, image: "tta48-ui-hono:1.7.0", command: [node, /e/e.mjs], env: [{name: HOST, value: "0.0.0.0"}], volumeMounts: [{name: e, mountPath: /e}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: echo}
+spec: {selector: {app: echo}, ports: [{port: 80, targetPort: 3000}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: client}
+spec:
+  terminationGracePeriodSeconds: 1
+  containers: [{name: c, image: "curlimages/curl:8.16.0", command: [sleep, infinity]}]
