@@ -48,7 +48,7 @@ public class UiEventsSSE {
 
 - **A named event, the id in `data`.** Each message is `event: <name>` with `data: {"id":"17"}`, or `data: {}` without an id. It never writes `id:`, which the browser would send back as `Last-Event-ID` and which sticks to every later message. Use a JSON library for the data when ids are not plain.
 - **No replay.** The page catches up by fetching on `ChannelOpened`, which the browser fires itself; the server sends nothing on open but the comment line.
-- **`X-Accel-Buffering: no`** is missing in projects made by Scaffolder 1.6.0 and earlier; [tta-scaffolder#68](https://github.com/svene/2026-11-29_tta-scaffolder/pull/68) adds it. Add the line by hand where an older nginx is on the way ([Keep-alive and proxies](../choosing-server-push.md#keep-alive-and-proxies)).
+- **`X-Accel-Buffering: no`** is in the Scaffolder's projects since 1.7.0 ([tta-scaffolder#68](https://github.com/svene/2026-11-29_tta-scaffolder/pull/68)). An older project gets it with `./ttaw diff`, or by adding the line by hand; it matters where an older nginx is on the way ([Keep-alive and proxies](../choosing-server-push.md#keep-alive-and-proxies)).
 - **In the Scaffolder**, `broadcast` takes the name as a `String`, because `infra` cannot name the application's `UiEventName`. It writes the data with Vert.x's `JsonObject`, and it drops a stream whose write fails.
 - **A `Multi` works too.** A RESTEasy Reactive method `@GET @Produces(SERVER_SENT_EVENTS)` returning `Multi<OutboundSseEvent>` gives the same wire; the Vert.x route keeps the set of streams and the heartbeat in one place.
 
