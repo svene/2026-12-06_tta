@@ -1,0 +1,86 @@
+# Host names: <on|off>.<controller>.test
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: envoy}
+spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: envoy}
+spec:
+  gatewayClassName: envoy
+  listeners: [{name: http, protocol: HTTP, port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: on-traefik}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: on.traefik.test
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: shop-on, port: {number: 80}}}}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: on-nginx}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: on.nginx.test
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: shop-on, port: {number: 80}}}}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: on-envoy}
+spec:
+  parentRefs: [{name: envoy}]
+  hostnames: [on.envoy.test]
+  rules:
+    - backendRefs: [{name: shop-on, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: on-envoy0}
+spec:
+  parentRefs: [{name: envoy}]
+  hostnames: [on.envoy0.test]
+  rules:
+    - backendRefs: [{name: shop-on, port: 80}]
+      timeouts: {request: 0s}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: off-traefik}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: off.traefik.test
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: shop-off, port: {number: 80}}}}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: off-nginx}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: off.nginx.test
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: shop-off, port: {number: 80}}}}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: off-envoy}
+spec:
+  parentRefs: [{name: envoy}]
+  hostnames: [off.envoy.test]
+  rules:
+    - backendRefs: [{name: shop-off, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: off-envoy0}
+spec:
+  parentRefs: [{name: envoy}]
+  hostnames: [off.envoy0.test]
+  rules:
+    - backendRefs: [{name: shop-off, port: 80}]
+      timeouts: {request: 0s}

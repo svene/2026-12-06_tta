@@ -1,0 +1,22 @@
+# F5 NGINX Ingress Controller and Envoy Gateway, next to the Traefik that k3s ships. k3s installs the charts itself.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata: {name: nginx-ingress, namespace: kube-system}
+spec:
+  chart: oci://ghcr.io/nginx/charts/nginx-ingress
+  version: 2.9.2
+  targetNamespace: nginx-ingress
+  createNamespace: true
+  valuesContent: |-
+    controller:
+      service: {type: NodePort}
+      ingressClass: {name: nginx, setAsDefaultIngress: false}
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata: {name: envoy-gateway, namespace: kube-system}
+spec:
+  chart: oci://docker.io/envoyproxy/gateway-helm
+  version: v1.10.1
+  targetNamespace: envoy-gateway-system
+  createNamespace: true
