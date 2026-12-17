@@ -31,6 +31,7 @@ public class UiEventsSSE {
         HttpServerResponse res = rc.response()
             .putHeader("Content-Type", "text/event-stream")
             .putHeader("Cache-Control", "no-cache")
+            .putHeader("X-Accel-Buffering", "no")   // an nginx on the way must not buffer the stream
             .setChunked(true);
         res.write(": open\n\n");          // flushes the headers, so the browser sees the stream open
         streams.add(res);
@@ -47,6 +48,7 @@ public class UiEventsSSE {
 
 - **A named event, the id in `data`.** Each message is `event: <name>` with `data: {"id":"17"}`, or `data: {}` without an id. It never writes `id:`, which the browser would send back as `Last-Event-ID` and which sticks to every later message. Use a JSON library for the data when ids are not plain.
 - **No replay.** The page catches up by fetching on `ChannelOpened`, which the browser fires itself; the server sends nothing on open but the comment line.
+- **`X-Accel-Buffering: no`** is missing in projects made by Scaffolder 1.6.0 and earlier; [tta-scaffolder#68](https://github.com/svene/2026-11-29_tta-scaffolder/pull/68) adds it. Add the line by hand where an older nginx is on the way ([Keep-alive and proxies](../choosing-server-push.md#keep-alive-and-proxies)).
 - **In the Scaffolder**, `broadcast` takes the name as a `String`, because `infra` cannot name the application's `UiEventName`. It writes the data with Vert.x's `JsonObject`, and it drops a stream whose write fails.
 - **A `Multi` works too.** A RESTEasy Reactive method `@GET @Produces(SERVER_SENT_EVENTS)` returning `Multi<OutboundSseEvent>` gives the same wire; the Vert.x route keeps the set of streams and the heartbeat in one place.
 
@@ -145,7 +147,7 @@ Redis pub/sub is the alternative without Kafka ([Fan-out across replicas](../cho
 
 ## Testing
 
-- **The channel**: a `@QuarkusTest` opens `GET /ui-events` with a Vert.x or JDK HTTP client, asserts `text/event-stream`, fires the CDI event and reads `event: ReservationConfirmed` with `data: {"id":"…"}`. With `ui-events.heartbeat=1s` in the test profile, it reads a `:` line.
+- **The channel**: a `@QuarkusTest` opens `GET /ui-events` with a Vert.x or JDK HTTP client, asserts `text/event-stream` and `X-Accel-Buffering: no`, fires the CDI event and reads `event: ReservationConfirmed` with `data: {"id":"…"}`. With `ui-events.heartbeat=1s` in the test profile, it reads a `:` line.
 - **The Handler**: stores pending, then confirmed, and fires the event; no channel.
 - **Session expiry**: with a short `quarkus.http.auth.form.timeout`, an htmx request after expiry gets `401` and `HX-Refresh: true`, a navigation the `302`, and an open stream ends.
 - **End to end**: Playwright, see [Server push with htmx](htmx.md#testing).

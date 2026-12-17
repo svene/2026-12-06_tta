@@ -149,11 +149,33 @@ Every hop between the browser and the system has its own idle limit, and a long-
   - **ingress-nginx** (for reference): `proxy-read-timeout` and `proxy-send-timeout` are 60 s between two reads. Proxy buffering is off by default. WebSockets need nothing more than these timeouts.
   - **Traefik** (k3s and k3d ship it; it serves Ingress and the Gateway API): no default timer cuts a silent response (`writeTimeout` and the backend `readTimeout` are 0 s, off). Streaming responses are flushed at once. 250 HTTP/2 streams per connection.
   - **Envoy Gateway**: Envoy's route request timeout of 15 s ends any response that lasts longer, and a heartbeat does not reset it. It must be turned off per route (`HTTPRoute` `timeouts.request: 0s`, or `BackendTrafficPolicy` `requestTimeout`). After that, the stream idle timeout is 300 s. 100 HTTP/2 streams per connection.
-  - **NGINX Gateway Fabric** and **F5 NGINX Ingress Controller**: NGINX's `proxy_read_timeout` of 60 s between two reads, and proxy buffering on. F5's controller sets both with annotations (`nginx.org/proxy-read-timeout`, `nginx.org/proxy-buffering`); NGINX Gateway Fabric has no setting for either yet. With buffering on, an SSE answer needs `X-Accel-Buffering: no`.
+  - **NGINX Gateway Fabric** and **F5 NGINX Ingress Controller**: NGINX's `proxy_read_timeout` of 60 s between two reads, and proxy buffering on. F5's controller sets both with annotations (`nginx.org/proxy-read-timeout`, `nginx.org/proxy-buffering`); NGINX Gateway Fabric has no setting for either yet. With buffering on, an older nginx needs `X-Accel-Buffering: no` on an SSE answer; F5's controller 5.8.2 (nginx 1.31.11) streamed without it ([measured](#measured-in-a-cluster)).
 - **Front server**: Node's `fetch` gives up after 300 s without a chunk.
-- **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself.
+- **Quarkus**: `quarkus.http.idle-timeout` is 30 min. Quarkus sets neither `Cache-Control` nor `X-Accel-Buffering` on an SSE answer. The Scaffolder's route sets `Cache-Control: no-cache` itself, and `X-Accel-Buffering: no` with [tta-scaffolder#68](https://github.com/svene/2026-11-29_tta-scaffolder/pull/68), after 1.6.0.
 
 A heartbeat every 30 s or so keeps all of these open: the shortest idle limit is 60 s. Envoy Gateway's request timeout is not an idle limit and must be turned off. Without one, the stream breaks after a minute of silence, the client reconnects, and any event sent in the gap is lost, unless the page catches up.
+
+#### Measured in a cluster
+
+A project of Scaffolder 1.6.0 with Hono in front, on k3s 1.35.5 over HTTP, each controller with its defaults, on 2026-12-17 ([#28](https://github.com/svene/2026-12-06_tta/issues/28), [findings](https://github.com/svene/2026-12-06_tta/blob/prototype/sse-cluster/prototypes/sse-cluster/FINDINGS.md)). One silent stream per route, held for 758 s:
+
+| Ingress controller | Heartbeat 30 s | No heartbeat |
+|---|---|---|
+| Traefik 3.6.13 | open to the end | cut at 300 s, by Node's `fetch` in the Front server |
+| F5 NGINX Ingress Controller 5.8.2 | open to the end | cut at 60 s |
+| Envoy Gateway 1.10.1 | **cut at 15 s** | cut at 15 s |
+| Envoy Gateway 1.10.1, `timeouts.request: 0s` | open to the end | cut at 300 s |
+
+After every cut, the page in Chromium reconnected by itself. On the open streams, a UI event arrived about 10 ms after the POST.
+
+Buffering, behind a plain nginx with its default `proxy_buffering on`:
+
+| nginx | Without `X-Accel-Buffering: no` | With it |
+|---|---|---|
+| 1.28.3 | nothing arrives, not even the headers; the channel never opens | streams at once |
+| 1.31.11 | streams at once | streams at once |
+
+Not tried: TLS and HTTP/2 at the Ingress, several replicas, NGINX Gateway Fabric, and limits outside the cluster such as a cloud load balancer's.
 
 ### Streamed multipart in Quarkus
 
@@ -265,7 +287,6 @@ flowchart TD
 
 What can still change the rules of [Server push](server-push/README.md), each with its own ticket where there is one:
 
-- **SSE through the Front server**, with heartbeats, past the 60 s and 300 s limits, in a real cluster ([#28](https://github.com/svene/2026-12-06_tta/issues/28)). What it finds can reopen the delivery rule.
 - **Session expiry with OIDC**: whether a reconnect after expiry backs off on the cross-origin redirect, as expected, instead of looping (see [Session expiry](#session-expiry)).
 - **hx-multipart as a channel**: `hx-multipart:connect` holding `GET /ui-events` open like hx-sse, its reconnect with `HX-Last-Part-ID`, and `htmx:multipart:after:connection` firing `ChannelOpened` in `hx-ui-events`. Not tried; its reconnect checks the Content-Type, so unlike hx-sse it should not loop on a login page (see [Session expiry](#session-expiry)).
 - **Long polling** (Valim's remedy 2): htmx has no extension for it. It is left out here.
@@ -290,6 +311,7 @@ Push to the page that asked, once open here, is decided ([#38](https://github.co
 - @hono/node-server 2.1.11 (`listener.ts`, `utils.ts`, `websocket.ts`); hono 5.0.1 (`helper/proxy`, `utils/compress.ts`); undici `Client` (`bodyTimeout`).
 - ingress-nginx docs: annotations (`proxy-buffering`), ConfigMap (`proxy-read-timeout`, `http2-max-concurrent-streams`), miscellaneous (WebSockets); README (retirement).
 - The Ingress controllers that replace ingress-nginx, read 2026-12-12: [research/ingress-idle-limits.md](https://github.com/svene/2026-12-06_tta/blob/research/ingress-idle-limits/research/ingress-idle-limits.md) on a research branch, answering the ticket [The Ingress controller that replaces ingress-nginx, and its idle limits](https://github.com/svene/2026-12-06_tta/issues/27). Its primary sources: Kubernetes blog, [Ingress NGINX Retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) and the [statement of 2026-01-29](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/); Traefik [EntryPoints](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/), [ServersTransport](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/serverstransport/) and [Service](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/) references; Envoy Gateway [HTTP Timeouts](https://gateway.envoyproxy.io/docs/tasks/traffic/http-timeouts/) and [API types](https://gateway.envoyproxy.io/docs/api/extension_types/); NGINX [ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html); F5 NGINX Ingress `config_params.go`; NGINX Gateway Fabric [#2164](https://github.com/nginx/nginx-gateway-fabric/issues/2164).
+- The cluster test of 2026-12-17: [findings](https://github.com/svene/2026-12-06_tta/blob/prototype/sse-cluster/prototypes/sse-cluster/FINDINGS.md) on the branch `prototype/sse-cluster`, answering [#28](https://github.com/svene/2026-12-06_tta/issues/28).
 - MDN [EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource) (connection limit); RFC 9113 §6.5.2.
 - MichaelWest22, [hx-streaming](https://github.com/MichaelWest22/htmx4-extensions/blob/3ed8be0679ece3cd3c324f9be26f56f545f91d01/src/hx-streaming/README.md) README @ 3ed8be0 (2026-07-25): BigPipe-style partials in one chunked response, for page loads and htmx requests; by its own account not a replacement for SSE or WebSocket.
 - The Scaffolder's `UiEventsSSE`, `ui-events.js` and `OrderEventReceiver` on main at 1211575; the channel as generated with every UI on main at 0f1f0ab.

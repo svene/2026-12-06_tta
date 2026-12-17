@@ -87,6 +87,7 @@ A component that must show changes made elsewhere fetches again on an interval, 
 - **The last fetch wins.** Every component that fetches on UI events carries `hx-sync="this:queue last"`. htmx's default, `queue first`, sends the values of an older event when a request waits; `drop` loses events; `replace` shows nothing under a steady stream. The component's element must survive its own swap, so it swaps its content or morphs (`hx-swap="outerMorph"`): `outerHTML` replaces the element, and the answer to the waiting fetch is lost with it ([A component that listens](htmx.md#a-component-that-listens), [The last fetch wins](../choosing-server-push.md#signal-a-ui-event-components-fetch-again)).
 - **Throttle where many viewers meet a busy stream.** A component carries no trigger modifier by default. Where many open pages listen to an event that comes often, it adds `throttle:` with an interval chosen for that case: `hx-trigger="OrderReceived from:body throttle:1s"`. It never uses `delay:`, which is a debounce: under a steady stream, no page changes until the stream stops ([Load](../choosing-server-push.md#signal-a-ui-event-components-fetch-again)).
 - **A heartbeat.** The server writes an SSE comment line, `:`, every 30 s, configurable, on every open stream. The shortest idle limit between browser and system is 60 s (NGINX-based Ingress controllers). Envoy Gateway ends any response after its route request timeout of 15 s, heartbeat or not, so its route turns that timeout off ([Keep-alive and proxies](../choosing-server-push.md#keep-alive-and-proxies)).
+- **No buffering on the way.** The channel's answer carries `X-Accel-Buffering: no`. Without it, an older nginx with its default buffering holds back the whole stream, headers included, and the page never sees the channel open ([Keep-alive and proxies](../choosing-server-push.md#keep-alive-and-proxies)).
 - **Session expiry.** Where the project has a login ([Session expiry](../choosing-server-push.md#session-expiry)):
   - a request with `HX-Request: true` that is not authenticated gets `401` with `HX-Refresh: true` instead of the login redirect; a browser navigation keeps the redirect;
   - the channel reloads the page when its reconnect gets a `401`;
@@ -120,7 +121,7 @@ An Action answers `HX-Trigger` with its UI event, so the tab that acted fetches 
 ## Testing
 
 - **Core.** A Handler test checks the stored state (pending, then done) and that the event fires, without a channel.
-- **The channel.** A test opens `GET /ui-events` with a plain HTTP client, checks `text/event-stream`, triggers the change, and reads the named message with its id in the data. A test with a short configured interval reads the heartbeat.
+- **The channel.** A test opens `GET /ui-events` with a plain HTTP client, checks `text/event-stream` and `X-Accel-Buffering: no`, triggers the change, and reads the named message with its id in the data. A test with a short configured interval reads the heartbeat.
 - **The Component route** renders pending and finished from stored state, and only the pending answer polls.
 - **End to end.** A browser test ([End-to-end testing](../e2e-testing/README.md)) checks that a second page sees a change made on the first, that a pending item turns finished without a reload, that a page catches up after the channel reopens, and that a second event during a running fetch still ends on the newest state.
 
@@ -143,10 +144,11 @@ What it costs:
 
 Rejected: pushing content (rendered HTML or Envelopes) as the rule, see [ADR 0009](../../adr/0009-signals-not-content.md).
 
-Still open: whether SSE through the Front server holds in a real cluster ([#28](https://github.com/svene/2026-12-06_tta/issues/28)); what it finds can reopen the delivery rule.
+SSE through the Front server holds in a real cluster, with the heartbeat and behind Traefik, F5 NGINX Ingress Controller and Envoy Gateway ([#28](https://github.com/svene/2026-12-06_tta/issues/28), [what was measured](../choosing-server-push.md#measured-in-a-cluster)). Not tried there: TLS and HTTP/2 at the Ingress, and several replicas.
 
 ## Sources
 
+- The cluster test of 2026-12-17: [findings](https://github.com/svene/2026-12-06_tta/blob/prototype/sse-cluster/prototypes/sse-cluster/FINDINGS.md) on the branch `prototype/sse-cluster`.
 - The decisions: [#31](https://github.com/svene/2026-12-06_tta/issues/31) (comment of 2026-12-13), on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22).
 - The evidence, collected in [Choosing how the server pushes to the browser](../choosing-server-push.md), from these prototypes on htmx 4.0.2:
   - [hx-sync under a burst](https://github.com/svene/2026-12-06_tta/issues/23), branch [prototype/hx-sync-burst](https://github.com/svene/2026-12-06_tta/tree/prototype/hx-sync-burst/prototypes/hx-sync-burst);
