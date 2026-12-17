@@ -147,6 +147,11 @@ Version skew ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026
 - An open page notices a new server and reloads ([#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61), [PR #66](https://github.com/svene/2026-11-29_tta-scaffolder/pull/66)): the header `TTA-Bundle` on every answer to htmx, compared before the answer is read. The other open question, how the bundle learns its own hash, is answered too: it reads its file name.
 - The docs here now describe this as what the Scaffolder generates; the skills follow in [#8](https://github.com/svene/2026-12-06_tta/issues/8).
 
+Hono in front, a Kubernetes example ([#9](https://github.com/svene/2026-12-06_tta/issues/9), [PR #67](https://github.com/svene/2026-11-29_tta-scaffolder/pull/67)), from the follow-up "hono-in-front, a Kubernetes example with two containers in one pod":
+
+- A `Dockerfile` per image and `kubernetes/deployment.yaml`, tried on k3d ([Deployment](docs/technologies/hono-quarkus/README.md#deployment)). The proposed probe of Quarkus's own port could not work, since Quarkus listens on the pod's `localhost`: it goes through the Front server.
+- Two faults of the generated project came up on the way: in production every host name but `localhost` was answered with `400`, and the Front server ignored `SIGTERM` in a container.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
