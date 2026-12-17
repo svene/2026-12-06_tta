@@ -156,6 +156,12 @@ The push channel asks nginx not to buffer it ([PR #68](https://github.com/svene/
 
 - `UiEventsSSE` answers with `X-Accel-Buffering: no`, and a test checks that the Front server passes it on. Behind nginx 1.28.3 with its default buffering the channel never opened without it. An older project gets it with `./ttaw diff`.
 
+Hono in front, behind an Ingress that ends TLS ([#48](https://github.com/svene/2026-12-06_tta/issues/48), [PR #69](https://github.com/svene/2026-11-29_tta-scaffolder/pull/69), merged as 0b20d1f and released in 1.8.0 on 2026-12-17), from the follow-up "Quarkus sees `http` and the Ingress's address; to decide whom the Front server trusts for `X-Forwarded-*`":
+
+- Decided: nobody by default, and the proxies named in `TRUSTED_PROXIES` ([the rule](docs/techniques/hono-in-front/README.md#behind-an-ingress-that-ends-tls)). Tried on k3d behind Traefik, F5 NGINX Ingress Controller and Envoy Gateway ([what Quarkus saw](docs/technologies/hono-quarkus/README.md#behind-an-ingress)).
+- The example manifest has the setting commented out, with a placeholder for the Ingress's address: with the whole pod range trusted, a forged client address got through behind NGINX and Envoy Gateway.
+- An Ingress that rewrites `Host` is not supported.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

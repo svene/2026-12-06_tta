@@ -87,7 +87,7 @@ The second header matters. On back or forward, htmx 4 re-fetches the pushed Page
 
 The Front server is stateless and passes requests and answers on unchanged:
 
-- **Request headers** go on as they came, `Cookie` and `Authorization` included, minus `Host`, `Connection`, `Forwarded` and every `X-Forwarded-*` the client sent. The Front server sets fresh ones: `X-Forwarded-Host` and `X-Forwarded-Proto` from the request it received, `X-Forwarded-For` from the socket's address.
+- **Request headers** go on as they came, `Cookie` and `Authorization` included, minus `Host`, `Connection`, `Forwarded` and every `X-Forwarded-*` the client sent. The Front server sets fresh ones: `X-Forwarded-Host` and `X-Forwarded-Proto` from the request it received, `X-Forwarded-For` from the socket's address. Behind an Ingress that ends TLS, two of them come from the Ingress instead ([Behind an Ingress that ends TLS](#behind-an-ingress-that-ends-tls)).
 - **Request bodies** are streamed (on Node, `fetch` needs `duplex: "half"`).
 - **Redirects are not followed** (`redirect: "manual"`): a `302` and its `Location` reach the browser.
 - **Answers** go back with their status and headers, `Set-Cookie` (each one separately), `Location`, `HX-Trigger` and `application/problem+json` included, minus the hop-by-hop headers. `fetch` decodes a compressed body, so `Content-Encoding` and `Content-Length` are dropped as well.
@@ -100,6 +100,25 @@ Security stays in the system's server; the Front server makes no decision of its
 - **The system trusts the forwarded headers only from the Front server.** It builds redirects from `X-Forwarded-Host`, so a client that could reach it directly could forge the host of its `Location`. It listens only where the Front server can reach it (the pod's `localhost`), or names the Front server as its only trusted proxy, or both.
 - **CSRF** is the system's to check. Browser, Front server and system are one origin; session cookies are `SameSite`.
 - **A `401` or `403` is never rendered** (see [Rendering](#rendering)).
+
+### Behind an Ingress that ends TLS
+
+The Ingress speaks `https` with the browser and `http` with the Front server. Left alone, the system then sees `http` and the Ingress's address: its redirects name `http`, and a cookie that is `Secure` only over `https` loses the attribute. The Front server is therefore told which proxies to trust, by address or range. By default it trusts none.
+
+When the request's socket belongs to a trusted proxy:
+
+| Header to the system | Value |
+|---|---|
+| `X-Forwarded-Proto` | the one received, else the request's own scheme |
+| `X-Forwarded-Host` | always from `Host`; the one received is dropped |
+| `X-Forwarded-For` | one address: the rightmost one received that is not a trusted proxy, else the socket's address |
+| `Forwarded`, other `X-Forwarded-*` | dropped |
+
+From any other address the headers are dropped and set fresh, as without the setting.
+
+- **Trust the Ingress's address, or the narrowest range that holds it.** Whoever sends from a trusted address can forge the scheme and the client's address. With the cluster's whole pod range trusted, that is every pod in it. It can also be a client outside, where the cluster replaces its address with one from that range before the Ingress sees it.
+- **One address, the rightmost untrusted one.** A proxy appends the address it saw, so entries further left are the client's own claim. A system that takes the leftmost entry of a list would believe that claim.
+- **The Ingress sends `X-Forwarded-Proto` and `X-Forwarded-For`, and leaves `Host` as it is.** An Ingress that rewrites `Host` is not supported: the system would build its redirects for the rewritten host.
 
 ### In the browser
 
@@ -138,6 +157,7 @@ Four layers:
 - **The Front server**, against a stub of the system:
   - the pass-through is verbatim: status, `Set-Cookie`, `Location`, `HX-Trigger`, problem details;
   - the client's `X-Forwarded-*` and `Forwarded` are dropped, and fresh ones are set;
+  - behind a trusted proxy, its scheme and the client's address are passed on, and a forged address or host is not;
   - the page-or-fragment rule, `Vary` included;
   - a `401` or `403` from the system is passed through, not rendered as a `200` (the `instanceof Response` trap).
 - **End to end** ([End-to-end testing](../e2e-testing/README.md)), through the Front server. The htmx + Hono specs run unchanged apart from their start URL. Add a spec for back, forward and reload on pushed Page URLs, through the Menu's links, and one for the `401`/`403` rule in the browser.
@@ -159,6 +179,7 @@ Four layers:
 - The tta Scaffolder's `--hono-in-front` ([svene/2026-11-29_tta-scaffolder#15](https://github.com/svene/2026-11-29_tta-scaffolder/pull/15), 2026-12-11; hono 5.0.1): the Page table from Java with its boot check, the Front server's own tests against a stub upstream, a live reload in development, and `quarkus:dev` behind the Front server.
 - [svene/2026-11-29_tta-scaffolder#19](https://github.com/svene/2026-11-29_tta-scaffolder/pull/19) (2026-12-11): the Default page with the `302` from `/`, and the Menu drawn from the Page table.
 - [svene/2026-11-29_tta-scaffolder#62](https://github.com/svene/2026-11-29_tta-scaffolder/pull/62) (2026-12-16, released in 1.4.0): the Menu as boosted links, the Front server unchanged, and the Push channel preserved across navigation.
+- [svene/2026-11-29_tta-scaffolder#69](https://github.com/svene/2026-11-29_tta-scaffolder/pull/69) (2026-12-17, released in 1.8.0): the trusted proxies, answering [#48](https://github.com/svene/2026-12-06_tta/issues/48); prototype on the branch `prototype/forwarded-tls` ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/forwarded-tls/prototypes/forwarded-tls/FINDINGS.md)).
 - The design was settled by grilling on 2026-12-10, recorded in [FOLLOW-UPS](../../../FOLLOW-UPS.md) (commit d830678).
 - htmx 4.0.2, `htmx.js`: `#restoreHistory` (the history-restore request's headers and swap).
 - The map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) (2026-12-12) and its prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19) (branch `prototype/page-urls`, `prototypes/page-urls/FINDINGS.md`; htmx 4.0.2, Hono 5.0.1): the Menu as links with `hx-boost:inherited="true"`, the boosted request's headers, the Front server unchanged, inline `<body>` scripts re-run.
