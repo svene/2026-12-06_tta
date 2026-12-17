@@ -134,6 +134,13 @@ Server push, the first connect ([svene/2026-11-29_tta-scaffolder#43](https://git
 
 Two flaky generated tests ([PR #48](https://github.com/svene/2026-11-29_tta-scaffolder/pull/48), merged 2026-12-15 as c47e77e, released in 1.2.0), found by the CI run on `main` after part 4: the dev reload spec counts a reload that is already under way, and the test that messages are processed one at a time counts only its own messages.
 
+Page URLs ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27); merged 2026-12-16, released in 1.4.0 on 2026-12-17), from the follow-up "htmx-hono Page URLs, the Menu as links (both UIs) and the version-skew reload, from the map htmx-hono navigation and version skew; low priority":
+
+- Hono in front, the Menu as boosted links ([#57](https://github.com/svene/2026-11-29_tta-scaffolder/issues/57), [PR #62](https://github.com/svene/2026-11-29_tta-scaffolder/pull/62)): the Front server's `server.ts` is unchanged. The Push channel's element got an `id` and `hx-preserve`, so a navigation keeps its stream.
+- htmx-hono, the Page table and the shell on every Page URL ([#58](https://github.com/svene/2026-11-29_tta-scaffolder/issues/58), [PR #63](https://github.com/svene/2026-11-29_tta-scaffolder/pull/63)): `index.html` moved out of `META-INF/resources`, and `PageReceiver` serves it, from `UiPage` or, with OpenAPI, from the spec.
+- htmx-hono, pages and the Menu from the Page table in the browser ([#59](https://github.com/svene/2026-11-29_tta-scaffolder/issues/59), [PR #64](https://github.com/svene/2026-11-29_tta-scaffolder/pull/64)): the `page-table` extension. The static `pages/*.html` fragments and the Menu's `hx-get` entries are gone.
+- The docs here now describe this as what the Scaffolder generates. Not built, and optional: the version-skew fix ([#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

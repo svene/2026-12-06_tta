@@ -8,13 +8,13 @@ The TypeScript lives in `src/main/java`, next to the Java of its slice:
 
 | Path (under `src/main/java/<pkg>/`) | Holds |
 |---|---|
-| `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`), `hx-ui-events.ts` (the extension of the Push channel); `UiEventsSSE` and `UiChannelOpened` ([Server push with Quarkus](../server-push/quarkus.md)) |
-| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `UiRouteName`, `UiEventName`; as decided, not yet generated ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)): `pages.ts` (the Page table) and, without OpenAPI, `UiPage` ([Pages and navigation](README.md#pages-and-navigation)) |
-| `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`; generated, git-ignored |
+| `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`), `hx-ui-events.ts` (the extension of the Push channel), `form-problems.ts` (the extension that shows a form's problem details on its fields), `page-table.ts` (the extension that fills the Menu and the main area); `Shell` and the Page table's classes ([The static shell](../../technologies/http-json-vm/quarkus.md#the-static-shell)); `UiEventsSSE` and `UiChannelOpened` ([Server push with Quarkus](../server-push/quarkus.md)) |
+| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `pages.ts` (the Page table, [Pages and navigation](README.md#pages-and-navigation)), `UiRouteName`, `UiEventName`, `UiPage`; with OpenAPI `UiRouteName` and `UiPage` go, and `PageReceiver` is here ([with OpenAPI](../../technologies/http-json-vm/openapi.md#page-urls)) |
+| `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`, `ui-pages.ts`; generated, git-ignored |
 | `feature/<x>/` | `<x>-<component>.ts` templates beside the `*VM` records and Receivers |
 | `cross/devreload/` | `JsBundleWatcher` |
 
-Static resources, under `src/main/resources/META-INF/resources/`: `index.html`, `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/htmx/4.0.2/ext/hx-sse.js`.
+The shell is `src/main/resources/shell/index.html`, outside `META-INF/resources`, so Quarkus does not serve it under a URL of its own. Static resources, under `src/main/resources/META-INF/resources/`: `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/htmx/4.0.2/ext/hx-sse.js`.
 
 The types the helpers rest on:
 
@@ -25,7 +25,9 @@ export type RouteDefinition = {url: (...args: any[]) => string; render: (vm: any
 
 // main.ts
 registerHonoExtension(routes);
+registerFormProblemsExtension();
 registerUiEventsExtension();
+registerPageTableExtension(…); // per page of pages.ts: its path, its title, its Component route URLs
 ```
 
 `routeHelpers<RouteName, EventName>()` returns `nameUrl(name)` (`${basePath}uiroute/${name}`), `nameIdUrl(name, id)` (adds `?id=` with the id URI-encoded) and `eventName(name)`, which returns its argument and exists for the type check.
@@ -48,9 +50,9 @@ The bundle is written into `target/classes`, so it is a build output, never comm
 
 ## Version skew
 
-As decided ([Version skew](README.md#version-skew)), not yet generated ([svene/2026-11-29_tta-scaffolder#27](https://github.com/svene/2026-11-29_tta-scaffolder/issues/27)):
+As decided ([Version skew](README.md#version-skew)), not yet generated ([svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)):
 
-- **The build**: esbuild writes `js/hono/hx-hono-<hash>.js` instead of `hx-hono.js`, and the npm build writes that name into `index.html` in `target/classes`. The extension needs the same hash to compare with; how it gets into the bundle (a hash of esbuild's output cannot be inside that output) is left to the Scaffolder.
+- **The build**: esbuild writes `js/hono/hx-hono-<hash>.js` instead of `hx-hono.js`, and the npm build writes that name into `shell/index.html` in `target/classes`. The extension needs the same hash to compare with; how it gets into the bundle (a hash of esbuild's output cannot be inside that output) is left to the Scaffolder.
 - **Quarkus serves** the hashed bundle with `Cache-Control: public, max-age=31536000, immutable`, and the shell, at every Page URL, with `Cache-Control: no-cache`.
 - **One place sets the header**, `TTA-Bundle: <hash>`, on every answer of the module's Component routes and Actions; a JAX-RS response filter in `cross.htmlrender.infra` is the natural place.
 - **A unit test** checks that `index.html` names a bundle file that exists. A Playwright spec checks that a different `TTA-Bundle` causes a reload and that a second mismatch shows the banner.
@@ -67,7 +69,7 @@ As decided ([Version skew](README.md#version-skew)), not yet generated ([svene/2
 
 ## Testing
 
-`HtmxHonoConventionsTest` in `app-server` (from tta 0.7) checks the build rows of [What enforces them](README.md#what-enforces-them) by reading the module's files. The type check fails `mvn verify`. Browser tests: [End-to-end testing with Quarkus](../e2e-testing/quarkus.md).
+`HtmxHonoConventionsTest` in `app-server` (from tta 0.7) checks the build rows of [What enforces them](README.md#what-enforces-them) by reading the module's files. It also checks [Pages and navigation](README.md#pages-and-navigation): the Menu's links are boosted, pages and Menu come from the Page table, no Component route URL is pushed, and the Push channel is opened once, on a preserved element. The type check fails `mvn verify`. Browser tests: [End-to-end testing with Quarkus](../e2e-testing/quarkus.md).
 
 ## The hono repo's variant
 
@@ -83,4 +85,4 @@ The tta Scaffolder replaced each of these; why is in the Technique's [How it got
 
 ## Sources
 
-See the [Technique](README.md#sources). Files: the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702 (`package.json`, `tsconfig.json`, `cross/devreload`, `dev-reload.js`, `index.html`); the hono repo @5b8da7f: [package.json](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/package.json), [watch.ts](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/watch.ts), [static resources](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/tree/5b8da7f/src/main/resources/META-INF/resources).
+See the [Technique](README.md#sources). Files: the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702 (`package.json`, `tsconfig.json`, `cross/devreload`, `dev-reload.js`, `index.html`), and for the shell, the Page table and `page-table.ts` those of [1.4.0](https://github.com/svene/2026-11-29_tta-scaffolder/tree/v1.4.0/src/main/resources/templates/htmx-hono); the hono repo @5b8da7f: [package.json](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/package.json), [watch.ts](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/blob/5b8da7f/watch.ts), [static resources](https://github.com/svene/2026-09-03_hypermedia-quarkus-browser-hono/tree/5b8da7f/src/main/resources/META-INF/resources).
