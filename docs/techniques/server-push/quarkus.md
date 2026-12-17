@@ -140,7 +140,7 @@ Redis pub/sub is the alternative without Kafka ([Fan-out across replicas](../cho
 
 - **HTTP/1.1.** Dev mode stays on HTTP/1.1: HTTP/2 in the browser needs TLS on Quarkus and, with Hono in front, on the Front server, and Playwright would have to accept the certificates. Six connections per host across all tabs is enough for development.
 - **Dev reload on the channel.** Dev reload is the UI event `DevReload` on `/ui-events`, with a build id in its data, sent on every opening and on every change; the page reloads when the id differs from the first one it got ([Dev reload](htmx.md#dev-reload)). There is no second stream, and production sends no `DevReload`.
-  - With htmx + Hono, `JsBundleWatcher` (dev profile only) broadcasts it on `UiEventsSSE`; the id is the bundle's modification time ([htmx + Hono with Quarkus: Dev reload](../htmx-hono/quarkus.md#dev-reload)).
+  - With htmx + Hono, `JsBundleWatcher` (dev profile only) broadcasts it on `UiEventsSSE`; the id is the built shell's modification time ([htmx + Hono with Quarkus: Dev reload](../htmx-hono/quarkus.md#dev-reload)).
   - With Hono in front, the Front server adds it, in dev only, to the stream it passes through ([Hono with Quarkus: The dev loop](../../technologies/hono-quarkus/README.md#the-dev-loop)).
 
 ## Testing

@@ -16,7 +16,7 @@ Five pieces, all TypeScript, built into one browser bundle:
 | the templates | one function per route, `(vm: XVM) => html\`…\``, in the feature next to its View model |
 | the [Page table](../../../GLOSSARY.md#ui) | `pages`: one entry per [Page URL](../../../GLOSSARY.md#ui), the page's title and its Component routes, in order; the `page-table` extension fills the shell's main area and the [Menu](../../../GLOSSARY.md#ui) from it ([Pages and navigation](#pages-and-navigation)) |
 
-The extension hooks into a request at three points:
+The extension hooks into a request at four points:
 
 ```mermaid
 sequenceDiagram
@@ -27,6 +27,7 @@ sequenceDiagram
     Note over X: Accept: application/json, text/html;q=0.9
     X->>S: request
     S-->>X: response
+    Note over X: htmx_before_response: another TTA-Bundle than its own? reload the page, nothing below runs
     Note over X: htmx_after_request
     alt status ≥ 500, or application/problem+json
         X-->>E: no swap; show #error-banner (a form's problems: left to the form-problems extension)
@@ -41,14 +42,15 @@ sequenceDiagram
 
 1. **`init`** adds `"5xx"` to `htmx.config.noSwap`. A `5xx` body is an error page or [Problem details](../../../GLOSSARY.md#http-errors), not a fragment.
 2. **`htmx_config_request`** sets `Accept: application/json, text/html;q=0.9`. htmx 4 asks for `text/html` by itself; the envelopes are JSON, and HTML stays acceptable for error pages and redirects.
-3. **`htmx_after_request`**, in this order:
+3. **`htmx_before_response`** compares the answer's `TTA-Bundle` header with the bundle's own hash. If they differ, nothing of the answer is used and the page loads the new version ([Version skew](#version-skew)).
+4. **`htmx_after_request`**, in this order:
    - status ≥ 500: mark the element failed ("Server error (status). Please try again.") and stop;
    - content type `application/problem+json` (a `404` or `405`, say): stop the swap, mark the element failed ("Request failed (status). Please try again.") and stop. htmx 4 swaps `4xx` responses, so without this rule the problem's JSON would land in the page. The banner never shows the problem's `detail`. When the request came from a form, the swap is stopped but the element is not marked failed: the [Form problems extension](../../../GLOSSARY.md#validation) shows the problem at the form ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension));
    - otherwise mark the element succeeded;
    - no body, or a content type other than `application/json`: leave it alone;
    - parse the JSON; if `route` is not a string, it is JSON but not an envelope: leave it alone;
    - replace `ctx.text` with `render(routes, route, vm)`. htmx then swaps it as if the server had sent the HTML.
-4. **`htmx_error`** marks the element failed ("Something went wrong. Please try again."): the server is unreachable, or a hook threw (a template on an unexpected view model, say).
+5. **`htmx_error`** marks the element failed ("Something went wrong. Please try again."): the server is unreachable, or a hook threw (a template on an unexpected view model, say).
 
 **The error banner.** `#error-banner` in the static shell is shown while the last request of some element still in the page failed. Failures are tracked per element, in a set, not per request: one event can start several requests (an `HX-Trigger` re-fetches several components) in any order, and one succeeding must not hide another's failure. A success removes its element, and elements no longer in the page are dropped; the banner hides only when the set is empty.
 
@@ -167,7 +169,7 @@ The static shell `index.html` (its content: [with Quarkus: The static shell](../
 1. the vendored Bulma stylesheet, at a versioned path (`/css/bulma/1.0.4/bulma.min.css`);
 2. htmx, vendored at a versioned path (`/js/htmx/4.0.2/htmx.js`);
 3. htmx's `hx-sse` extension, from the same versioned path (`/js/htmx/4.0.2/ext/hx-sse.js`);
-4. the bundle (`/js/hono/hx-hono.js`; as decided, `/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew)).
+4. the bundle (`/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew)).
 
 Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an element outside `#app` that stays across navigation ([Server push with htmx: The channel](../server-push/htmx.md#the-channel)).
 
@@ -190,25 +192,25 @@ If the bundle ever has to split:
 
 ### Version skew
 
-After a deploy, an open page still runs its old bundle against the new server ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)). A project may accept that as a cost of browser rendering. If it does not, this is the documented fix, decided in [#21](https://github.com/svene/2026-12-06_tta/issues/21); the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60), [#61](https://github.com/svene/2026-11-29_tta-scaffolder/issues/61)).
+After a deploy, an open page still runs its old bundle against the new server ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)). A project may accept that as a cost of browser rendering. If it does not, this is the documented fix, decided in [#21](https://github.com/svene/2026-12-06_tta/issues/21); the Scaffolder generates it since 1.5.0.
 
-- **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time and built into the bundle. A release with an unchanged bundle reloads nothing.
+- **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time. A hash of the bundle cannot be inside the bundle, so the script reads its own from its file name. A release with an unchanged bundle reloads nothing.
 - **The bundle's file name carries the hash**, `hx-hono-<hash>.js`, and the build writes that name into the static shell. The server serves the hashed file `immutable` with a long `max-age`, and the shell, at every Page URL, `no-cache`.
-- **Every answer of the server carries the server's hash** in one response header, set in one place (`TTA-Bundle: <hash>`, say), for Component routes and Actions alike. The Envelope stays `{route, vm}`.
-- **The extension compares the header with its own hash** in `htmx_after_request`, before it renders:
-  - a Component route's answer that differs is not rendered; the page fully reloads its Page URL, which shows the same page with the new bundle;
-  - an Action has already run: if its answer navigates (`HX-Redirect`, or `HX-Location`), the browser follows it as a full page load; otherwise the page reloads;
+- **Every answer to an htmx request carries the server's hash** in one response header, `TTA-Bundle: <hash>`, set in one place: for Component routes, Actions and errors alike. The shell needs none, it names the bundle; the JSON API's answers have none. The Envelope stays `{route, vm}`.
+- **The extension compares the header with its own hash** in `htmx_before_response`, before anything reads the answer. An answer without the header, such as a proxy's error page, is no mismatch. If the two differ:
+  - a Component route's answer is not rendered; the page fully reloads its Page URL, which shows the same page with the new bundle;
+  - an Action has already run: if its answer navigates (`HX-Redirect`, or `HX-Location`), the browser follows it as a full page load; otherwise the page reloads. Its `HX-Trigger` is dropped, so no UI event fires on the page that is about to go;
   - unsaved input elsewhere in the page is lost.
-- **It reloads at most once per server hash**, remembered in `sessionStorage`. A second mismatch for the same hash shows `#error-banner` with "A new version is available; reload the page", and stops.
-- **Rolling deploys** with several instances can serve a new shell whose bundle an old instance lacks, a `404`: keep older bundles served for a while, or use sticky sessions. The Scaffolder runs one instance.
+- **It reloads at most once per server hash and tab**, remembered in `sessionStorage`. A second mismatch for the same hash shows `#error-banner` with "A new version is available. Please reload the page.", and stops; later successful requests do not hide it. Where `sessionStorage` is not available, the page never reloads by itself and only shows the banner. A navigation that the answer itself asks for is always followed.
+- **Rolling deploys** with several instances can serve a new shell whose bundle an old instance lacks, a `404`: keep older bundles served for a while (from a CDN or a shared volume), or use sticky sessions. The loop guard keeps a page that meets both versions in turn from reloading again and again. The Scaffolder runs one instance.
 
 Rejected: a field in the Envelope (an Action answers `204` without one), the bundle sending its hash for the server to compare, polling or a server-sent events connection in production, and a "please reload" banner while the page goes on rendering with its old templates.
 
 ### The dev loop
 
-Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the bundle file; when it changes, it pushes the UI event `DevReload` on the page's one Push channel, `/ui-events`, and the page reloads. Only the dev profile sends it ([Server push with Quarkus: Dev mode](../server-push/quarkus.md#dev-mode)).
+Two loops run side by side: the server's dev mode restarts on a Java change, and the bundler's watch mode rebuilds the bundle on a TypeScript change. The page then has to reload. The server watches the built shell, which is rewritten after each new bundle; when it changes, it pushes the UI event `DevReload` on the page's one Push channel, `/ui-events`, and the page reloads. Only the dev profile sends it ([Server push with Quarkus: Dev mode](../server-push/quarkus.md#dev-mode)).
 
-With the [Version skew](#version-skew) fix the dev reload stays, and the watch build uses the same hashed path, rewriting the shell on each build. If that does not work with the bundler's watch mode, development keeps the unhashed name, and the docs say so; the Scaffolder finds out in [svene/2026-11-29_tta-scaffolder#60](https://github.com/svene/2026-11-29_tta-scaffolder/issues/60).
+With the [Version skew](#version-skew) fix the dev reload stays. The watch build uses the same hashed name and rewrites the shell after each build that changes the bundle, so development and production load the bundle the same way.
 
 ### What enforces them
 
@@ -240,7 +242,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 - **The type check** is the first test: `tsc --noEmit` runs in the build, before bundling. The bundler does no type check of its own; the hono repo, which built with the bundler alone, caught a missing route only in the editor.
 - **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400` problem details.
 - **Pages**: a server test that every Page URL answers the shell, an unknown path a `404`, and `/` a `302` to the Default page. In a browser, the [end-to-end tests](../e2e-testing/README.md) cover the Menu, back and forward, a reload of a Page URL, a page that fails to load, and the one Push channel across navigation.
-- **Version skew**, with the fix: a unit test checks that the shell names a bundle file that exists; an end-to-end test checks that a different `TTA-Bundle` header causes a reload, and that a second mismatch shows the banner.
+- **Version skew**, with the fix: a unit test checks that the shell names the one bundle there is. Server tests check the cache headers of the bundle and the shell, and that each answer to htmx carries `TTA-Bundle`, errors included, while the shell and the JSON API do not. End-to-end tests check that a different `TTA-Bundle` causes one reload, that a second mismatch shows a lasting banner, that an Action's UI event does not fire, that its navigation is followed as a full page load, and that an answer without the header is rendered.
 - **Templates and the extensions** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
 
 ## Trade-offs
@@ -253,7 +255,7 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 - **A banner for server errors, not a swapped error page.** A `5xx` page swapped into a component breaks the layout and hides where the failure was. The same holds for any problem details response, such as a `404` for an unknown route. The banner is page-wide and per element. It shows a generic text, not the problem's `detail`: the user cannot act on a server's explanation, and it may say more than the user should see.
 - **The shell for every Page URL, not a page per file.** One static file answers every page, and the Page table fills it; there is no server rendering and no catch-all. The price: a page's layout around its Component routes is no longer hand-written HTML.
 - **Links in the Menu, not a client-side router.** htmx's boost and history restore, or the browser itself, do the navigation; the bundle only fills the main area from the address.
-- **Version skew accepted, or a reload on a new Bundle version.** Accepting it costs nothing to build; an open page may render new View models with old templates until its next reload. The fix costs a hashed bundle, a header on every answer and a reload that loses unsaved input, and it needs care with rolling deploys. A header, not an Envelope field, because an Action's `204` has no Envelope.
+- **Version skew accepted, or a reload on a new Bundle version.** Accepting it costs nothing to build; an open page may render new View models with old templates until its next reload. The fix costs a hashed bundle, a header on every answer to htmx and a reload that loses unsaved input, and it needs care with rolling deploys. A header, not an Envelope field, because an Action's `204` has no Envelope.
 - **An envelope check, not "every JSON is an envelope".** Extensions are global, so the hook sees every JSON response; checking for a string `route` leaves other JSON alone.
 
 ### Other hypermedia approaches
@@ -281,4 +283,5 @@ The umbrella project's [History.md](https://github.com/svene/2026-09-05_hypermed
 - the tta Scaffolder's [htmx-hono templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/htmx-hono) @60e0702: `hx-hono.ts`, `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts`, `main.ts`, the reservation and order templates, `index.html`, `dev-reload.js`.
 - [svene/2026-11-29_tta-scaffolder#19](https://github.com/svene/2026-11-29_tta-scaffolder/pull/19) (2026-12-11): the Menu in the shell with a static fragment `pages/<page>.html` per page, and no pushed URL; what the Scaffolder generated before 1.4.0.
 - svene/2026-11-29_tta-scaffolder, PRs [#62](https://github.com/svene/2026-11-29_tta-scaffolder/pull/62), [#63](https://github.com/svene/2026-11-29_tta-scaffolder/pull/63), [#64](https://github.com/svene/2026-11-29_tta-scaffolder/pull/64) (2026-12-16, released in 1.4.0): [Pages and navigation](#pages-and-navigation) as generated, with the `page-table` extension, the title set after the swap, the preserved Push channel and the failed page load.
+- svene/2026-11-29_tta-scaffolder, PRs [#65](https://github.com/svene/2026-11-29_tta-scaffolder/pull/65), [#66](https://github.com/svene/2026-11-29_tta-scaffolder/pull/66) (2026-12-17, released in 1.5.0): [Version skew](#version-skew) as generated, with the hash read from the file name, the comparison before the answer is read, and the hashed name in the watch build.
 - the map [htmx-hono navigation and version skew](https://github.com/svene/2026-12-06_tta/issues/18) (2026-12-12) and its tickets [#20](https://github.com/svene/2026-12-06_tta/issues/20) (Page URLs and the view-model spec), [#19](https://github.com/svene/2026-12-06_tta/issues/19) (which URL htmx 4 re-fetches; prototype on branch `prototype/page-urls`, `prototypes/page-urls/FINDINGS.md`, htmx 4.0.2), [#21](https://github.com/svene/2026-12-06_tta/issues/21) (version skew).
