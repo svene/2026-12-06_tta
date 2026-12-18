@@ -17,7 +17,7 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-12-18_tta-libs#1](https://github.com/svene/2026-12-18_tta-libs/issues/1): the first release of the Shared libraries `tta-validation`, `tta-validation-processor` and `tta-http` (map #55).
 - [svene/2026-11-29_tta-scaffolder#75](https://github.com/svene/2026-11-29_tta-scaffolder/issues/75): Domain values from the tta-libs annotation processor, Problem details from `tta-http`, no `lib-http`; blocked by tta-libs#1 (map #55).
 - [svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76): Message codes on violations and on the View model's Field constraints; the browser side after #62 (map #55).
-- [svene/2026-11-29_tta-scaffolder#71](https://github.com/svene/2026-11-29_tta-scaffolder/issues/71): validation fails in a native image (HV000064 for every constraint) in every `--validation` project; found while prototyping #58.
+- [svene/2026-11-29_tta-scaffolder#72](https://github.com/svene/2026-11-29_tta-scaffolder/issues/72): in a native image every record inside a `Response` serializes as `{}` (bookings, problem details, the json-vm envelopes), in every state; it also decides whether native is supported and checked. Left over from #71.
 
 ## Open topics in this repo
 

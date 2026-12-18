@@ -162,6 +162,11 @@ Hono in front, behind an Ingress that ends TLS ([#48](https://github.com/svene/2
 - The example manifest has the setting commented out, with a placeholder for the Ingress's address: with the whole pod range trusted, a forged client address got through behind NGINX and Envoy Gateway.
 - An Ingress that rewrites `Host` is not supported.
 
+Validation in a native image ([svene/2026-11-29_tta-scaffolder#71](https://github.com/svene/2026-11-29_tta-scaffolder/issues/71), [PR #73](https://github.com/svene/2026-11-29_tta-scaffolder/pull/73), merged as 2e38255 and released in 1.9.0 on 2026-12-18), from the follow-up "validation fails in a native image (HV000064 for every constraint) in every `--validation` project; found while prototyping #58":
+
+- The static `VALIDATOR` of `ConstructorValidation` was built while the image was built, before Quarkus starts, so it got Hibernate Validator's plain factory, which creates constraint validators by reflection the image has no data for. `ConstructorValidation` now creates the Validator on first use, at run time. Natively: a valid reservation 202, invalid input 400, an order on a free table 409.
+- Not fixed there: every record inside a `Response` serializes as `{}` natively, so the problem details' bodies are empty; that, and whether native is checked at all, is [svene/2026-11-29_tta-scaffolder#72](https://github.com/svene/2026-11-29_tta-scaffolder/issues/72).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
