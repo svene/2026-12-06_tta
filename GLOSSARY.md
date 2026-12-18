@@ -240,6 +240,16 @@ _Avoid_: error body, error response (unqualified), problem JSON
 The URI in a Problem details' `type` member that names the kind of error, so a client can switch on it. Plain errors use `about:blank`; invalid input and each Business rule have one of the application's own absolute URIs, kept stable once published.
 _Avoid_: error code, error type
 
+## Messages
+
+**Message code**:
+The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. The browser turns it into text in the user's language.
+_Avoid_: error code, message key (for the wire), i18n key
+
+**Message catalog**:
+The texts of all Message codes in one language, served by the application to its pages. The browser looks up every message the user reads in it, its own form checks' included.
+_Avoid_: resource bundle, translation file, dictionary
+
 ## Tooling
 
 **tta Scaffolder**:

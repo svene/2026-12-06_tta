@@ -18,5 +18,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 ## Open topics in this repo
 
 - [#55](https://github.com/svene/2026-12-06_tta/issues/55), a wayfinder map: validation, next steps (localised messages, the Technique's name, code generation for the Domain-value boilerplate, an ADR). Charted from #11.
+- [#62](https://github.com/svene/2026-12-06_tta/issues/62): an i18n Technique, Message codes translated in the browser from a Message catalog; validation is its first user (decided in #56).
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
