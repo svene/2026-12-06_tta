@@ -1,0 +1,168 @@
+diff --git a/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java b/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
+index 8d9f920..f7ab1d0 100644
+--- a/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
++++ b/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
+@@ -162,7 +162,7 @@ class ValidationArchitectureTest {
+ 			public void check(JavaClass javaClass, ConditionEvents events) {
+ 				boolean found = javaClass.getMethodCallsFromSelf().stream()
+ 					.anyMatch(call -> call.getTargetOwner().getName().equals(CONSTRUCTOR_VALIDATION)
+-						&& call.getName().equals("validateParameters"));
++						&& java.util.Set.of("validateParameters", "validate", "validateText", "requireValid").contains(call.getName())); // PROTOTYPE tta#58
+ 				events.add(new SimpleConditionEvent(javaClass, found, javaClass.getName()
+ 					+ (found ? " calls" : " does not call") + " ConstructorValidation.validateParameters"));
+ 			}
+diff --git a/core/src/main/java/org/acme/shop/cross/validation/ConstructorValidation.java b/core/src/main/java/org/acme/shop/cross/validation/ConstructorValidation.java
+index 094f922..55f5651 100644
+--- a/core/src/main/java/org/acme/shop/cross/validation/ConstructorValidation.java
++++ b/core/src/main/java/org/acme/shop/cross/validation/ConstructorValidation.java
+@@ -8,6 +8,8 @@ import jakarta.validation.Validator;
+ import jakarta.validation.metadata.ConstructorDescriptor;
+ 
+ import java.lang.reflect.Constructor;
++import java.lang.reflect.RecordComponent;
++import java.util.Arrays;
+ import java.util.Set;
+ 
+ /**
+@@ -41,4 +43,49 @@ public final class ConstructorValidation {
+ 		return VALIDATOR.getConstraintsForClass(constructor.getDeclaringClass())
+ 			.getConstraintsForConstructor(constructor.getParameterTypes());
+ 	}
++
++	// ---- PROTOTYPE tta#58: derive the constructors from the record, no per-record constants ----
++
++	/** The canonical constructor of each record, found once from its components. */
++	private static final ClassValue<Constructor<?>> CANONICAL = new ClassValue<>() {
++		@Override
++		protected Constructor<?> computeValue(Class<?> type) {
++			RecordComponent[] components = type.getRecordComponents();
++			if (components == null) {
++				throw new IllegalArgumentException(type.getName() + " is not a record");
++			}
++			return declaredConstructor(type, Arrays.stream(components).map(RecordComponent::getType).toArray(Class<?>[]::new));
++		}
++	};
++
++	/** The text constructor of each record: same arity as the canonical one, every parameter a String. */
++	private static final ClassValue<Constructor<?>> TEXT = new ClassValue<>() {
++		@Override
++		protected Constructor<?> computeValue(Class<?> type) {
++			int arity = type.getRecordComponents().length;
++			Class<?>[] strings = new Class<?>[arity];
++			Arrays.fill(strings, String.class);
++			return declaredConstructor(type, strings);
++		}
++	};
++
++	/** Validates {@code args} against the canonical constructor of {@code type}, without invoking it. */
++	@SuppressWarnings("unchecked")
++	public static <T extends Record> Set<ConstraintViolation<T>> validate(Class<T> type, Object... args) {
++		return validateParameters((Constructor<T>) CANONICAL.get(type), args);
++	}
++
++	/** Validates text {@code args} against the all-String constructor of {@code type}, without invoking it. */
++	@SuppressWarnings("unchecked")
++	public static <T extends Record> Set<ConstraintViolation<T>> validateText(Class<T> type, String... args) {
++		return validateParameters((Constructor<T>) TEXT.get(type), (Object[]) args);
++	}
++
++	/** For the compact constructor: throws {@link IllegalArgumentException} with the first violation's message. */
++	public static <T extends Record> void requireValid(Class<T> type, Object... args) {
++		Set<ConstraintViolation<T>> violations = validate(type, args);
++		if (!violations.isEmpty()) {
++			throw new IllegalArgumentException(violations.iterator().next().getMessage());
++		}
++	}
+ }
+diff --git a/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java b/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
+index 2e6c736..9b85143 100644
+--- a/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
++++ b/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
+@@ -5,11 +5,11 @@ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Positive;
+ 
+-import java.lang.reflect.Constructor;
+ import java.util.Set;
+ 
+-import static org.acme.shop.cross.validation.ConstructorValidation.declaredConstructor;
+-import static org.acme.shop.cross.validation.ConstructorValidation.validateParameters;
++import static org.acme.shop.cross.validation.ConstructorValidation.requireValid;
++import static org.acme.shop.cross.validation.ConstructorValidation.validate;
++import static org.acme.shop.cross.validation.ConstructorValidation.validateText;
+ 
+ /**
+  * A domain value in the "parse, don't validate" shape: the constraints sit on the components, once, and an
+@@ -19,15 +19,9 @@ import static org.acme.shop.cross.validation.ConstructorValidation.validateParam
+  */
+ public record Reservation(@NotBlank String name, @Positive int persons) implements ParsedReservation {
+ 
+-    private static final Constructor<Reservation> CANONICAL_CONSTRUCTOR = declaredConstructor(Reservation.class, String.class, int.class);
+-    private static final Constructor<Reservation> TEXT_CONSTRUCTOR = declaredConstructor(Reservation.class, String.class, String.class);
+-
+     /** For trusted data only: throws {@link IllegalArgumentException} on a violation. */
+     public Reservation {
+-        Set<ConstraintViolation<Reservation>> violations = validate(name, persons);
+-        if (!violations.isEmpty()) {
+-            throw new IllegalArgumentException(violations.iterator().next().getMessage());
+-        }
++        requireValid(Reservation.class, name, persons);
+     }
+ 
+     /**
+@@ -45,20 +39,16 @@ public record Reservation(@NotBlank String name, @Positive int persons) implemen
+      * so it always fits an {@code int}), then applies the same constraints as {@link #parse(String, int)}.
+      */
+     public static ParsedReservation parse(String name, String persons) {
+-        Set<ConstraintViolation<Reservation>> violations = validateParameters(TEXT_CONSTRUCTOR, name, persons);
++        Set<ConstraintViolation<Reservation>> violations = validateText(Reservation.class, name, persons);
+         return violations.isEmpty()
+             ? parse(name, Integer.parseInt(persons.trim()))
+             : new ParsedReservation.Invalid(violations);
+     }
+ 
+     public static ParsedReservation parse(String name, int persons) {
+-        Set<ConstraintViolation<Reservation>> violations = validate(name, persons);
++        Set<ConstraintViolation<Reservation>> violations = validate(Reservation.class, name, persons);
+         return violations.isEmpty()
+             ? new Reservation(name, persons)
+             : new ParsedReservation.Invalid(violations);
+     }
+-
+-    private static Set<ConstraintViolation<Reservation>> validate(String name, int persons) {
+-        return validateParameters(CANONICAL_CONSTRUCTOR, name, persons);
+-    }
+ }
+diff --git a/core/src/test/java/org/acme/shop/cross/validation/PrototypeHelperMisuseTest.java b/core/src/test/java/org/acme/shop/cross/validation/PrototypeHelperMisuseTest.java
+new file mode 100644
+index 0000000..93c88d4
+--- /dev/null
++++ b/core/src/test/java/org/acme/shop/cross/validation/PrototypeHelperMisuseTest.java
+@@ -0,0 +1,27 @@
++package org.acme.shop.cross.validation;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Positive;
++import org.junit.jupiter.api.Test;
++
++/** PROTOTYPE tta#58: prints what a misuse of the helper looks like. Not a real test. */
++class PrototypeHelperMisuseTest {
++    record NoText(@NotBlank String a, @Positive int b) {}
++    record R(@NotBlank String a, @Positive int b) {}
++
++    @Test
++    void misuse() {
++        show("valid", () -> ConstructorValidation.validate(R.class, "x", 3));
++        show("swapped args", () -> ConstructorValidation.validate(R.class, 3, "x"));
++        show("too few args", () -> ConstructorValidation.validate(R.class, "x"));
++        show("null for int", () -> ConstructorValidation.validate(R.class, "x", null));
++        show("no text constructor", () -> ConstructorValidation.validateText(NoText.class, "x", "1"));
++        show("not a record (raw)", () -> { @SuppressWarnings({"unchecked","rawtypes"}) Class c = String.class; ConstructorValidation.validate(c, "x"); });
++    }
++
++    private static void show(String what, java.util.function.Supplier<?> r) {
++        try { System.out.println("PROTO " + what + ": " + r.get()); }
++        catch (Throwable t) { System.out.println("PROTO " + what + ": " + t + (t.getCause() != null ? " / cause " + t.getCause() : "")); }
++    }
++    private static void show(String what, Runnable r) { show(what, () -> { r.run(); return "ok"; }); }
++}
