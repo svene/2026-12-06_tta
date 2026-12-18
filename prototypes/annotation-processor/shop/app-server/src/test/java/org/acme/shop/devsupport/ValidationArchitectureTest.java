@@ -145,7 +145,10 @@ class ValidationArchitectureTest {
 		return new ArchCondition<>("declare a public static parse(...) that returns their Parsed* interface") {
 			@Override
 			public void check(JavaClass javaClass, ConditionEvents events) {
-				boolean found = javaClass.getMethods().stream()
+				// PROTOTYPE tta#59: a generated Parsed* interface carries parse(...) as statics; look there too
+				boolean found = java.util.stream.Stream.concat(javaClass.getMethods().stream(),
+						javaClass.getRawInterfaces().stream().filter(ValidationArchitectureTest::isParsedInterface)
+							.flatMap(parsed -> parsed.getMethods().stream()))
 					.filter(method -> method.getName().equals("parse"))
 					.filter(method -> method.getModifiers().containsAll(List.of(JavaModifier.PUBLIC, JavaModifier.STATIC)))
 					.map(JavaMethod::getRawReturnType)
@@ -162,7 +165,11 @@ class ValidationArchitectureTest {
 			public void check(JavaClass javaClass, ConditionEvents events) {
 				boolean found = javaClass.getMethodCallsFromSelf().stream()
 					.anyMatch(call -> call.getTargetOwner().getName().equals(CONSTRUCTOR_VALIDATION)
-						&& call.getName().equals("validateParameters"));
+						&& call.getName().equals("validateParameters"))
+					// PROTOTYPE tta#59: or through its generated XxxConstraints
+					|| javaClass.getMethodCallsFromSelf().stream()
+					.anyMatch(call -> call.getTargetOwner().getName().equals(javaClass.getName() + "Constraints")
+						&& call.getName().equals("requireValid"));
 				events.add(new SimpleConditionEvent(javaClass, found, javaClass.getName()
 					+ (found ? " calls" : " does not call") + " ConstructorValidation.validateParameters"));
 			}

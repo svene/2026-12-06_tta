@@ -36,5 +36,30 @@
       <artifactId>assertj-core</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- PROTOTYPE tta#59: only orders the reactor; the processor runs from annotationProcessorPaths below -->
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>validation-processor</artifactId>
+      <scope>provided</scope>
+      <optional>true</optional>
+    </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <!-- PROTOTYPE tta#59: since JDK 23, javac runs no processor found on the class path, so name the path -->
+          <annotationProcessorPaths>
+            <path>
+              <groupId>${project.groupId}</groupId>
+              <artifactId>validation-processor</artifactId>
+              <version>${project.version}</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

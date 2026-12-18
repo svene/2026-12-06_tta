@@ -27,6 +27,7 @@
   </properties>
 
   <modules>
+    <module>validation-processor</module>
     <module>core</module>
     <module>lib-http</module>
     <module>inbound-http-jsonapi</module>
@@ -57,6 +58,11 @@
       </dependency>
 
       <!-- Inter-module dependencies: every adapter and app-server depends on core -->
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>validation-processor</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>core</artifactId>

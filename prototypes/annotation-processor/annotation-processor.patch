@@ -1,0 +1,632 @@
+diff --git a/app-server/src/test/java/org/acme/shop/devsupport/QuarkusConventionsTest.java b/app-server/src/test/java/org/acme/shop/devsupport/QuarkusConventionsTest.java
+index b2b5351..ed41cf3 100644
+--- a/app-server/src/test/java/org/acme/shop/devsupport/QuarkusConventionsTest.java
++++ b/app-server/src/test/java/org/acme/shop/devsupport/QuarkusConventionsTest.java
+@@ -31,6 +31,8 @@ class QuarkusConventionsTest {
+ 	void every_module_is_a_bean_archive() throws IOException {
+ 		List<String> missing = modules().stream()
+ 			.filter(module -> !module.equals("app-server"))
++			// PROTOTYPE tta#59: a build-time module, never on the runtime class path
++			.filter(module -> !module.equals("validation-processor"))
+ 			.filter(module -> !Files.isRegularFile(ROOT.resolve(module).resolve("src/main/resources/META-INF/beans.xml")))
+ 			.toList();
+ 		assertTrue(missing.isEmpty(), "modules without src/main/resources/META-INF/beans.xml (Quarkus would not"
+diff --git a/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java b/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
+index 8d9f920..75b1a51 100644
+--- a/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
++++ b/app-server/src/test/java/org/acme/shop/devsupport/ValidationArchitectureTest.java
+@@ -145,7 +145,10 @@ class ValidationArchitectureTest {
+ 		return new ArchCondition<>("declare a public static parse(...) that returns their Parsed* interface") {
+ 			@Override
+ 			public void check(JavaClass javaClass, ConditionEvents events) {
+-				boolean found = javaClass.getMethods().stream()
++				// PROTOTYPE tta#59: a generated Parsed* interface carries parse(...) as statics; look there too
++				boolean found = java.util.stream.Stream.concat(javaClass.getMethods().stream(),
++						javaClass.getRawInterfaces().stream().filter(ValidationArchitectureTest::isParsedInterface)
++							.flatMap(parsed -> parsed.getMethods().stream()))
+ 					.filter(method -> method.getName().equals("parse"))
+ 					.filter(method -> method.getModifiers().containsAll(List.of(JavaModifier.PUBLIC, JavaModifier.STATIC)))
+ 					.map(JavaMethod::getRawReturnType)
+@@ -162,7 +165,11 @@ class ValidationArchitectureTest {
+ 			public void check(JavaClass javaClass, ConditionEvents events) {
+ 				boolean found = javaClass.getMethodCallsFromSelf().stream()
+ 					.anyMatch(call -> call.getTargetOwner().getName().equals(CONSTRUCTOR_VALIDATION)
+-						&& call.getName().equals("validateParameters"));
++						&& call.getName().equals("validateParameters"))
++					// PROTOTYPE tta#59: or through its generated XxxConstraints
++					|| javaClass.getMethodCallsFromSelf().stream()
++					.anyMatch(call -> call.getTargetOwner().getName().equals(javaClass.getName() + "Constraints")
++						&& call.getName().equals("requireValid"));
+ 				events.add(new SimpleConditionEvent(javaClass, found, javaClass.getName()
+ 					+ (found ? " calls" : " does not call") + " ConstructorValidation.validateParameters"));
+ 			}
+diff --git a/core/pom.xml b/core/pom.xml
+index 9049a7d..a9476cb 100644
+--- a/core/pom.xml
++++ b/core/pom.xml
+@@ -36,5 +36,30 @@
+       <artifactId>assertj-core</artifactId>
+       <scope>test</scope>
+     </dependency>
++    <!-- PROTOTYPE tta#59: only orders the reactor; the processor runs from annotationProcessorPaths below -->
++    <dependency>
++      <groupId>${project.groupId}</groupId>
++      <artifactId>validation-processor</artifactId>
++      <scope>provided</scope>
++      <optional>true</optional>
++    </dependency>
+   </dependencies>
++  <build>
++    <plugins>
++      <plugin>
++        <groupId>org.apache.maven.plugins</groupId>
++        <artifactId>maven-compiler-plugin</artifactId>
++        <configuration>
++          <!-- PROTOTYPE tta#59: since JDK 23, javac runs no processor found on the class path, so name the path -->
++          <annotationProcessorPaths>
++            <path>
++              <groupId>${project.groupId}</groupId>
++              <artifactId>validation-processor</artifactId>
++              <version>${project.version}</version>
++            </path>
++          </annotationProcessorPaths>
++        </configuration>
++      </plugin>
++    </plugins>
++  </build>
+ </project>
+diff --git a/core/src/main/java/org/acme/shop/cross/validation/DomainValue.java b/core/src/main/java/org/acme/shop/cross/validation/DomainValue.java
+new file mode 100644
+index 0000000..483d0ba
+--- /dev/null
++++ b/core/src/main/java/org/acme/shop/cross/validation/DomainValue.java
+@@ -0,0 +1,15 @@
++package org.acme.shop.cross.validation;
++
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++/**
++ * PROTOTYPE (tta#59). Marks a record as a domain value: the validation-processor generates its sealed
++ * {@code ParsedXxx} (with the static {@code parse(...)} methods) and a package-private {@code XxxConstraints}.
++ */
++@Retention(RetentionPolicy.SOURCE)
++@Target(ElementType.TYPE)
++public @interface DomainValue {
++}
+diff --git a/core/src/main/java/org/acme/shop/cross/validation/TextForm.java b/core/src/main/java/org/acme/shop/cross/validation/TextForm.java
+new file mode 100644
+index 0000000..a000c63
+--- /dev/null
++++ b/core/src/main/java/org/acme/shop/cross/validation/TextForm.java
+@@ -0,0 +1,15 @@
++package org.acme.shop.cross.validation;
++
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++/**
++ * PROTOTYPE (tta#59). Marks the private constructor that carries the constraints for text input, one {@code String}
++ * per component, in component order. The validation-processor then generates {@code parse(String...)}.
++ */
++@Retention(RetentionPolicy.SOURCE)
++@Target(ElementType.CONSTRUCTOR)
++public @interface TextForm {
++}
+diff --git a/core/src/main/java/org/acme/shop/feature/reservation/ParsedReservation.java b/core/src/main/java/org/acme/shop/feature/reservation/ParsedReservation.java
+deleted file mode 100644
+index 1fc7a0f..0000000
+--- a/core/src/main/java/org/acme/shop/feature/reservation/ParsedReservation.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package org.acme.shop.feature.reservation;
+-
+-import jakarta.validation.ConstraintViolation;
+-
+-import java.util.Set;
+-
+-/**
+- * The result of {@link Reservation#parse}: the {@link Reservation} itself, or {@link Invalid} with every violation.
+- * A top-level file of its own: a record cannot implement an interface nested inside itself (cyclic inheritance).
+- */
+-public sealed interface ParsedReservation permits Reservation, ParsedReservation.Invalid {
+-
+-    record Invalid(Set<ConstraintViolation<Reservation>> violations) implements ParsedReservation {
+-    }
+-}
+diff --git a/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java b/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
+index 2e6c736..01e40bc 100644
+--- a/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
++++ b/core/src/main/java/org/acme/shop/feature/reservation/Reservation.java
+@@ -1,64 +1,33 @@
+ package org.acme.shop.feature.reservation;
+ 
+-import jakarta.validation.ConstraintViolation;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Positive;
+-
+-import java.lang.reflect.Constructor;
+-import java.util.Set;
+-
+-import static org.acme.shop.cross.validation.ConstructorValidation.declaredConstructor;
+-import static org.acme.shop.cross.validation.ConstructorValidation.validateParameters;
++import org.acme.shop.cross.validation.DomainValue;
++import org.acme.shop.cross.validation.TextForm;
+ 
+ /**
+  * A domain value in the "parse, don't validate" shape: the constraints sit on the components, once, and an
+- * {@code Reservation} exists only if they hold. Untrusted input goes through {@link #parse(String, int)} or
+- * {@link #parse(String, String)}, which return either a {@code Reservation} or a {@link ParsedReservation.Invalid};
+- * {@code ValidationArchitectureTest} stops inbound modules from calling the constructor.
++ * {@code Reservation} exists only if they hold. Untrusted input goes through {@link ParsedReservation#parse(String, int)}
++ * or {@link ParsedReservation#parse(String, String)}, generated with {@link ReservationConstraints} by the
++ * validation-processor (PROTOTYPE tta#59).
+  */
++@DomainValue
+ public record Reservation(@NotBlank String name, @Positive int persons) implements ParsedReservation {
+ 
+-    private static final Constructor<Reservation> CANONICAL_CONSTRUCTOR = declaredConstructor(Reservation.class, String.class, int.class);
+-    private static final Constructor<Reservation> TEXT_CONSTRUCTOR = declaredConstructor(Reservation.class, String.class, String.class);
+-
+     /** For trusted data only: throws {@link IllegalArgumentException} on a violation. */
+     public Reservation {
+-        Set<ConstraintViolation<Reservation>> violations = validate(name, persons);
+-        if (!violations.isEmpty()) {
+-            throw new IllegalArgumentException(violations.iterator().next().getMessage());
+-        }
++        ReservationConstraints.requireValid(name, persons);
+     }
+ 
+     /**
+-     * Never invoked: it only exists so Bean Validation can check text input against its parameter constraints
+-     * (see {@link #parse(String, String)}). Records require it to delegate to the canonical one. A blank persons
+-     * passes {@code @Pattern} on purpose, so it is reported only as "must not be blank".
++     * Never invoked: it only carries the constraints for text input (see {@link ParsedReservation#parse(String, String)}).
++     * Records require it to delegate to the canonical one. A blank persons passes {@code @Pattern} on purpose, so it is
++     * reported only as "must not be blank".
+      */
++    @TextForm
+     private Reservation(@NotBlank String name,
+                             @NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number") String persons) {
+         this(name, Integer.parseInt(persons.trim()));
+     }
+-
+-    /**
+-     * For text input, e.g. a form field or a JSON string: checks that {@code persons} is a number (at most 9 digits,
+-     * so it always fits an {@code int}), then applies the same constraints as {@link #parse(String, int)}.
+-     */
+-    public static ParsedReservation parse(String name, String persons) {
+-        Set<ConstraintViolation<Reservation>> violations = validateParameters(TEXT_CONSTRUCTOR, name, persons);
+-        return violations.isEmpty()
+-            ? parse(name, Integer.parseInt(persons.trim()))
+-            : new ParsedReservation.Invalid(violations);
+-    }
+-
+-    public static ParsedReservation parse(String name, int persons) {
+-        Set<ConstraintViolation<Reservation>> violations = validate(name, persons);
+-        return violations.isEmpty()
+-            ? new Reservation(name, persons)
+-            : new ParsedReservation.Invalid(violations);
+-    }
+-
+-    private static Set<ConstraintViolation<Reservation>> validate(String name, int persons) {
+-        return validateParameters(CANONICAL_CONSTRUCTOR, name, persons);
+-    }
+ }
+diff --git a/core/src/test/java/org/acme/shop/feature/reservation/ReservationTest.java b/core/src/test/java/org/acme/shop/feature/reservation/ReservationTest.java
+index e985414..3a9ef85 100644
+--- a/core/src/test/java/org/acme/shop/feature/reservation/ReservationTest.java
++++ b/core/src/test/java/org/acme/shop/feature/reservation/ReservationTest.java
+@@ -15,29 +15,29 @@ class ReservationTest {
+ 
+     @Test
+     void parse_returnsReservation_forValidInput() {
+-        assertThat(Reservation.parse("guest", 3)).isEqualTo(new Reservation("guest", 3));
++        assertThat(ParsedReservation.parse("guest", 3)).isEqualTo(new Reservation("guest", 3));
+     }
+ 
+     @ParameterizedTest
+     @ValueSource(strings = {"", " "})
+     void parse_returnsInvalid_forBlankName(String name) {
+-        assertThat(messages(Reservation.parse(name, 3))).containsExactly("must not be blank");
++        assertThat(messages(ParsedReservation.parse(name, 3))).containsExactly("must not be blank");
+     }
+ 
+     @Test
+     void parse_returnsInvalid_forNullName() {
+-        assertThat(messages(Reservation.parse(null, 3))).containsExactly("must not be blank");
++        assertThat(messages(ParsedReservation.parse(null, 3))).containsExactly("must not be blank");
+     }
+ 
+     @ParameterizedTest
+     @ValueSource(ints = {0, -1})
+     void parse_returnsInvalid_forPersonsNotPositive(int persons) {
+-        assertThat(messages(Reservation.parse("guest", persons))).containsExactly("must be greater than 0");
++        assertThat(messages(ParsedReservation.parse("guest", persons))).containsExactly("must be greater than 0");
+     }
+ 
+     @Test
+     void parse_reportsEveryViolation() {
+-        assertThat(messages(Reservation.parse(" ", 0))).containsExactlyInAnyOrder("must not be blank", "must be greater than 0");
++        assertThat(messages(ParsedReservation.parse(" ", 0))).containsExactlyInAnyOrder("must not be blank", "must be greater than 0");
+     }
+ 
+     // --- parse(String, String): text input ---
+@@ -45,33 +45,33 @@ class ReservationTest {
+     @ParameterizedTest
+     @ValueSource(strings = {"1", " 42 ", "+7"})
+     void parseText_returnsReservation_forNumericPersons(String persons) {
+-        assertThat(Reservation.parse("guest", persons)).isEqualTo(new Reservation("guest", Integer.parseInt(persons.trim())));
++        assertThat(ParsedReservation.parse("guest", persons)).isEqualTo(new Reservation("guest", Integer.parseInt(persons.trim())));
+     }
+ 
+     @ParameterizedTest
+     @ValueSource(strings = {"abc", "1.5", "1 2", "1234567890"})
+     void parseText_returnsInvalid_forNonNumericPersons(String persons) {
+-        assertThat(messages(Reservation.parse("guest", persons))).containsExactly("must be a number");
++        assertThat(messages(ParsedReservation.parse("guest", persons))).containsExactly("must be a number");
+     }
+ 
+     @Test
+     void parseText_returnsInvalid_forMissingPersons() {
+-        assertThat(messages(Reservation.parse("guest", (String) null))).containsExactly("must not be blank");
++        assertThat(messages(ParsedReservation.parse("guest", (String) null))).containsExactly("must not be blank");
+     }
+ 
+     @Test
+     void parseText_appliesTheIntConstraints_afterConversion() {
+-        assertThat(messages(Reservation.parse("guest", "0"))).containsExactly("must be greater than 0");
++        assertThat(messages(ParsedReservation.parse("guest", "0"))).containsExactly("must be greater than 0");
+     }
+ 
+     @Test
+     void parseText_reportsBlankNameAndNonNumericPersonsTogether() {
+-        assertThat(messages(Reservation.parse("", "abc"))).containsExactlyInAnyOrder("must not be blank", "must be a number");
++        assertThat(messages(ParsedReservation.parse("", "abc"))).containsExactlyInAnyOrder("must not be blank", "must be a number");
+     }
+ 
+     @Test
+     void violations_nameTheField() {
+-        var invalid = (ParsedReservation.Invalid) Reservation.parse("guest", "abc");
++        var invalid = (ParsedReservation.Invalid) ParsedReservation.parse("guest", "abc");
+         // Receivers report the last node of the path ("Reservation.persons") as the field.
+         assertThat(invalid.violations()).extracting(v -> v.getPropertyPath().toString()).containsExactly("Reservation.persons");
+     }
+diff --git a/inbound-http-jsonapi/src/main/java/org/acme/shop/feature/reservation/ReservationReceiver.java b/inbound-http-jsonapi/src/main/java/org/acme/shop/feature/reservation/ReservationReceiver.java
+index 3382da8..370fa03 100644
+--- a/inbound-http-jsonapi/src/main/java/org/acme/shop/feature/reservation/ReservationReceiver.java
++++ b/inbound-http-jsonapi/src/main/java/org/acme/shop/feature/reservation/ReservationReceiver.java
+@@ -28,7 +28,7 @@ import java.util.Map;
+ /**
+  * Inbound adapter of the reservation slice: translates HTTP requests into calls on {@link ReservationHandler}.
+  * A request is answered at once with a pending booking (202); it is decided later, so the client reads it again.
+- * Untrusted input becomes a {@link Reservation} only through {@link Reservation#parse}; a violation is a 400 with
++ * Untrusted input becomes a {@link Reservation} only through {@link ParsedReservation#parse}; a violation is a 400 with
+  * problem details of the type {@code invalid-input}, built by {@link ProblemResponse}, never an exception. No
+  * {@code @Valid} here: the domain value owns its constraints. A table nobody sits at is a 409
+  * {@code table-not-occupied}, an unknown table a 404.
+@@ -51,7 +51,7 @@ public class ReservationReceiver {
+         if (request == null) {
+             return ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", List.of(new FieldViolation(List.of(), "must not be empty")));
+         }
+-        return switch (Reservation.parse(request.name(), request.persons())) {
++        return switch (ParsedReservation.parse(request.name(), request.persons())) {
+             case Reservation reservation -> pending(reservationHandler.request(reservation));
+             case ParsedReservation.Invalid invalid -> ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", FieldViolation.of(invalid.violations()));
+         };
+diff --git a/pom.xml b/pom.xml
+index c1f1221..6919461 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -27,6 +27,7 @@
+   </properties>
+ 
+   <modules>
++    <module>validation-processor</module>
+     <module>core</module>
+     <module>lib-http</module>
+     <module>inbound-http-jsonapi</module>
+@@ -57,6 +58,11 @@
+       </dependency>
+ 
+       <!-- Inter-module dependencies: every adapter and app-server depends on core -->
++      <dependency>
++        <groupId>${project.groupId}</groupId>
++        <artifactId>validation-processor</artifactId>
++        <version>${project.version}</version>
++      </dependency>
+       <dependency>
+         <groupId>${project.groupId}</groupId>
+         <artifactId>core</artifactId>
+diff --git a/validation-processor/pom.xml b/validation-processor/pom.xml
+new file mode 100644
+index 0000000..f87b665
+--- /dev/null
++++ b/validation-processor/pom.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
++  <modelVersion>4.0.0</modelVersion>
++  <parent>
++    <groupId>org.acme</groupId>
++    <artifactId>shop</artifactId>
++    <version>1.0.0-SNAPSHOT</version>
++  </parent>
++  <artifactId>validation-processor</artifactId>
++  <packaging>jar</packaging>
++  <name>validation-processor</name>
++  <description>PROTOTYPE (tta#59): generates ParsedXxx and XxxConstraints for an @DomainValue record. Build time only, no dependencies.</description>
++  <build>
++    <plugins>
++      <plugin>
++        <groupId>org.apache.maven.plugins</groupId>
++        <artifactId>maven-compiler-plugin</artifactId>
++        <configuration>
++          <!-- the processor must not run on itself -->
++          <proc>none</proc>
++        </configuration>
++      </plugin>
++    </plugins>
++  </build>
++</project>
+diff --git a/validation-processor/src/main/java/org/acme/shop/validation/processor/DomainValueProcessor.java b/validation-processor/src/main/java/org/acme/shop/validation/processor/DomainValueProcessor.java
+new file mode 100644
+index 0000000..fbf2c29
+--- /dev/null
++++ b/validation-processor/src/main/java/org/acme/shop/validation/processor/DomainValueProcessor.java
+@@ -0,0 +1,241 @@
++package org.acme.shop.validation.processor;
++
++import javax.annotation.processing.AbstractProcessor;
++import javax.annotation.processing.RoundEnvironment;
++import javax.annotation.processing.SupportedAnnotationTypes;
++import javax.lang.model.SourceVersion;
++import javax.lang.model.element.Element;
++import javax.lang.model.element.ElementKind;
++import javax.lang.model.element.ExecutableElement;
++import javax.lang.model.element.PackageElement;
++import javax.lang.model.element.RecordComponentElement;
++import javax.lang.model.element.TypeElement;
++import javax.lang.model.element.VariableElement;
++import javax.lang.model.type.TypeMirror;
++import javax.lang.model.util.ElementFilter;
++import javax.tools.Diagnostic;
++import java.io.IOException;
++import java.io.Writer;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.stream.Collectors;
++import java.util.stream.IntStream;
++
++/**
++ * PROTOTYPE (tta#59), throwaway. For each {@code @DomainValue} record {@code Xxx} it generates, in the record's
++ * package:
++ * <ul>
++ *   <li>{@code ParsedXxx}: the sealed interface with {@code Invalid} and the static {@code parse(...)} methods;</li>
++ *   <li>{@code XxxConstraints}: package-private, the constructor lookups and the calls to
++ *       {@code ConstructorValidation.validateParameters}.</li>
++ * </ul>
++ * A processor cannot change the record itself, so the record keeps its compact constructor (one call) and its
++ * {@code @TextForm} constructor (its {@code @Pattern}s are the record's own).
++ */
++@SupportedAnnotationTypes(DomainValueProcessor.DOMAIN_VALUE)
++public final class DomainValueProcessor extends AbstractProcessor {
++
++	static final String DOMAIN_VALUE = "org.acme.shop.cross.validation.DomainValue";
++	private static final String TEXT_FORM = "org.acme.shop.cross.validation.TextForm";
++	private static final String CONSTRUCTOR_VALIDATION = "org.acme.shop.cross.validation.ConstructorValidation";
++
++	/** How a text argument becomes the component's type; a type missing here is a compile error. */
++	private static final Map<String, String> FROM_TEXT = Map.of(
++		"java.lang.String", "%s",
++		"int", "Integer.parseInt(%s.trim())",
++		"long", "Long.parseLong(%s.trim())"
++	);
++
++	@Override
++	public SourceVersion getSupportedSourceVersion() {
++		return SourceVersion.latestSupported();
++	}
++
++	@Override
++	public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
++		for (TypeElement annotation : annotations) {
++			for (Element element : round.getElementsAnnotatedWith(annotation)) {
++				if (element.getKind() != ElementKind.RECORD) {
++					error(element, "@DomainValue goes on a record");
++					continue;
++				}
++				generate((TypeElement) element);
++			}
++		}
++		return true;
++	}
++
++	private void generate(TypeElement record) {
++		List<? extends RecordComponentElement> components = record.getRecordComponents();
++		ExecutableElement textForm = textForm(record, components);
++		if (textForm == null && hasError) {
++			return;
++		}
++		String pkg = ((PackageElement) record.getEnclosingElement()).getQualifiedName().toString();
++		String name = record.getSimpleName().toString();
++		write(pkg, "Parsed" + name, parsedInterface(pkg, name, components, textForm != null), record);
++		write(pkg, name + "Constraints", constraints(pkg, name, components, textForm != null), record);
++	}
++
++	private boolean hasError;
++
++	/** The {@code @TextForm} constructor, checked against the components; null if there is none or it is wrong. */
++	private ExecutableElement textForm(TypeElement record, List<? extends RecordComponentElement> components) {
++		hasError = false;
++		List<ExecutableElement> marked = ElementFilter.constructorsIn(record.getEnclosedElements()).stream()
++			.filter(c -> c.getAnnotationMirrors().stream()
++				.anyMatch(m -> m.getAnnotationType().toString().equals(TEXT_FORM)))
++			.toList();
++		if (marked.isEmpty()) {
++			return null;
++		}
++		hasError = true;
++		if (marked.size() > 1) {
++			error(marked.get(1), "only one @TextForm constructor per record");
++			return null;
++		}
++		ExecutableElement constructor = marked.getFirst();
++		List<? extends VariableElement> params = constructor.getParameters();
++		if (params.size() != components.size()) {
++			error(constructor, "@TextForm needs one String per component (" + components.size() + "), found " + params.size());
++			return null;
++		}
++		for (int i = 0; i < params.size(); i++) {
++			VariableElement param = params.get(i);
++			RecordComponentElement component = components.get(i);
++			if (!typeName(param.asType()).equals("java.lang.String")) {
++				error(param, "@TextForm parameter '" + param.getSimpleName() + "' must be a String");
++				return null;
++			}
++			if (!param.getSimpleName().contentEquals(component.getSimpleName())) {
++				error(param, "@TextForm parameter " + i + " is '" + param.getSimpleName() + "', the component is '"
++					+ component.getSimpleName() + "'");
++				return null;
++			}
++			if (!FROM_TEXT.containsKey(typeName(component.asType()))) {
++				error(component, "no text conversion for " + typeName(component.asType()) + "; supported: " + FROM_TEXT.keySet());
++				return null;
++			}
++		}
++		hasError = false;
++		return constructor;
++	}
++
++	private String parsedInterface(String pkg, String name, List<? extends RecordComponentElement> components, boolean text) {
++		String parsed = "Parsed" + name;
++		String args = names(components);
++		StringBuilder out = new StringBuilder();
++		out.append("package ").append(pkg).append(";\n\n")
++			.append("import jakarta.validation.ConstraintViolation;\n\n")
++			.append("import java.util.Set;\n\n")
++			.append("/**\n * GENERATED by validation-processor from {@link ").append(name).append("}: do not edit.\n")
++			.append(" * The result of {@link #parse}: the {@link ").append(name).append("} itself, or {@link Invalid} with every violation.\n */\n")
++			.append("@javax.annotation.processing.Generated(\"").append(getClass().getName()).append("\")\n")
++			.append("public sealed interface ").append(parsed).append(" permits ").append(name).append(", ").append(parsed).append(".Invalid {\n\n")
++			.append("    record Invalid(Set<ConstraintViolation<").append(name).append(">> violations) implements ").append(parsed).append(" {\n    }\n\n");
++		if (text) {
++			out.append("    /** For text input, e.g. a form field or a JSON string: the {@code @TextForm} constraints first, then those of the components. */\n")
++				.append("    static ").append(parsed).append(" parse(").append(params(components, true)).append(") {\n")
++				.append("        Set<ConstraintViolation<").append(name).append(">> violations = ").append(name).append("Constraints.validateText(").append(args).append(");\n")
++				.append("        return violations.isEmpty()\n")
++				.append("            ? parse(").append(converted(components)).append(")\n")
++				.append("            : new Invalid(violations);\n")
++				.append("    }\n\n");
++		}
++		out.append("    static ").append(parsed).append(" parse(").append(params(components, false)).append(") {\n")
++			.append("        Set<ConstraintViolation<").append(name).append(">> violations = ").append(name).append("Constraints.validate(").append(args).append(");\n")
++			.append("        return violations.isEmpty()\n")
++			.append("            ? new ").append(name).append("(").append(args).append(")\n")
++			.append("            : new Invalid(violations);\n")
++			.append("    }\n}\n");
++		return out.toString();
++	}
++
++	private String constraints(String pkg, String name, List<? extends RecordComponentElement> components, boolean text) {
++		String types = components.stream().map(c -> erasure(c.asType()) + ".class").collect(Collectors.joining(", "));
++		String textTypes = components.stream().map(c -> "String.class").collect(Collectors.joining(", "));
++		String args = names(components);
++		StringBuilder out = new StringBuilder();
++		out.append("package ").append(pkg).append(";\n\n")
++			.append("import jakarta.validation.ConstraintViolation;\n\n")
++			.append("import java.lang.reflect.Constructor;\n")
++			.append("import java.util.Set;\n\n")
++			.append("import static ").append(CONSTRUCTOR_VALIDATION).append(".declaredConstructor;\n")
++			.append("import static ").append(CONSTRUCTOR_VALIDATION).append(".validateParameters;\n\n")
++			.append("/** GENERATED by validation-processor from {@link ").append(name).append("}: do not edit. */\n")
++			.append("@javax.annotation.processing.Generated(\"").append(getClass().getName()).append("\")\n")
++			.append("final class ").append(name).append("Constraints {\n\n")
++			.append("    private static final Constructor<").append(name).append("> CANONICAL_CONSTRUCTOR = declaredConstructor(")
++			.append(name).append(".class, ").append(types).append(");\n");
++		if (text) {
++			out.append("    private static final Constructor<").append(name).append("> TEXT_CONSTRUCTOR = declaredConstructor(")
++				.append(name).append(".class, ").append(textTypes).append(");\n");
++		}
++		out.append("\n    private ").append(name).append("Constraints() {}\n\n")
++			.append("    /** For the compact constructor: throws {@link IllegalArgumentException} on a violation. */\n")
++			.append("    static void requireValid(").append(params(components, false)).append(") {\n")
++			.append("        Set<ConstraintViolation<").append(name).append(">> violations = validate(").append(args).append(");\n")
++			.append("        if (!violations.isEmpty()) {\n")
++			.append("            throw new IllegalArgumentException(violations.iterator().next().getMessage());\n")
++			.append("        }\n    }\n\n")
++			.append("    static Set<ConstraintViolation<").append(name).append(">> validate(").append(params(components, false)).append(") {\n")
++			.append("        return validateParameters(CANONICAL_CONSTRUCTOR, ").append(args).append(");\n    }\n");
++		if (text) {
++			out.append("\n    static Set<ConstraintViolation<").append(name).append(">> validateText(").append(params(components, true)).append(") {\n")
++				.append("        return validateParameters(TEXT_CONSTRUCTOR, ").append(args).append(");\n    }\n");
++		}
++		return out.append("}\n").toString();
++	}
++
++	private static String names(List<? extends RecordComponentElement> components) {
++		return components.stream().map(c -> c.getSimpleName().toString()).collect(Collectors.joining(", "));
++	}
++
++	private static String params(List<? extends RecordComponentElement> components, boolean text) {
++		return components.stream()
++			.map(c -> (text ? "String" : typeName(c.asType())) + " " + c.getSimpleName())
++			.collect(Collectors.joining(", "));
++	}
++
++	private static String converted(List<? extends RecordComponentElement> components) {
++		return IntStream.range(0, components.size())
++			.mapToObj(i -> FROM_TEXT.get(typeName(components.get(i).asType())).formatted(components.get(i).getSimpleName()))
++			.collect(Collectors.joining(", "));
++	}
++
++	private String erasure(TypeMirror type) {
++		return typeName(processingEnv.getTypeUtils().erasure(type));
++	}
++
++	/**
++	 * The type's name without its type-use annotations: {@code TypeMirror.toString()} gives
++	 * {@code @jakarta.validation.constraints.NotBlank java.lang.String} for a constrained component.
++	 */
++	private static String typeName(TypeMirror type) {
++		if (type.getKind().isPrimitive()) {
++			return type.getKind().name().toLowerCase(java.util.Locale.ROOT);
++		}
++		if (type instanceof javax.lang.model.type.DeclaredType declared) {
++			String raw = ((TypeElement) declared.asElement()).getQualifiedName().toString();
++			if (declared.getTypeArguments().isEmpty()) {
++				return raw;
++			}
++			return raw + declared.getTypeArguments().stream().map(DomainValueProcessor::typeName)
++				.collect(Collectors.joining(", ", "<", ">"));
++		}
++		return type.toString();
++	}
++
++	private void write(String pkg, String simpleName, String source, TypeElement origin) {
++		try (Writer writer = processingEnv.getFiler().createSourceFile(pkg + "." + simpleName, origin).openWriter()) {
++			writer.write(source);
++		} catch (IOException e) {
++			error(origin, "cannot write " + simpleName + ": " + e.getMessage());
++		}
++	}
++
++	private void error(Element element, String message) {
++		processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, message, element);
++	}
++}
+diff --git a/validation-processor/src/main/resources/META-INF/services/javax.annotation.processing.Processor b/validation-processor/src/main/resources/META-INF/services/javax.annotation.processing.Processor
+new file mode 100644
+index 0000000..96325cd
+--- /dev/null
++++ b/validation-processor/src/main/resources/META-INF/services/javax.annotation.processing.Processor
+@@ -0,0 +1 @@
++org.acme.shop.validation.processor.DomainValueProcessor

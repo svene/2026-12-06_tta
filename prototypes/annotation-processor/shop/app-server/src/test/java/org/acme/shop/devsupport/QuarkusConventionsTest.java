@@ -31,6 +31,8 @@ class QuarkusConventionsTest {
 	void every_module_is_a_bean_archive() throws IOException {
 		List<String> missing = modules().stream()
 			.filter(module -> !module.equals("app-server"))
+			// PROTOTYPE tta#59: a build-time module, never on the runtime class path
+			.filter(module -> !module.equals("validation-processor"))
 			.filter(module -> !Files.isRegularFile(ROOT.resolve(module).resolve("src/main/resources/META-INF/beans.xml")))
 			.toList();
 		assertTrue(missing.isEmpty(), "modules without src/main/resources/META-INF/beans.xml (Quarkus would not"

@@ -15,29 +15,29 @@ class ReservationTest {
 
     @Test
     void parse_returnsReservation_forValidInput() {
-        assertThat(Reservation.parse("guest", 3)).isEqualTo(new Reservation("guest", 3));
+        assertThat(ParsedReservation.parse("guest", 3)).isEqualTo(new Reservation("guest", 3));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
     void parse_returnsInvalid_forBlankName(String name) {
-        assertThat(messages(Reservation.parse(name, 3))).containsExactly("must not be blank");
+        assertThat(messages(ParsedReservation.parse(name, 3))).containsExactly("must not be blank");
     }
 
     @Test
     void parse_returnsInvalid_forNullName() {
-        assertThat(messages(Reservation.parse(null, 3))).containsExactly("must not be blank");
+        assertThat(messages(ParsedReservation.parse(null, 3))).containsExactly("must not be blank");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void parse_returnsInvalid_forPersonsNotPositive(int persons) {
-        assertThat(messages(Reservation.parse("guest", persons))).containsExactly("must be greater than 0");
+        assertThat(messages(ParsedReservation.parse("guest", persons))).containsExactly("must be greater than 0");
     }
 
     @Test
     void parse_reportsEveryViolation() {
-        assertThat(messages(Reservation.parse(" ", 0))).containsExactlyInAnyOrder("must not be blank", "must be greater than 0");
+        assertThat(messages(ParsedReservation.parse(" ", 0))).containsExactlyInAnyOrder("must not be blank", "must be greater than 0");
     }
 
     // --- parse(String, String): text input ---
@@ -45,33 +45,33 @@ class ReservationTest {
     @ParameterizedTest
     @ValueSource(strings = {"1", " 42 ", "+7"})
     void parseText_returnsReservation_forNumericPersons(String persons) {
-        assertThat(Reservation.parse("guest", persons)).isEqualTo(new Reservation("guest", Integer.parseInt(persons.trim())));
+        assertThat(ParsedReservation.parse("guest", persons)).isEqualTo(new Reservation("guest", Integer.parseInt(persons.trim())));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"abc", "1.5", "1 2", "1234567890"})
     void parseText_returnsInvalid_forNonNumericPersons(String persons) {
-        assertThat(messages(Reservation.parse("guest", persons))).containsExactly("must be a number");
+        assertThat(messages(ParsedReservation.parse("guest", persons))).containsExactly("must be a number");
     }
 
     @Test
     void parseText_returnsInvalid_forMissingPersons() {
-        assertThat(messages(Reservation.parse("guest", (String) null))).containsExactly("must not be blank");
+        assertThat(messages(ParsedReservation.parse("guest", (String) null))).containsExactly("must not be blank");
     }
 
     @Test
     void parseText_appliesTheIntConstraints_afterConversion() {
-        assertThat(messages(Reservation.parse("guest", "0"))).containsExactly("must be greater than 0");
+        assertThat(messages(ParsedReservation.parse("guest", "0"))).containsExactly("must be greater than 0");
     }
 
     @Test
     void parseText_reportsBlankNameAndNonNumericPersonsTogether() {
-        assertThat(messages(Reservation.parse("", "abc"))).containsExactlyInAnyOrder("must not be blank", "must be a number");
+        assertThat(messages(ParsedReservation.parse("", "abc"))).containsExactlyInAnyOrder("must not be blank", "must be a number");
     }
 
     @Test
     void violations_nameTheField() {
-        var invalid = (ParsedReservation.Invalid) Reservation.parse("guest", "abc");
+        var invalid = (ParsedReservation.Invalid) ParsedReservation.parse("guest", "abc");
         // Receivers report the last node of the path ("Reservation.persons") as the field.
         assertThat(invalid.violations()).extracting(v -> v.getPropertyPath().toString()).containsExactly("Reservation.persons");
     }

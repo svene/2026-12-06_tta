@@ -28,7 +28,7 @@ import java.util.Map;
 /**
  * Inbound adapter of the reservation slice: translates HTTP requests into calls on {@link ReservationHandler}.
  * A request is answered at once with a pending booking (202); it is decided later, so the client reads it again.
- * Untrusted input becomes a {@link Reservation} only through {@link Reservation#parse}; a violation is a 400 with
+ * Untrusted input becomes a {@link Reservation} only through {@link ParsedReservation#parse}; a violation is a 400 with
  * problem details of the type {@code invalid-input}, built by {@link ProblemResponse}, never an exception. No
  * {@code @Valid} here: the domain value owns its constraints. A table nobody sits at is a 409
  * {@code table-not-occupied}, an unknown table a 404.
@@ -51,7 +51,7 @@ public class ReservationReceiver {
         if (request == null) {
             return ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", List.of(new FieldViolation(List.of(), "must not be empty")));
         }
-        return switch (Reservation.parse(request.name(), request.persons())) {
+        return switch (ParsedReservation.parse(request.name(), request.persons())) {
             case Reservation reservation -> pending(reservationHandler.request(reservation));
             case ParsedReservation.Invalid invalid -> ProblemResponse.invalidInput(LOG, "RESERVATION_INVALID", FieldViolation.of(invalid.violations()));
         };
