@@ -44,3 +44,15 @@ Throwaway, never merged. It answers [Code generation: an annotation processor fo
 - **Debugging.** The generated code is plain Java in `core/target/generated-sources/annotations`, so stack traces and breakpoints point there, for example `ReservationConstraints.<clinit>` in the dev-mode 500. The record's Javadoc links to the generated types, and those exist only after a build.
 - **IDE: not tested.** IntelliJ was not opened. Open questions: does it run the processor from `annotationProcessorPaths` when that names a reactor module and not an installed jar, and does an edit regenerate on its own build or only on a Maven build? Until a build has run, `implements ParsedReservation` and every `ParsedReservation.parse` call show as errors.
 - **Native image: not tested,** blocked by [svene/2026-11-29_tta-scaffolder#71](https://github.com/svene/2026-11-29_tta-scaffolder/issues/71) as in tta#58. The generated code does the same reflection as the hand-written code (`getDeclaredConstructor` in a static initializer), so the processor adds nothing to register.
+
+## Addendum: dev mode runs the processor when app-server names it (tta#60)
+
+The finding "Quarkus dev mode does not run the processor" above was a setup mistake. Quarkus 3.40.2's `DevMojo` reads `annotationProcessorPaths` and `annotationProcessors` only from the compiler-plugin configuration of the module that `quarkus:dev` runs on (`app-server`), then applies them to the compilation of every module, `core` included ([quarkus#10833](https://github.com/quarkusio/quarkus/issues/10833)). The prototype named the processor only in `core/pom.xml`.
+
+Fix: `app-server/pom.xml` names the same `annotationProcessorPaths` (this commit). `quarkus:dev -X` logs `Found processor paths: [.../validation-processor/target/classes]`, so a reactor module resolves from its `target/classes`, and nothing needs installing.
+
+Repeated in dev mode, with live reload:
+- `@TextForm` parameter `persons` renamed to `guests`: the reload fails with the processor's compile error, `Reservation.java:30: error: @TextForm parameter 1 is 'guests', the component is 'persons'`, on Quarkus's error page. Reverting fixes it at once.
+- A new component (`@Positive int tables`): `ParsedReservation` and `ReservationConstraints` regenerate with three parameters. The first request is a 500, `NoSuchMethodError: ParsedReservation.parse(String, String)` in `ReservationReceiver`: dev mode recompiles only changed files, so the receiver in another module still calls the old signature. The hand-written `Order` does the same with a new component (`NoSuchMethodError: Order.parse(String, String)`), so this is dev mode, not the processor. With the receiver updated, the request answers `400` with `#/tables` "must be greater than 0".
+
+So dev mode is no longer a cost of the processor, provided the module that runs `quarkus:dev` names it.
