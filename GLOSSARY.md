@@ -174,6 +174,14 @@ _Avoid_: event topic (for this kind)
 
 ## Validation
 
+**Validation**:
+Checking that Untrusted input is fit to enter the core: that it can be read, has the right structure and satisfies the Domain constraints. Every project validates; Hand-written validation and parsing into a Domain value are two ways to do it. Business rules are decided after it and are not part of it.
+_Avoid_: validation for the domain layer alone (say Domain constraint or Parse)
+
+**Hand-written validation**:
+Validation written as code in the Receiver, one `if` and message per rule, that accepts or rejects the input but produces no Domain value. What a project has without the validation Technique.
+_Avoid_: basic validation, manual validation
+
 **Domain value**:
 A core type that exists only if its domain constraints hold. Untrusted input becomes one only by parsing.
 _Avoid_: validated object, entity (for this), DTO
