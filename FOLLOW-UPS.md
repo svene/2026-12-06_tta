@@ -13,7 +13,7 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#8](https://github.com/svene/2026-12-06_tta/issues/8): skill changes for svene/2026-11-17_ai-skills, batched: adapted once, after the Scaffolder work of several topics.
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
-- [svene/2026-11-29_tta-scaffolder#23](https://github.com/svene/2026-11-29_tta-scaffolder/issues/23): upgrade the generated projects to Quarkus 4; on 4.0.2 three JSON tests in `ReservationReceiverTest` fail, not investigated yet.
+- [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
 
 ## Open topics in this repo
 
