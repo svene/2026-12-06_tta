@@ -259,7 +259,7 @@ The key of a message a user may read, sent with its parameters instead of the te
 _Avoid_: error code, message key (for the wire), i18n key
 
 **Message catalog**:
-The texts of all Message codes in one language, served by the application to its pages. The browser looks up every message the user reads in it, its own form checks' included.
+The texts of all Message codes in one language, served by the application wherever its templates run. The browser, or the Front server when it renders the page, looks up every message the user reads in it, the browser's own form checks' included.
 _Avoid_: resource bundle, translation file, dictionary
 
 ## Tooling
