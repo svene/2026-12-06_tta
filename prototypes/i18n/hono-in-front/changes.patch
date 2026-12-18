@@ -1,0 +1,1377 @@
+diff --git a/app-server/src/test/java/org/acme/hif/feature/reservation/ReservationUiTest.java b/app-server/src/test/java/org/acme/hif/feature/reservation/ReservationUiTest.java
+index 68d3b38..2478cb3 100644
+--- a/app-server/src/test/java/org/acme/hif/feature/reservation/ReservationUiTest.java
++++ b/app-server/src/test/java/org/acme/hif/feature/reservation/ReservationUiTest.java
+@@ -19,6 +19,8 @@ import static io.restassured.RestAssured.given;
+ import static java.util.concurrent.TimeUnit.SECONDS;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.awaitility.Awaitility.await;
++import static org.hamcrest.Matchers.notNullValue;
++import static org.hamcrest.Matchers.nullValue;
+ import static org.hamcrest.Matchers.contains;
+ import static org.hamcrest.Matchers.equalTo;
+ import static org.hamcrest.Matchers.hasItem;
+@@ -116,7 +118,8 @@ class ReservationUiTest {
+ 			.body("route", equalTo("PendingBooking"))
+ 			.body("vm.id", equalTo((int) id))
+ 			.body("vm.state", equalTo("confirmed"))
+-			.body("vm.text", matchesPattern("Ada, 3 persons: table \\d")));
++			.body("vm.name", equalTo("Ada"))
++			.body("vm.table", notNullValue()));
+ 		given().when().get("/uiroute/PendingBookings")
+ 			.then().statusCode(200)
+ 			.body("route", equalTo("PendingBookings"))
+@@ -129,7 +132,7 @@ class ReservationUiTest {
+ 		await().atMost(10, SECONDS).untilAsserted(() -> given().when().get("/uiroute/PendingBooking?id=" + id)
+ 			.then().statusCode(200)
+ 			.body("vm.state", equalTo("declined"))
+-			.body("vm.text", equalTo("No table free for 7")));
++			.body("vm.persons", equalTo(7)));
+ 	}
+ 
+ 	@Test
+@@ -137,7 +140,7 @@ class ReservationUiTest {
+ 		Instant requestedAt = Instant.parse("2026-12-24T18:00:00Z");
+ 		Booking booking = new Booking(1, "Smith", 2, BookingStatus.PENDING, null, requestedAt, null, null);
+ 		assertThat(PendingBookingVM.of(booking, requestedAt.plusSeconds(3)))
+-			.isEqualTo(new PendingBookingVM(1, "waiting", "Waiting: Smith, 2 persons, waiting 3 s"));
++			.isEqualTo(new PendingBookingVM(1, "waiting", "Smith", 2, 3, null));
+ 	}
+ 
+ 	@Test
+@@ -156,7 +159,8 @@ class ReservationUiTest {
+ 			.then().statusCode(200)
+ 			.body("route", equalTo("OccupiedTables"))
+ 			.body("vm.items.number", hasItem(table))
+-			.body("vm.items.text", hasItem(matchesPattern("Table " + table + " \\(4 seats\\): Miller, 3 persons")));
++			.body("vm.items.find { it.number == %d }.seats".formatted(table), equalTo(4))
++			.body("vm.items.find { it.number == %d }.name".formatted(table), equalTo("Miller"));
+ 	}
+ 
+ 	@Test
+@@ -166,11 +170,11 @@ class ReservationUiTest {
+ 			.then().statusCode(200)
+ 			.body("route", equalTo("TablesPage"))
+ 			.body("vm.tables.number", contains(1, 2, 3, 4, 5))
+-			.body("vm.tables.text", hasItem("Table 5 (6 seats): free"))
+-			.body("vm.tables.text", hasItem(matchesPattern("Table " + table + " \\(2 seats\\): Lovelace, 1 person")))
+-			.body("vm.history.time", hasItem(matchesPattern("\\d\\d:\\d\\d:\\d\\d")))
+-			.body("vm.history.text", hasItem(matchesPattern(
+-				"Lovelace, 1 person: table " + table + " since \\d\\d:\\d\\d:\\d\\d")));
++			.body("vm.tables[4].seats", equalTo(6))
++			.body("vm.tables[4].name", nullValue())
++			.body("vm.tables.find { it.number == %d }.name".formatted(table), equalTo("Lovelace"))
++			.body("vm.history.find { it.name == 'Lovelace' }.status", equalTo("confirmed"))
++			.body("vm.history.find { it.name == 'Lovelace' }.decidedAt", notNullValue());
+ 	}
+ 
+ 	@Test
+diff --git a/e2e-playwright/tests/proto-i18n.spec.ts b/e2e-playwright/tests/proto-i18n.spec.ts
+new file mode 100644
+index 0000000..cda05a0
+--- /dev/null
++++ b/e2e-playwright/tests/proto-i18n.spec.ts
+@@ -0,0 +1,125 @@
++import {expect, test} from "@playwright/test";
++import {DECIDED} from "./restaurant";
++
++// PROTOTYPE (tta#62), throwaway: the language switcher and the Message catalogs on the Front server (Hono in front). Not part of the suite.
++
++test.describe("German browser", () => {
++	test.use({locale: "de-DE"});
++
++	test("renders German, sets <html lang>, title, menu and switcher", async ({page}) => {
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Tischreservierung"})).toBeVisible();
++		await expect(page.getByRole("link", {name: "Küche", exact: true})).toBeVisible();
++		await expect(page).toHaveTitle("Restaurant - hif");
++		await expect(page.locator("html")).toHaveAttribute("lang", "de");
++		const select = page.getByRole("combobox", {name: "Sprache"});
++		await expect(select).toHaveValue("de");
++		await expect(select.locator("option:checked")).toHaveText("Deutsch");
++		await expect(page.getByText("Keine Anfragen offen.")).toBeVisible();
++	});
++
++	test("the Front server renders German itself: no script needed, private and varying", async ({request}) => {
++		const r = await request.get("/restaurant", {headers: {"Accept-Language": "de-DE,de;q=0.9,en;q=0.8"}});
++		const body = await r.text();
++		console.log("headers:", r.headers()["vary"], "|", r.headers()["cache-control"]);
++		expect(body).toContain('<html lang="de">');
++		expect(body).toContain("<title>Restaurant - hif</title>");
++		expect(body).toContain("Tischreservierung");
++		expect(body).toContain(">Küche</a>");
++		expect(r.headers()["vary"]).toContain("Accept-Language");
++		expect(r.headers()["vary"]).toContain("Cookie");
++		expect(r.headers()["cache-control"]).toBe("private");
++		const fragment = await request.get("/tables", {headers: {"Accept-Language": "de", "HX-Request": "true"}});
++		expect(await fragment.text()).toMatch(/^<title>Tische - hif<\/title>/);
++	});
++
++	test("the browser's texts come in German", async ({page}) => {
++		await page.goto("/restaurant");
++		const messages = JSON.parse(await page.locator("#browser-messages").getAttribute("data-messages") ?? "{}");
++		console.log("browser messages:", messages);
++		expect(messages["common.error.server"]).toContain("Serverfehler");
++	});
++
++	test("boosted navigation stays German, the title follows", async ({page}) => {
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Tischreservierung"})).toBeVisible();
++		await page.getByRole("link", {name: "Tische", exact: true}).click();
++		await expect(page.getByRole("heading", {name: "Reservierungen"})).toBeVisible();
++		await expect(page).toHaveTitle("Tische - hif");
++		await page.getByRole("link", {name: "Küche", exact: true}).click();
++		await expect(page).toHaveTitle("Küche - hif");
++	});
++
++	test("plurals and server-sent data render German", async ({page}) => {
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Tischreservierung"})).toBeVisible();
++		const leave = page.getByRole("button", {name: "Gäste gehen"});
++		for (let left = await leave.count(); left > 0; left--) {
++			await leave.first().click();
++			await expect(leave).toHaveCount(left - 1);
++		}
++		await expect(page.getByText("Kein Tisch ist besetzt.")).toBeVisible();
++		const name = `Müller ${Date.now()}`;
++		await page.getByLabel("Name").fill(name);
++		await page.getByLabel("Personen").fill("1");
++		await page.getByRole("button", {name: "Tisch reservieren"}).click();
++		await expect(page.getByText(`Tisch 1 (2 Plätze): ${name}, 1 Person`)).toBeVisible({timeout: DECIDED});
++		await page.getByRole("link", {name: "Tische", exact: true}).click();
++		const row = page.locator("tr").filter({hasText: name});
++		await expect(row).toContainText(/Tisch 1 seit \d\d:\d\d:\d\d/);
++		console.log("history row (de-DE):", await row.innerText());
++	});
++});
++
++test.describe("Swiss German browser", () => {
++	test.use({locale: "de-CH"});
++
++	test("German text, Swiss region borrowed for formats", async ({page}) => {
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Tischreservierung"})).toBeVisible();
++		await expect(page.locator("html")).toHaveAttribute("lang", "de"); // the catalog's language; formats borrow CH
++	});
++});
++
++test.describe("English browser, French cookie", () => {
++	test.use({locale: "en-US"});
++
++	test("French where translated, English in the gaps", async ({page, context, baseURL}) => {
++		await context.addCookies([{name: "lang", value: "fr", url: baseURL!}]);
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Réservation de table"})).toBeVisible();
++		await expect(page.getByRole("button", {name: "Réserver une table"})).toBeVisible();
++		await expect(page.getByText("No requests waiting.")).toBeVisible(); // gap, filled from English
++		await expect(page.locator("html")).toHaveAttribute("lang", "fr");
++	});
++
++	test("the switcher writes the cookie and reloads", async ({page, context}) => {
++		await page.goto("/restaurant");
++		await expect(page.getByRole("heading", {name: "Table reservation"})).toBeVisible();
++		await Promise.all([page.waitForEvent("load"), page.getByRole("combobox", {name: "Language"}).selectOption("de")]);
++		await expect(page.getByRole("heading", {name: "Tischreservierung"})).toBeVisible();
++		const cookie = (await context.cookies()).find((c) => c.name === "lang");
++		console.log("cookie:", JSON.stringify(cookie));
++		expect(cookie?.value).toBe("de");
++		const options = await page.getByRole("combobox", {name: "Sprache"}).locator("option").allInnerTexts();
++		console.log("options:", options);
++	});
++});
++
++test.describe("time to first content", () => {
++	for (const locale of ["en-US", "de-DE"]) {
++		test.describe(locale, () => {
++			test.use({locale});
++			test(`first heading, ${locale}`, async ({page}) => {
++				const times: number[] = [];
++				for (let i = 0; i < 5; i++) {
++					const t0 = Date.now();
++					await page.goto("/restaurant");
++					await page.locator("h1").first().waitFor();
++					times.push(Date.now() - t0);
++				}
++				console.log(`${locale} ms:`, times.join(", "));
++			});
++		});
++	}
++});
+diff --git a/inbound-http-json-vm/package-lock.json b/inbound-http-json-vm/package-lock.json
+index f436fc7..c81cfb5 100644
+--- a/inbound-http-json-vm/package-lock.json
++++ b/inbound-http-json-vm/package-lock.json
+@@ -6,7 +6,8 @@
+     "": {
+       "name": "inbound-http-json-vm",
+       "dependencies": {
+-        "hono": "5.0.1"
++        "hono": "5.0.1",
++        "messageformat": "4.1.0"
+       },
+       "devDependencies": {
+         "esbuild": "0.28.2",
+@@ -846,6 +847,15 @@
+         "node": ">=22.12.0"
+       }
+     },
++    "node_modules/messageformat": {
++      "version": "4.1.0",
++      "resolved": "https://registry.npmjs.org/messageformat/-/messageformat-4.1.0.tgz",
++      "integrity": "sha512-ZLId0BYfsNhC6/MRwVFw1yTLgG9cbJwfTsjYSS2C59PdfJWVRsX7hthADvsXefBtTg2FKso0VAJmMJJOtnJ75w==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": "^20.19 || ^22.12 || >=24"
++      }
++    },
+     "node_modules/typescript": {
+       "version": "7.0.2",
+       "resolved": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+diff --git a/inbound-http-json-vm/package.json b/inbound-http-json-vm/package.json
+index 8edfd69..c34bff5 100644
+--- a/inbound-http-json-vm/package.json
++++ b/inbound-http-json-vm/package.json
+@@ -3,10 +3,12 @@
+   "private": true,
+   "type": "module",
+   "scripts": {
++    "pretypecheck": "node proto-i18n/stage1.mjs && node proto-i18n/message-codes.mjs",
+     "typecheck": "tsc --noEmit"
+   },
+   "dependencies": {
+-    "hono": "5.0.1"
++    "hono": "5.0.1",
++    "messageformat": "4.1.0"
+   },
+   "devDependencies": {
+     "esbuild": "0.28.2",
+diff --git a/inbound-http-json-vm/proto-i18n/catalogs.mjs b/inbound-http-json-vm/proto-i18n/catalogs.mjs
+new file mode 100644
+index 0000000..608d238
+--- /dev/null
++++ b/inbound-http-json-vm/proto-i18n/catalogs.mjs
+@@ -0,0 +1,30 @@
++// PROTOTYPE (#62): stage 2 of the catalog build (#75), shared by the esbuild plugin (bundle.mjs) and, for Hono in
++// front, by ui-hono. Merges per offered language: the project's JSON over stage 1's output (Hibernate Validator, and
++// the project's ValidationMessages*.properties in the real tta-i18n), over the base language, over English.
++import {existsSync, readdirSync, readFileSync} from "node:fs";
++
++const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
++
++/** Returns {tags, catalogs: {tag: messages}, warnings: [line], errors: [line], files: [watched]}. */
++export function mergeCatalogs({messagesDir = "src/main/messages", stage1Dir = "target/i18n"} = {}) {
++	const own = Object.fromEntries(readdirSync(messagesDir).filter((f) => f.endsWith(".json"))
++		.map((f) => [f.slice(0, -5), read(`${messagesDir}/${f}`)]));
++	const tags = [...new Set(["en", ...Object.keys(own)])];
++	const layer = (tag) => ({...read(`${stage1Dir}/${tag}.json`), ...(own[tag] ?? {})});
++	const english = layer("en");
++	const catalogs = {};
++	const warnings = [];
++	const errors = [];
++	for (const tag of tags) {
++		const base = tag.includes("-") ? tag.split("-")[0] : null;
++		const ownLayers = {...(base ? layer(base) : {}), ...layer(tag)};
++		catalogs[tag] = {...english, ...ownLayers};
++		for (const code of Object.keys(own[tag] ?? {})) {
++			if (!(code in english)) errors.push(`${messagesDir}/${tag}.json: ${code} is not in en.json (a typo?)`);
++		}
++		const gaps = Object.keys(english).filter((code) => !(code in ownLayers));
++		if (tag !== "en" && gaps.length) warnings.push(`i18n: ${tag} lacks ${gaps.length} message(s), English fills them: ${gaps.join(", ")}`);
++	}
++	const files = [...Object.keys(own).map((t) => `${messagesDir}/${t}.json`)];
++	return {tags, catalogs, warnings, errors, files};
++}
+diff --git a/inbound-http-json-vm/proto-i18n/message-codes.mjs b/inbound-http-json-vm/proto-i18n/message-codes.mjs
+new file mode 100644
+index 0000000..4d70bce
+--- /dev/null
++++ b/inbound-http-json-vm/proto-i18n/message-codes.mjs
+@@ -0,0 +1,24 @@
++// PROTOTYPE (#62): writes generated/types/message-codes.ts from en.json (#76): one entry per code with the types of
++// its parameters, taken from the MF2 annotations. A regex stands in for the MF2 parser here.
++import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
++
++const out = "src/main/java/org/acme/hif/cross/htmlrender/generated/types/message-codes.ts";
++const en = JSON.parse(readFileSync("src/main/messages/en.json", "utf8"));
++const typeOf = (fn) => ["number", "integer"].includes(fn) ? "number"
++	: ["datetime", "date", "time", "duration"].includes(fn) ? "string" : "string | number";
++
++const entries = Object.entries(en).map(([code, msg]) => {
++	const vars = new Map();
++	const locals = new Set([...msg.matchAll(/\.local\s+\$(\w+)/g)].map((m) => m[1]));
++	for (const m of msg.matchAll(/\{\s*\$(\w+)(?:\s+:([\w-]+))?/g)) {
++		if (locals.has(m[1])) continue;
++		const t = m[2] ? typeOf(m[2]) : null;
++		if (t || !vars.has(m[1])) vars.set(m[1], t ?? vars.get(m[1]) ?? "string | number");
++	}
++	const params = [...vars].map(([v, t]) => `${v}: ${t}`).join("; ");
++	return `\t${JSON.stringify(code)}: {${params}};`;
++});
++mkdirSync(out.replace(/\/[^/]+$/, ""), {recursive: true});
++writeFileSync(out, `// Generated from src/main/messages/en.json by proto-i18n/message-codes.mjs. Do not edit.\n`
++	+ `export type MessageParams = {\n${entries.join("\n")}\n};\n`
++	+ `export type MessageCode = keyof MessageParams;\n`);
+diff --git a/inbound-http-json-vm/proto-i18n/stage1.mjs b/inbound-http-json-vm/proto-i18n/stage1.mjs
+new file mode 100644
+index 0000000..5b2476f
+--- /dev/null
++++ b/inbound-http-json-vm/proto-i18n/stage1.mjs
+@@ -0,0 +1,53 @@
++// PROTOTYPE (#62): stands in for stage 1, the Java module tta-i18n (#75). Reads Hibernate Validator's
++// ValidationMessages*.properties from its jar and writes target/i18n/<tag>.json in MF2: {name} -> {$name}.
++// EL messages are left out here (the real one has a hand-written table); they are listed on stderr.
++import {execFileSync} from "node:child_process";
++import {mkdirSync, writeFileSync} from "node:fs";
++import {homedir} from "node:os";
++
++const jar = `${homedir()}/.m2/repository/org/hibernate/validator/hibernate-validator/9.1.5.Final/hibernate-validator-9.1.5.Final.jar`;
++const names = execFileSync("unzip", ["-Z1", jar], {encoding: "utf8"}).split("\n")
++	.filter((n) => /^org\/hibernate\/validator\/ValidationMessages(_\w+)?\.properties$/.test(n));
++
++function parseProperties(text) {
++	const out = {};
++	const lines = text.replace(/\\\r?\n\s*/g, "").split(/\r?\n/);
++	for (const line of lines) {
++		if (/^\s*([#!]|$)/.test(line)) continue;
++		const m = /^\s*([^=:\s]+)\s*[=:]?\s*(.*)$/.exec(line);
++		if (!m) continue;
++		out[m[1]] = m[2].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
++			.replace(/\\(.)/g, "$1");
++	}
++	return out;
++}
++
++const escapeText = (s) => s.replace(/[\\{}]/g, (c) => "\\" + c);
++function toMf2(msg) {
++	if (msg.includes("${")) return null;
++	let out = "";
++	let last = 0;
++	for (const m of msg.matchAll(/\{([A-Za-z]\w*)\}/g)) {
++		out += escapeText(msg.slice(last, m.index)) + `{$${m[1]}}`;
++		last = m.index + m[0].length;
++	}
++	return out + escapeText(msg.slice(last));
++}
++
++mkdirSync("target/i18n", {recursive: true});
++const skipped = [];
++const written = {};
++// The root file first: Hibernate Validator ships an empty _en next to it, which must add to it, not replace it.
++names.sort((a, b) => a.length - b.length);
++for (const name of names) {
++	const suffix = /ValidationMessages(?:_(\w+))?\.properties/.exec(name)[1];
++	const tag = suffix ? suffix.replace("_", "-") : "en";
++	const props = parseProperties(execFileSync("unzip", ["-p", jar, name], {encoding: "utf8"}));
++	const catalog = written[tag] ??= {};
++	for (const [code, msg] of Object.entries(props)) {
++		const mf2 = toMf2(msg);
++		if (mf2 === null) skipped.push(`${tag} ${code}`); else catalog[code] = mf2;
++	}
++	writeFileSync(`target/i18n/${tag}.json`, JSON.stringify(catalog, null, 1));
++}
++console.error(`stage1 (prototype): ${names.length} bundles, EL left out: ${skipped.length}`);
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/app/UiPage.java b/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/app/UiPage.java
+index 2dbbb51..3834651 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/app/UiPage.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/app/UiPage.java
+@@ -25,9 +25,9 @@ import java.util.List;
+  * share a path.
+  */
+ public enum UiPage implements UiPageDefinition {
+-    Restaurant("/restaurant", "Restaurant", PageRoute.of(UiRouteName.RestaurantPage)),
+-    Tables("/tables", "Tables", PageRoute.of(UiRouteName.TablesPage)),
+-    Kitchen("/kitchen", "Kitchen", PageRoute.of(UiRouteName.KitchenPage)),
++    Restaurant("/restaurant", "reservation.restaurant.title", PageRoute.of(UiRouteName.RestaurantPage)),
++    Tables("/tables", "reservation.tables.title", PageRoute.of(UiRouteName.TablesPage)),
++    Kitchen("/kitchen", "order.kitchen.title", PageRoute.of(UiRouteName.KitchenPage)),
+     ;
+ 
+     private final String path;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/infra/i18n.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/infra/i18n.ts
+new file mode 100644
+index 0000000..f50dd9f
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/infra/i18n.ts
+@@ -0,0 +1,101 @@
++import {MessageFormat} from "messageformat";
++import {DraftFunctions} from "messageformat/functions";
++import type {MessageCode, MessageParams} from "../generated/types/message-codes";
++
++/*
++ * PROTOTYPE (#62): the User's language and its Message catalog on the Front server (Hono in front; #69, #72-#76).
++ * Same API as the browser's i18n.ts, so the templates are the same for both UIs. The catalogs are read once at startup
++ * (useCatalogs); the language is the request's, kept by Hono's contextStorage in the Front server, which hands over
++ * the getter (useCatalogs). Not imported here: this module resolves its own copy of hono, whose contextStorage would
++ * be a different AsyncLocalStorage from the Front server's.
++ */
++
++/** The request's language: the catalog's tag, and the tag for formats (with a region borrowed from Accept-Language). */
++export type RequestLanguage = {language: string; formatTag: string};
++let requestLanguage: () => RequestLanguage | undefined = () => undefined;
++let catalogs: Record<string, Record<string, string>> = {};
++export let offered: readonly string[] = [];
++
++/** Startup: every catalog, complete (English fills the gaps, done by the build). English must be among them. */
++export function useCatalogs(all: Record<string, Record<string, string>>, language: () => RequestLanguage | undefined): void {
++	requestLanguage = language;
++	if (!all.en) throw new Error("i18n: no English catalog");
++	catalogs = all;
++	offered = Object.keys(all);
++	compiled.clear();
++}
++
++/** The offered tag for `tag`: itself, else its base language. */
++function match(tag: string): string | undefined {
++	if (offered.includes(tag)) return tag;
++	const base = tag.split("-")[0];
++	return offered.includes(base) ? base : undefined;
++}
++
++/** Accept-Language's tags, by q, highest first. */
++function accepted(header: string | undefined): string[] {
++	return (header ?? "").split(",")
++		.map((part, i) => {
++			const [tag, ...rest] = part.trim().split(";");
++			const q = Number(/q=([\d.]+)/.exec(rest.join(";"))?.[1] ?? 1);
++			return {tag: tag.trim(), q, i};
++		})
++		.filter((e) => e.tag !== "" && e.tag !== "*" && e.q > 0)
++		.sort((a, b) => b.q - a.q || a.i - b.i)
++		.map((e) => e.tag);
++}
++
++/** The Language setting (cookie) if it has a catalog, else the first accepted language that has one, else English. */
++export function negotiate(cookie: string | undefined, acceptLanguage: string | undefined): RequestLanguage {
++	const browser = accepted(acceptLanguage);
++	const language = (cookie && match(cookie)) || browser.map(match).find(Boolean) || "en";
++	const formatTag = language.includes("-") ? language
++		: browser.find((tag) => tag.split("-")[0] === language && tag.includes("-")) ?? language;
++	return {language, formatTag};
++}
++
++/** The request's language; English outside a request (a unit test of a template). */
++export function current(): RequestLanguage {
++	return requestLanguage() ?? {language: "en", formatTag: "en"};
++}
++
++type Compiled = {format(params: Record<string, unknown>, onError: (error: unknown) => void): string};
++/** Compiled per format tag and code: shared by all requests. */
++const compiled = new Map<string, Compiled>();
++
++function format(lang: RequestLanguage, code: string, source: string, params: Record<string, unknown>): string {
++	const tag = lang.language === "en" ? "en" : lang.formatTag;
++	const key = `${tag}\u0000${code}`;
++	let mf = compiled.get(key);
++	if (!mf) {
++		mf = new MessageFormat(tag, source, {functions: DraftFunctions, bidiIsolation: "none"});
++		compiled.set(key, mf);
++	}
++	return mf.format(params, (error) => console.warn(`i18n: ${code}: ${(error as Error).message}`));
++}
++
++/** The text of `code` in the request's language. */
++export function t<C extends MessageCode>(code: C, ...params: {} extends MessageParams[C] ? [] : [MessageParams[C]]): string {
++	const lang = current();
++	return format(lang, code, catalogs[lang.language][code], (params[0] ?? {}) as Record<string, unknown>);
++}
++
++/** Untyped: a code from the server (a Problem type's, a violation's). Missing: the server's English, else the code. */
++export function translate(code: string, params: Record<string, unknown> = {}, englishText?: string): string {
++	const lang = current();
++	const source = catalogs[lang.language]?.[code];
++	if (source === undefined) return englishText ?? code;
++	return format(lang, code, source, params);
++}
++
++export const formatNumber = (n: number, options?: Intl.NumberFormatOptions): string =>
++	new Intl.NumberFormat(current().formatTag, options).format(n);
++
++export const formatDate = (iso: string, options?: Intl.DateTimeFormatOptions): string =>
++	new Intl.DateTimeFormat(current().formatTag, options).format(new Date(iso));
++
++/** The MF2 source of `code` in the request's language: for the few texts the browser formats itself. */
++export const source = (code: MessageCode): string => catalogs[current().language][code];
++
++/** The language's own name for itself: "Deutsch", "français". */
++export const languageName = (tag: string): string => new Intl.DisplayNames([tag], {type: "language"}).of(tag) ?? tag;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingRowVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingRowVM.java
+index d7e1136..e6deb98 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingRowVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingRowVM.java
+@@ -2,19 +2,22 @@ package org.acme.hif.feature.reservation;
+ 
+ import io.quarkus.runtime.annotations.RegisterForReflection;
+ 
+-/** One request in the reservation history: when it came, and what became of it. */
++import java.time.Instant;
++
++/**
++ * One request in the reservation history. PROTOTYPE (#62): data, no text; times are ISO 8601 instants, formatted in
++ * the browser.
++ */
+ @RegisterForReflection
+-public record BookingRowVM(String time, String text) {
++public record BookingRowVM(String requestedAt, String status, String name, int persons, Integer table,
++		String decidedAt, String endedAt) {
+ 
+ 	static BookingRowVM of(Booking booking) {
+-		String guests = BookingTexts.guests(booking.name(), booking.persons());
+-		String text = switch (booking.status()) {
+-			case PENDING -> guests + ": waiting";
+-			case CONFIRMED -> guests + ": table " + booking.table() + " since " + BookingTexts.time(booking.decidedAt());
+-			case DECLINED -> guests + ": declined at " + BookingTexts.time(booking.decidedAt()) + ", no table free";
+-			case ENDED -> guests + ": table " + booking.table() + ", " + BookingTexts.time(booking.decidedAt())
+-				+ " to " + BookingTexts.time(booking.endedAt());
+-		};
+-		return new BookingRowVM(BookingTexts.time(booking.requestedAt()), text);
++		return new BookingRowVM(iso(booking.requestedAt()), booking.status().name().toLowerCase(), booking.name(),
++			booking.persons(), booking.table(), iso(booking.decidedAt()), iso(booking.endedAt()));
++	}
++
++	private static String iso(Instant instant) {
++		return instant == null ? null : instant.toString();
+ 	}
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingTexts.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingTexts.java
+deleted file mode 100644
+index eff996e..0000000
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/BookingTexts.java
++++ /dev/null
+@@ -1,46 +0,0 @@
+-package org.acme.hif.feature.reservation;
+-
+-import org.acme.hif.cross.table.Table;
+-import org.acme.hif.cross.table.TableState;
+-
+-import java.time.Instant;
+-import java.time.ZoneId;
+-import java.time.format.DateTimeFormatter;
+-
+-/** The texts the reservation views show for guests, tables and times, in one place. */
+-final class BookingTexts {
+-
+-	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
+-
+-	private BookingTexts() {
+-	}
+-
+-	/** "1 person", "3 persons". */
+-	static String persons(int persons) {
+-		return persons == 1 ? "1 person" : persons + " persons";
+-	}
+-
+-	/** "Smith, 2 persons". */
+-	static String guests(String name, int persons) {
+-		return name + ", " + persons(persons);
+-	}
+-
+-	/** "Table 3 (4 seats): Miller, 3 persons", or "Table 1 (2 seats): free". */
+-	static String table(TableState state) {
+-		return table(state.table()) + (state.occupied() ? guests(state.guest(), state.persons()) : "free");
+-	}
+-
+-	/** "Table 3 (4 seats): Miller, 3 persons". */
+-	static String table(Table table, Booking booking) {
+-		return table(table) + guests(booking.name(), booking.persons());
+-	}
+-
+-	private static String table(Table table) {
+-		return "Table " + table.number() + " (" + table.seats() + " seats): ";
+-	}
+-
+-	/** The time of day, "19:04:12". */
+-	static String time(Instant instant) {
+-		return TIME.format(instant);
+-	}
+-}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTableVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTableVM.java
+index a2c8c94..e3a0b82 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTableVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTableVM.java
+@@ -2,10 +2,7 @@ package org.acme.hif.feature.reservation;
+ 
+ import io.quarkus.runtime.annotations.RegisterForReflection;
+ 
+-/**
+- * One occupied table: its number, the id of the booking that sits there, and what the row shows, "Table 3 (4 seats):
+- * Miller, 3 persons".
+- */
++/** One occupied table. PROTOTYPE (#62): data, no text; the template words "Table 3 (4 seats): Miller, 3 persons". */
+ @RegisterForReflection
+-public record OccupiedTableVM(int number, long booking, String text) {
++public record OccupiedTableVM(int number, long booking, int seats, String name, int persons) {
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTablesVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTablesVM.java
+index 6ff3921..ffdd47c 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTablesVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/OccupiedTablesVM.java
+@@ -14,8 +14,7 @@ public record OccupiedTablesVM(List<OccupiedTableVM> items) {
+ 		return new OccupiedTablesVM(bookings.stream()
+ 			.filter(booking -> booking.status() == BookingStatus.CONFIRMED)
+ 			.sorted(Comparator.comparing(Booking::table))
+-			.map(booking -> new OccupiedTableVM(booking.table(), booking.id(),
+-				BookingTexts.table(tables.get(booking.table() - 1).table(), booking)))
++			.map(booking -> new OccupiedTableVM(booking.table(), booking.id(), tables.get(booking.table() - 1).table().seats(), booking.name(), booking.persons()))
+ 			.toList());
+ 	}
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/PendingBookingVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/PendingBookingVM.java
+index 0e5fe8c..ea092ba 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/PendingBookingVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/PendingBookingVM.java
+@@ -7,20 +7,18 @@ import java.time.Instant;
+ 
+ /**
+  * View model of the PendingBooking route: one request and its {@code state}, {@code waiting}, {@code confirmed} or
+- * {@code declined}. While waiting the row re-fetches itself; once decided it stops: a confirmed request re-fetches the
+- * occupied tables, a declined one shows why. {@code text} is what the row shows.
++ * {@code declined}. PROTOTYPE (#62): data, no text; the template words it in the User's language.
+  */
+ @RegisterForReflection
+-public record PendingBookingVM(long id, String state, String text) {
++public record PendingBookingVM(long id, String state, String name, int persons, long waitingSeconds, Integer table) {
+ 
+ 	public static PendingBookingVM of(Booking booking, Instant now) {
+-		return switch (booking.status()) {
+-			case PENDING -> new PendingBookingVM(booking.id(), "waiting", "Waiting: "
+-				+ BookingTexts.guests(booking.name(), booking.persons()) + ", waiting "
+-				+ Duration.between(booking.requestedAt(), now).toSeconds() + " s");
+-			case CONFIRMED, ENDED -> new PendingBookingVM(booking.id(), "confirmed",
+-				BookingTexts.guests(booking.name(), booking.persons()) + ": table " + booking.table());
+-			case DECLINED -> new PendingBookingVM(booking.id(), "declined", "No table free for " + booking.persons());
++		String state = switch (booking.status()) {
++			case PENDING -> "waiting";
++			case CONFIRMED, ENDED -> "confirmed";
++			case DECLINED -> "declined";
+ 		};
++		return new PendingBookingVM(booking.id(), state, booking.name(), booking.persons(),
++			Duration.between(booking.requestedAt(), now).toSeconds(), booking.table());
+ 	}
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TableRowVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TableRowVM.java
+index 0385dd7..bd6d7cd 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TableRowVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TableRowVM.java
+@@ -2,7 +2,7 @@ package org.acme.hif.feature.reservation;
+ 
+ import io.quarkus.runtime.annotations.RegisterForReflection;
+ 
+-/** One table: its number and what the row shows, "Table 1 (2 seats): free" or who sits there. */
++/** One table. PROTOTYPE (#62): data, no text; {@code name} is null while the table is free. */
+ @RegisterForReflection
+-public record TableRowVM(int number, String text) {
++public record TableRowVM(int number, int seats, String name, int persons) {
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TablesPageVM.java b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TablesPageVM.java
+index 5e11bc4..fe9bb0d 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TablesPageVM.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/TablesPageVM.java
+@@ -11,7 +11,7 @@ public record TablesPageVM(List<TableRowVM> tables, List<BookingRowVM> history)
+ 
+ 	static TablesPageVM of(List<TableState> tables, List<Booking> bookings) {
+ 		return new TablesPageVM(
+-			tables.stream().map(state -> new TableRowVM(state.table().number(), BookingTexts.table(state))).toList(),
++			tables.stream().map(state -> new TableRowVM(state.table().number(), state.table().seats(), state.occupied() ? state.guest() : null, state.persons())).toList(),
+ 			bookings.stream().map(BookingRowVM::of).toList());
+ 	}
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/occupied-tables.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/occupied-tables.ts
+index 95b079a..94d3dfd 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/occupied-tables.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/occupied-tables.ts
+@@ -1,4 +1,5 @@
+ import {html} from "hono/html";
++import {t} from "../../cross/htmlrender/infra/i18n";
+ import {OccupiedTablesVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ import {eventName, nameIdUrl, nameUrl, reservationApi} from "../../cross/htmlrender/app/api";
+@@ -28,7 +29,7 @@ export const OccupiedTables = (vm: OccupiedTablesVM): HtmlResult => html`
+ 				<div id="table-${table.number}" class="box">
+ 					<div class="columns">
+ 						<div class="column is-one-third">
+-							<p class="has-text-weight-semibold">${table.text}</p>
++							<p class="has-text-weight-semibold">${t("reservation.table.row", {number: table.number, seats: table.seats, guests: t("reservation.guests", {name: table.name, persons: table.persons})})}</p>
+ 						</div>
+ 						<div class="column">
+ 							<div id="orders-of-booking-${table.booking}" hx-morph-skip-children>
+@@ -36,12 +37,12 @@ export const OccupiedTables = (vm: OccupiedTablesVM): HtmlResult => html`
+ 							</div>
+ 							<form hx-post="${reservationApi.leave(table.number)}" hx-swap="none">
+ 								<p class="help is-danger" data-form-problems></p>
+-								<button type="submit" class="button is-light">Guests leave</button>
++								<button type="submit" class="button is-light">${t("reservation.occupied.leave")}</button>
+ 							</form>
+ 						</div>
+ 					</div>
+ 				</div>
+ 			`)
+-			: html`<p class="has-text-grey">No table is occupied.</p>`}
++			: html`<p class="has-text-grey">${t("reservation.occupied.empty")}</p>`}
+ 	</div>
+ `;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-booking.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-booking.ts
+index 97f5993..0770ff4 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-booking.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-booking.ts
+@@ -1,4 +1,5 @@
+ import {html} from "hono/html";
++import {t} from "../../cross/htmlrender/infra/i18n";
+ import {PendingBookingVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ import {eventName, nameIdUrl, nameUrl} from "../../cross/htmlrender/app/api";
+@@ -24,7 +25,7 @@ export const PendingBooking = (vm: PendingBookingVM): HtmlResult => {
+ 					hx-trigger="every 2s, ${eventName("ReservationConfirmed")}[detail.id=='${vm.id}'] from:body"
+ 					hx-swap="outerMorph"
+ 					hx-sync="this:queue last"
+-				>${vm.text}</p>
++				>${t("reservation.pending.waiting", {guests: t("reservation.guests", {name: vm.name, persons: vm.persons}), seconds: vm.waitingSeconds})}</p>
+ 			`;
+ 		case "confirmed":
+ 			return html`
+@@ -40,7 +41,7 @@ export const PendingBooking = (vm: PendingBookingVM): HtmlResult => {
+ 			`;
+ 		default:
+ 			return html`
+-				<p id="pending-booking-${vm.id}" class="notification is-warning" data-booking-state="declined">${vm.text}</p>
++				<p id="pending-booking-${vm.id}" class="notification is-warning" data-booking-state="declined">${t("reservation.pending.declined", {persons: vm.persons})}</p>
+ 			`;
+ 	}
+ };
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-bookings.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-bookings.ts
+index 871005c..073e476 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-bookings.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/pending-bookings.ts
+@@ -1,4 +1,5 @@
+ import {html} from "hono/html";
++import {t} from "../../cross/htmlrender/infra/i18n";
+ import {PendingBookingsVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ import {eventName, nameUrl} from "../../cross/htmlrender/app/api";
+@@ -23,6 +24,6 @@ export const PendingBookings = (vm: PendingBookingsVM): HtmlResult => html`
+ 	>
+ 		${vm.items.length
+ 			? vm.items.map((item) => PendingBooking(item))
+-			: html`<p class="has-text-grey">No requests waiting.</p>`}
++			: html`<p class="has-text-grey">${t("reservation.pending.empty")}</p>`}
+ 	</div>
+ `;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/reservation-form.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/reservation-form.ts
+index 440257b..b018317 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/reservation-form.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/reservation-form.ts
+@@ -1,4 +1,5 @@
+ import {html} from "hono/html";
++import {t} from "../../cross/htmlrender/infra/i18n";
+ import {ReservationFormVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ import {attrs} from "../../cross/htmlrender/infra/attrs";
+@@ -22,13 +23,13 @@ export const ReservationForm = (vm: ReservationFormVM): HtmlResult => html`
+ 	>
+ 		<form hx-post="${reservationApi.request()}" hx-swap="none">
+ 			<div class="field">
+-				<label class="label" for="reservation-name">Name</label>
++				<label class="label" for="reservation-name">${t("reservation.form.name")}</label>
+ 				<div class="control">
+ 					<input id="reservation-name" class="input" name="name" ${attrs(vm.constraints.name)}>
+ 				</div>
+ 			</div>
+ 			<div class="field">
+-				<label class="label" for="reservation-persons">Persons</label>
++				<label class="label" for="reservation-persons">${t("reservation.form.persons")}</label>
+ 				<div class="control">
+ 					<input id="reservation-persons" class="input" name="persons" ${attrs(vm.constraints.persons)}>
+ 				</div>
+@@ -36,7 +37,7 @@ export const ReservationForm = (vm: ReservationFormVM): HtmlResult => html`
+ 			<p class="help is-danger" data-form-problems></p>
+ 			<div class="field">
+ 				<div class="control">
+-					<button type="submit" class="button is-primary">Reserve table</button>
++					<button type="submit" class="button is-primary">${t("reservation.form.submit")}</button>
+ 				</div>
+ 			</div>
+ 		</form>
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/restaurant-page.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/restaurant-page.ts
+index 65430d6..136395c 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/restaurant-page.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/restaurant-page.ts
+@@ -1,4 +1,5 @@
+ import {html} from "hono/html";
++import {t} from "../../cross/htmlrender/infra/i18n";
+ import {RestaurantPageVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ import {ReservationForm} from "./reservation-form";
+@@ -10,12 +11,12 @@ import {OccupiedTables} from "./occupied-tables";
+  * each with its orders.
+  */
+ export const RestaurantPage = (vm: RestaurantPageVM): HtmlResult => html`
+-	<h1 class="title">Restaurant</h1>
+-	<h2 class="subtitle">Table reservation</h2>
++	<h1 class="title">${t("reservation.restaurant.title")}</h1>
++	<h2 class="subtitle">${t("reservation.restaurant.subtitle")}</h2>
+ 	<div class="columns">
+ 		<div class="column is-half">${ReservationForm(vm.form)}</div>
+ 		<div class="column is-half">${PendingBookings(vm.pending)}</div>
+ 	</div>
+-	<h2 class="title is-4">Occupied tables</h2>
++	<h2 class="title is-4">${t("reservation.occupied.heading")}</h2>
+ 	${OccupiedTables(vm.occupied)}
+ `;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/tables-page.ts b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/tables-page.ts
+index 0b01bcc..fa326a4 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/tables-page.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/hif/feature/reservation/tables-page.ts
+@@ -1,29 +1,47 @@
+ import {html} from "hono/html";
+-import {TablesPageVM} from "../../cross/htmlrender/generated/types/vm-types";
++import {formatDate, t} from "../../cross/htmlrender/infra/i18n";
++import {BookingRowVM, TableRowVM, TablesPageVM} from "../../cross/htmlrender/generated/types/vm-types";
+ import {HtmlResult} from "../../cross/htmlrender/infra/route-types";
+ 
+ /** The TablesPage route: the five tables with who sits there, and every reservation request with what became of it. */
+ export const TablesPage = (vm: TablesPageVM): HtmlResult => html`
+-	<h1 class="title">Tables</h1>
++	<h1 class="title">${t("reservation.tables.title")}</h1>
+ 	<div class="columns">
+ 		<div class="column is-half">
+-			<h2 class="title is-4">Tables</h2>
++			<h2 class="title is-4">${t("reservation.tables.title")}</h2>
+ 			<ul id="tables" class="box">
+-				${vm.tables.map((table) => html`<li id="tables-row-${table.number}">${table.text}</li>`)}
++				${vm.tables.map((table) => html`<li id="tables-row-${table.number}">${tableRow(table)}</li>`)}
+ 			</ul>
+ 		</div>
+ 		<div class="column is-half">
+-			<h2 class="title is-4">Reservations</h2>
++			<h2 class="title is-4">${t("reservation.history.heading")}</h2>
+ 			${vm.history.length
+ 				? html`
+ 					<table id="reservation-history" class="table is-fullwidth is-striped">
+-						<thead><tr><th>Requested</th><th>Reservation</th></tr></thead>
++						<thead><tr><th>${t("reservation.history.requested")}</th><th>${t("reservation.history.reservation")}</th></tr></thead>
+ 						<tbody>
+-							${vm.history.map((row) => html`<tr><td>${row.time}</td><td>${row.text}</td></tr>`)}
++							${vm.history.map((row) => html`<tr><td>${formatDate(row.requestedAt, {timeStyle: "medium"})}</td><td>${historyRow(row)}</td></tr>`)}
+ 						</tbody>
+ 					</table>
+ 				`
+-				: html`<p class="has-text-grey">No reservations yet.</p>`}
++				: html`<p class="has-text-grey">${t("reservation.history.empty")}</p>`}
+ 		</div>
+ 	</div>
+ `;
++
++const tableRow = (table: TableRowVM): string => t("reservation.table.row", {
++	number: table.number,
++	seats: table.seats,
++	guests: table.name == null ? t("reservation.table.free") : t("reservation.guests", {name: table.name, persons: table.persons}),
++});
++
++/** What became of a request. PROTOTYPE (#62): worded here, from data; it was BookingRowVM.text. */
++const historyRow = (row: BookingRowVM): string => {
++	const guests = t("reservation.guests", {name: row.name, persons: row.persons});
++	switch (row.status) {
++		case "pending": return t("reservation.history.pending", {guests});
++		case "confirmed": return t("reservation.history.confirmed", {guests, table: row.table!, decidedAt: row.decidedAt!});
++		case "declined": return t("reservation.history.declined", {guests, decidedAt: row.decidedAt!});
++		default: return t("reservation.history.ended", {guests, table: row.table!, decidedAt: row.decidedAt!, endedAt: row.endedAt!});
++	}
++};
+diff --git a/inbound-http-json-vm/src/main/messages/de.json b/inbound-http-json-vm/src/main/messages/de.json
+new file mode 100644
+index 0000000..4e11e41
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/messages/de.json
+@@ -0,0 +1,38 @@
++{
++  "app.name": "hif",
++  "app.title": "{$page} - {$app}",
++  "app.language": "Sprache",
++  "common.error.server": "Serverfehler ({$status :integer}). Bitte versuchen Sie es noch einmal.",
++  "common.error.request": "Anfrage fehlgeschlagen ({$status :integer}). Bitte versuchen Sie es noch einmal.",
++  "common.error.unexpected": "Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.",
++  "common.error.forbidden": "Das dürfen Sie nicht.",
++  "common.error.outdated": "Eine neue Version ist verfügbar. Bitte laden Sie die Seite neu.",
++  "common.error.pageUnavailable": "Diese Seite ist nicht verfügbar. Bitte neu laden.",
++  "common.error.answered": "Der Server antwortete {$status :integer}.",
++  "common.error.render": "Die Seite konnte nicht dargestellt werden.",
++  "common.error.unreachable": "Der Anwendungsserver ist nicht erreichbar.",
++  "reservation.restaurant.title": "Restaurant",
++  "reservation.restaurant.subtitle": "Tischreservierung",
++  "reservation.tables.title": "Tische",
++  "order.kitchen.title": "Küche",
++  "reservation.form.name": "Name",
++  "reservation.form.persons": "Personen",
++  "reservation.form.submit": "Tisch reservieren",
++  "reservation.guests": ".input {$persons :integer}\n.match $persons\none {{{$name}, {$persons} Person}}\n* {{{$name}, {$persons} Personen}}",
++  "reservation.pending.empty": "Keine Anfragen offen.",
++  "reservation.pending.waiting": "Wartet: {$guests}, seit {$seconds :integer} s",
++  "reservation.pending.declined": "Kein Tisch frei für {$persons :integer}",
++  "reservation.occupied.heading": "Besetzte Tische",
++  "reservation.occupied.empty": "Kein Tisch ist besetzt.",
++  "reservation.occupied.leave": "Gäste gehen",
++  "reservation.table.row": "Tisch {$number :integer} ({$seats :integer} Plätze): {$guests}",
++  "reservation.table.free": "frei",
++  "reservation.history.heading": "Reservierungen",
++  "reservation.history.requested": "Angefragt",
++  "reservation.history.reservation": "Reservierung",
++  "reservation.history.empty": "Noch keine Reservierungen.",
++  "reservation.history.pending": "{$guests}: wartet",
++  "reservation.history.confirmed": "{$guests}: Tisch {$table :integer} seit {$decidedAt :time precision=second}",
++  "reservation.history.declined": "{$guests}: abgelehnt um {$decidedAt :time precision=second}, kein Tisch frei",
++  "reservation.history.ended": "{$guests}: Tisch {$table :integer}, {$decidedAt :time precision=second} bis {$endedAt :time precision=second}"
++}
+diff --git a/inbound-http-json-vm/src/main/messages/en.json b/inbound-http-json-vm/src/main/messages/en.json
+new file mode 100644
+index 0000000..6effd1a
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/messages/en.json
+@@ -0,0 +1,38 @@
++{
++  "app.name": "hif",
++  "app.title": "{$page} - {$app}",
++  "app.language": "Language",
++  "common.error.server": "Server error ({$status :integer}). Please try again.",
++  "common.error.request": "Request failed ({$status :integer}). Please try again.",
++  "common.error.unexpected": "Something went wrong. Please try again.",
++  "common.error.forbidden": "You are not allowed to do this.",
++  "common.error.outdated": "A new version is available. Please reload the page.",
++  "common.error.pageUnavailable": "This page is not available. Please reload.",
++  "common.error.answered": "The server answered {$status :integer}.",
++  "common.error.render": "The page could not be rendered.",
++  "common.error.unreachable": "The application server is not reachable.",
++  "reservation.restaurant.title": "Restaurant",
++  "reservation.restaurant.subtitle": "Table reservation",
++  "reservation.tables.title": "Tables",
++  "order.kitchen.title": "Kitchen",
++  "reservation.form.name": "Name",
++  "reservation.form.persons": "Persons",
++  "reservation.form.submit": "Reserve table",
++  "reservation.guests": ".input {$persons :integer}\n.match $persons\none {{{$name}, {$persons} person}}\n* {{{$name}, {$persons} persons}}",
++  "reservation.pending.empty": "No requests waiting.",
++  "reservation.pending.waiting": "Waiting: {$guests}, waiting {$seconds :integer} s",
++  "reservation.pending.declined": "No table free for {$persons :integer}",
++  "reservation.occupied.heading": "Occupied tables",
++  "reservation.occupied.empty": "No table is occupied.",
++  "reservation.occupied.leave": "Guests leave",
++  "reservation.table.row": "Table {$number :integer} ({$seats :integer} seats): {$guests}",
++  "reservation.table.free": "free",
++  "reservation.history.heading": "Reservations",
++  "reservation.history.requested": "Requested",
++  "reservation.history.reservation": "Reservation",
++  "reservation.history.empty": "No reservations yet.",
++  "reservation.history.pending": "{$guests}: waiting",
++  "reservation.history.confirmed": "{$guests}: table {$table :integer} since {$decidedAt :time precision=second}",
++  "reservation.history.declined": "{$guests}: declined at {$decidedAt :time precision=second}, no table free",
++  "reservation.history.ended": "{$guests}: table {$table :integer}, {$decidedAt :time precision=second} to {$endedAt :time precision=second}"
++}
+diff --git a/inbound-http-json-vm/src/main/messages/fr.json b/inbound-http-json-vm/src/main/messages/fr.json
+new file mode 100644
+index 0000000..66fc0da
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/messages/fr.json
+@@ -0,0 +1,11 @@
++{
++  "app.language": "Langue",
++  "reservation.restaurant.title": "Restaurant",
++  "reservation.restaurant.subtitle": "Réservation de table",
++  "reservation.tables.title": "Tables",
++  "order.kitchen.title": "Cuisine",
++  "reservation.form.name": "Nom",
++  "reservation.form.persons": "Personnes",
++  "reservation.form.submit": "Réserver une table",
++  "reservation.guests": ".input {$persons :integer}\n.match $persons\none {{{$name}, {$persons} personne}}\n* {{{$name}, {$persons} personnes}}"
++}
+diff --git a/ui-hono/browser/error-rules.ts b/ui-hono/browser/error-rules.ts
+index 451c5da..8bc95b3 100644
+--- a/ui-hono/browser/error-rules.ts
++++ b/ui-hono/browser/error-rules.ts
+@@ -1,3 +1,4 @@
++import {text} from "./i18n"; // PROTOTYPE #62
+ declare const htmx: any;
+ 
+ /**
+@@ -35,11 +36,11 @@ export function registerErrorRules(): void {
+ 				return;
+ 			}
+ 			if (status === 403) {
+-				failed(elt, "You are not allowed to do this.");
++				failed(elt, text("common.error.forbidden"));
+ 				return;
+ 			}
+ 			if (status >= 500) {
+-				failed(elt, `Server error (${status}). Please try again.`);
++				failed(elt, text("common.error.server", {status}));
+ 				return;
+ 			}
+ 			const contentType: string = ctx.response?.headers?.get?.("content-type") ?? "";
+@@ -48,12 +49,12 @@ export function registerErrorRules(): void {
+ 				succeeded(elt);
+ 				return;
+ 			}
+-			failed(elt, `Request failed (${status}). Please try again.`);
++			failed(elt, text("common.error.request", {status}));
+ 		},
+ 
+ 		// The server is unreachable, or a hook threw.
+ 		htmx_error: (elt: Element) => {
+-			failed(elt, "Something went wrong. Please try again.");
++			failed(elt, text("common.error.unexpected"));
+ 		},
+ 	});
+ }
+diff --git a/ui-hono/browser/i18n.ts b/ui-hono/browser/i18n.ts
+new file mode 100644
+index 0000000..b66ff19
+--- /dev/null
++++ b/ui-hono/browser/i18n.ts
+@@ -0,0 +1,22 @@
++/*
++ * PROTOTYPE (#62): the browser's few texts in Hono in front. The Front server puts their MF2 sources in the shell
++ * (#browser-messages), in the User's language; this replaces simple placeholders only ({$status}, {$status :integer}),
++ * so the bundle needs no MessageFormat runtime. Read on each use: a boosted navigation swaps the body, script included.
++ */
++export function text(code: string, params: Record<string, string | number> = {}): string {
++	const element = document.getElementById("browser-messages");
++	const messages: Record<string, string> = JSON.parse(element?.dataset.messages ?? "{}");
++	const source = messages[code];
++	if (source === undefined) return code;
++	return source.replace(/\{\$(\w+)[^}]*\}/g, (whole, name) => (name in params ? String(params[name]) : whole));
++}
++
++/** The language switcher (#72): stores the Language setting and loads the page again in it. */
++export function registerLanguageSwitcher(): void {
++	document.addEventListener("change", (event) => {
++		const select = event.target;
++		if (!(select instanceof HTMLSelectElement) || select.id !== "language") return;
++		document.cookie = `lang=${encodeURIComponent(select.value)}; Path=/; SameSite=Lax; Max-Age=31536000`;
++		location.reload();
++	});
++}
+diff --git a/ui-hono/browser/main.ts b/ui-hono/browser/main.ts
+index eccbaef..2316814 100644
+--- a/ui-hono/browser/main.ts
++++ b/ui-hono/browser/main.ts
+@@ -1,6 +1,7 @@
+ import {registerErrorRules} from "./error-rules";
+ import {registerFormProblemsExtension} from "./form-problems";
+ import {registerUiEventsExtension} from "./hx-ui-events";
++import {registerLanguageSwitcher} from "./i18n"; // PROTOTYPE #62
+ 
+ /**
+  * The browser bundle (esbuild entry, /assets/<version>/js/front.js): htmx's error rules, the form-problems and the
+@@ -11,3 +12,4 @@ import {registerUiEventsExtension} from "./hx-ui-events";
+ registerErrorRules();
+ registerFormProblemsExtension();
+ registerUiEventsExtension();
++registerLanguageSwitcher();
+diff --git a/ui-hono/package.json b/ui-hono/package.json
+index fb12016..ecff188 100644
+--- a/ui-hono/package.json
++++ b/ui-hono/package.json
+@@ -10,7 +10,7 @@
+     "build": "tsx scripts/build.ts",
+     "test": "tsx --test test/*.test.ts",
+     "start": "node dist/server.mjs",
+-    "dev": "tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java src/dev.ts"
++    "dev": "tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java --include ../inbound-http-json-vm/src/main/messages src/dev.ts"
+   },
+   "dependencies": {
+     "@hono/node-server": "2.1.11",
+diff --git a/ui-hono/scripts/build.ts b/ui-hono/scripts/build.ts
+index c7588fc..6372ad6 100644
+--- a/ui-hono/scripts/build.ts
++++ b/ui-hono/scripts/build.ts
+@@ -1,8 +1,9 @@
+ import {createHash} from "node:crypto";
+-import {readdirSync, readFileSync, rmSync} from "node:fs";
++import {mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+ import {join, relative} from "node:path";
+ import * as esbuild from "esbuild";
+ import {browserBundle, copyStatic, root} from "./bundles";
++import {catalogsFromSources} from "../src/catalogs";
+ 
+ /*
+  * The production build (npm run build, run by Maven): dist/assets/ (htmx, Bulma, the browser bundle) and
+@@ -17,6 +18,11 @@ rmSync(dist, {recursive: true, force: true});
+ copyStatic(assetsDir);
+ await esbuild.build(browserBundle(join(assetsDir, "js/front.js")));
+ 
++// PROTOTYPE (#62): the Message catalogs, complete, into dist/i18n/; their tags are compiled into the server.
++const catalogs = catalogsFromSources();
++mkdirSync(join(dist, "i18n"));
++for (const [tag, messages] of Object.entries(catalogs)) writeFileSync(join(dist, "i18n", `${tag}.json`), JSON.stringify(messages));
++
+ let version = process.env.ASSET_VERSION || "dev";
+ if (version.endsWith("-SNAPSHOT")) version += "-" + hashOf(assetsDir);
+ 
+@@ -27,7 +33,7 @@ await esbuild.build({
+ 	format: "esm",
+ 	target: "node22",
+ 	outfile: join(dist, "server.mjs"),
+-	define: {__ASSET_VERSION__: JSON.stringify(version)},
++	define: {__ASSET_VERSION__: JSON.stringify(version), __I18N_TAGS__: JSON.stringify(Object.keys(catalogs))},
+ 	sourcemap: true,
+ 	logLevel: "warning",
+ });
+diff --git a/ui-hono/src/catalogs.ts b/ui-hono/src/catalogs.ts
+new file mode 100644
+index 0000000..e3395df
+--- /dev/null
++++ b/ui-hono/src/catalogs.ts
+@@ -0,0 +1,28 @@
++import {existsSync, readFileSync} from "node:fs";
++import {fileURLToPath} from "node:url";
++// @ts-expect-error PROTOTYPE (#62): a plain .mjs shared with the browser build, no declarations
++import {mergeCatalogs} from "../../inbound-http-json-vm/proto-i18n/catalogs.mjs";
++
++/*
++ * PROTOTYPE (#62): where the Front server's Message catalogs come from (#74, Hono in front). They are in its build and
++ * read at startup: a missing one stops the start.
++ */
++export type Catalogs = Record<string, Record<string, string>>;
++
++/** Dev and the unit tests: merged from the sources (stage 1's output must exist: ./mvnw or npm run typecheck there). */
++export function catalogsFromSources(): Catalogs {
++	const vm = fileURLToPath(new URL("../../inbound-http-json-vm/", import.meta.url));
++	const merged = mergeCatalogs({messagesDir: `${vm}src/main/messages`, stage1Dir: `${vm}target/i18n`});
++	for (const warning of merged.warnings) console.warn(warning);
++	if (merged.errors.length) throw new Error(merged.errors.join("\n"));
++	return merged.catalogs;
++}
++
++/** Production: dist/i18n/<tag>.json, one per tag the build wrote. */
++export function catalogsFromBuild(dir: string, tags: readonly string[]): Catalogs {
++	return Object.fromEntries(tags.map((tag) => {
++		const file = `${dir}/${tag}.json`;
++		if (!existsSync(file)) throw new Error(`i18n: the ${tag} catalog is missing: ${file}`);
++		return [tag, JSON.parse(readFileSync(file, "utf8"))];
++	}));
++}
+diff --git a/ui-hono/src/inbound.ts b/ui-hono/src/inbound.ts
+index 44093cb..01ae7a0 100644
+--- a/ui-hono/src/inbound.ts
++++ b/ui-hono/src/inbound.ts
+@@ -6,4 +6,6 @@
+ export {routes} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/app/routes";
+ export {render} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/infra/render";
+ export {uiPages} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/generated/types/ui-pages";
++export {current, languageName, negotiate, offered, source, t, useCatalogs, type RequestLanguage} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/infra/i18n"; // PROTOTYPE #62
++export type {MessageCode} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/generated/types/message-codes"; // PROTOTYPE #62
+ export type {UiPage, UiRouteName} from "../../inbound-http-json-vm/src/main/java/org/acme/hif/cross/htmlrender/generated/types/vm-types";
+diff --git a/ui-hono/src/main.ts b/ui-hono/src/main.ts
+index a7f3b14..8b14c88 100644
+--- a/ui-hono/src/main.ts
++++ b/ui-hono/src/main.ts
+@@ -1,8 +1,11 @@
+ import {fileURLToPath} from "node:url";
+ import {serveFront} from "./server";
++import {catalogsFromBuild} from "./catalogs";
+ 
+ /** Set by the build (scripts/build.ts): the version in every asset URL. */
+ declare const __ASSET_VERSION__: string;
++/** PROTOTYPE (#62): set by the build, the tags of dist/i18n/<tag>.json. */
++declare const __I18N_TAGS__: string[];
+ 
+ /**
+  * The production entry, bundled into dist/server.mjs next to dist/assets/. Listens on HOST:PORT (default
+@@ -22,6 +25,7 @@ const server = serveFront({
+ 	version: __ASSET_VERSION__,
+ 	assetsDir: fileURLToPath(new URL("./assets", import.meta.url)),
+ 	immutable: true,
++	catalogs: catalogsFromBuild(fileURLToPath(new URL("./i18n", import.meta.url)), __I18N_TAGS__),
+ });
+ console.log(`Front server on http://${hostname}:${port}, assets ${__ASSET_VERSION__}, upstream ${upstream}`);
+ 
+diff --git a/ui-hono/src/pages.ts b/ui-hono/src/pages.ts
+index 082bfa3..2879a75 100644
+--- a/ui-hono/src/pages.ts
++++ b/ui-hono/src/pages.ts
+@@ -1,9 +1,10 @@
+-import {uiPages, type UiPage, type UiRouteName} from "./inbound";
++import {uiPages, type MessageCode, type UiPage, type UiRouteName} from "./inbound";
+ 
+ /** One row of the Page table: a Page URL, its title, and the component routes whose envelopes make up the page. */
+ export type PageEntry = {
+ 	path: string;
+-	title: string;
++	/** PROTOTYPE (#62): a Message code. */
++	title: MessageCode;
+ 	routes: readonly {name: UiRouteName; query?: string}[];
+ };
+ 
+diff --git a/ui-hono/src/server.ts b/ui-hono/src/server.ts
+index 31f0a52..e26d9b0 100644
+--- a/ui-hono/src/server.ts
++++ b/ui-hono/src/server.ts
+@@ -1,10 +1,13 @@
+ import {BlockList, isIP} from "node:net";
+ import {Hono, type Context} from "hono";
++import {contextStorage, getContext} from "hono/context-storage";
++import {getCookie} from "hono/cookie";
+ import type {ContentfulStatusCode, StatusCode} from "hono/utils/http-status";
+ import {serve, type ServerType} from "@hono/node-server";
+ import {serveStatic} from "@hono/node-server/serve-static";
+ import {getConnInfo} from "@hono/node-server/conninfo";
+-import {render, routes} from "./inbound";
++import {negotiate, render, routes, t, useCatalogs, type RequestLanguage} from "./inbound";
++import {catalogsFromSources, type Catalogs} from "./catalogs";
+ import {defaultPage, pageList} from "./pages";
+ import {errorHtml, pageFragment, shell} from "./shell";
+ 
+@@ -32,8 +35,27 @@ export type FrontOptions = {
+ 	/** true: assets are cached for a year (a new version is a new URL). false (dev): revalidated on every load. */
+ 	immutable: boolean;
+ 	devReload?: DevReload;
++	/** PROTOTYPE (#62): the Message catalogs, read at startup. Default: merged from the sources (dev, unit tests). */
++	catalogs?: Catalogs;
+ };
+ 
++/** PROTOTYPE (#62): the request's language, kept by contextStorage for the templates' t(). */
++type Env = {Variables: {i18n: RequestLanguage}};
++
++function requestLanguage(): RequestLanguage | undefined {
++	try {
++		return getContext<Env>().var.i18n;
++	} catch {
++		return undefined; // outside a request
++	}
++}
++
++/** PROTOTYPE (#62): an answer in the User's language: varies with the Language setting and the browser's languages. */
++function localised(c: Context, vary: string): void {
++	c.header("Vary", vary);
++	c.header("Cache-Control", "private");
++}
++
+ /** Request headers that describe one hop, not the request: never forwarded. */
+ const HOP_REQUEST_HEADERS = ["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection", "te", "forwarded"];
+ /** Answer headers fetch() has already acted on (it decodes the body and re-frames it): never copied. */
+@@ -53,8 +75,14 @@ const CONDITIONAL_HEADERS = ["if-none-match", "if-modified-since", "if-match", "
+  *
+  * Quarkus decides what a user may see: a redirect, 401 or 403 from it is passed on unchanged, never rendered.
+  */
+-export function createApp(options: FrontOptions): Hono {
+-	const app = new Hono();
++export function createApp(options: FrontOptions): Hono<Env> {
++	const app = new Hono<Env>();
++	useCatalogs(options.catalogs ?? catalogsFromSources(), requestLanguage);
++	app.use(contextStorage());
++	app.use(async (c, next) => {
++		c.set("i18n", negotiate(getCookie(c, "lang"), c.req.header("Accept-Language")));
++		await next();
++	});
+ 	const upstream = options.upstream.replace(/\/$/, "");
+ 	const trusted = trustedProxies(options.trustedProxies ?? "");
+ 
+@@ -70,6 +98,7 @@ export function createApp(options: FrontOptions): Hono {
+ 	}, (c) => c.notFound());
+ 
+ 	app.get("/uiroute/:name", async (c) => {
++		localised(c, "Cookie, Accept-Language");
+ 		const result = await fetchHtml(c, upstream, trusted, [{name: c.req.param("name")}]);
+ 		if (result instanceof Response) return result;
+ 		if ("status" in result) return c.html(errorHtml(result.message), result.status as any);
+@@ -78,7 +107,7 @@ export function createApp(options: FrontOptions): Hono {
+ 
+ 	for (const page of pageList) {
+ 		app.get(page.path, async (c) => {
+-			c.header("Vary", "HX-Request, HX-Request-Type");
++			localised(c, "HX-Request, HX-Request-Type, Cookie, Accept-Language");
+ 			const result = await fetchHtml(c, upstream, trusted, page.routes);
+ 			if (result instanceof Response) return result;
+ 			const failed = "status" in result;
+@@ -195,7 +224,7 @@ async function fetchHtml(c: Context, upstream: string, trusted: BlockList, pageR
+ 	if (failed && !(failed instanceof Response)) return failed;
+ 	if (failed instanceof Response) {
+ 		if (isRedirect(failed.status) || failed.status === 401 || failed.status === 403) return passOn(c, failed);
+-		return {status: failed.status, message: `The server answered ${failed.status}.`};
++		return {status: failed.status, message: t("common.error.answered", {status: failed.status})};
+ 	}
+ 	try {
+ 		const out: string[] = [];
+@@ -206,7 +235,7 @@ async function fetchHtml(c: Context, upstream: string, trusted: BlockList, pageR
+ 		return out;
+ 	} catch (e) {
+ 		console.error("Rendering failed", e);
+-		return {status: 500, message: "The page could not be rendered."};
++		return {status: 500, message: t("common.error.render")};
+ 	}
+ }
+ 
+@@ -216,7 +245,7 @@ async function upstreamFetch(url: string, init: RequestInit): Promise<Response |
+ 		return await fetch(url, {...init, redirect: "manual", duplex: "half"} as RequestInit);
+ 	} catch (e) {
+ 		console.error(`Upstream ${url} unreachable`, e);
+-		return {status: 502, message: "The application server is not reachable."};
++		return {status: 502, message: t("common.error.unreachable")};
+ 	}
+ }
+ 
+diff --git a/ui-hono/src/shell.ts b/ui-hono/src/shell.ts
+index bf52a25..5f8b4d3 100644
+--- a/ui-hono/src/shell.ts
++++ b/ui-hono/src/shell.ts
+@@ -1,5 +1,6 @@
+ import {html, raw} from "hono/html";
+ import type {PageEntry} from "./pages";
++import {current, languageName, offered, source, t} from "./inbound";
+ 
+ export type ShellOptions = {
+ 	/** The asset version: every asset URL is /assets/<version>/..., cached for a year. */
+@@ -22,7 +23,7 @@ export type ShellOptions = {
+ export function shell(options: ShellOptions): string {
+ 	const assets = `/assets/${options.version}`;
+ 	return String(html`<!doctype html>
+-<html lang="en">
++<html lang="${current().language}">
+ <head>
+ 	<meta charset="utf-8">
+ 	<meta name="viewport" content="width=device-width, initial-scale=1">
+@@ -41,8 +42,9 @@ export function shell(options: ShellOptions): string {
+ 	<nav class="navbar" aria-label="main navigation" hx-boost:inherited="true">
+ 		<div class="navbar-menu is-active">
+ 			<div class="navbar-start">
+-				${options.pages.map((page) => html`<a class="navbar-item" href="${page.path}">${page.title}</a>`)}
++				${options.pages.map((page) => html`<a class="navbar-item" href="${page.path}">${t(page.title)}</a>`)}
+ 			</div>
++			<div class="navbar-end">${switcher()}</div>
+ 		</div>
+ 	</nav>
+ 	<section class="section">
+@@ -51,6 +53,8 @@ export function shell(options: ShellOptions): string {
+ 			<main id="app">${raw(options.fragment)}</main>
+ 		</div>
+ 	</section>
++	<!-- PROTOTYPE (#62): the browser's few texts (the error rules'), in the User's language, as MF2 sources. -->
++	<div id="browser-messages" data-messages="${browserMessages()}" hidden></div>
+ </body>
+ </html>
+ `);
+@@ -61,7 +65,7 @@ export function shell(options: ShellOptions): string {
+  * fragment and sets document.title, so the title follows navigation and history.
+  */
+ export function pageTitle(page: PageEntry | undefined): string {
+-	return page ? `${page.title} - hif` : "hif";
++	return page ? t("app.title", {page: t(page.title), app: t("app.name")}) : t("app.name");
+ }
+ 
+ /** A page's fragment answer: its <title>, then the fragment. */
+@@ -73,3 +77,18 @@ export function pageFragment(page: PageEntry, fragment: string): string {
+ export function errorHtml(message: string): string {
+ 	return String(html`<div class="notification is-danger" role="alert">${message}</div>`);
+ }
++
++/** PROTOTYPE (#62): the language switcher; the browser bundle writes the cookie and reloads on change. */
++function switcher() {
++	const language = current().language;
++	return html`<div class="navbar-item"><div class="select is-small"><select id="language" aria-label="${t("app.language")}">
++		${offered.map((tag) => html`<option value="${tag}"${tag === language ? html` selected` : ""}>${languageName(tag)}</option>`)}
++	</select></div></div>`;
++}
++
++/** PROTOTYPE (#62): the codes the browser shows, as JSON (html`...` escapes it into the attribute). */
++function browserMessages(): string {
++	const codes = ["common.error.forbidden", "common.error.server", "common.error.request", "common.error.unexpected"] as const;
++	const sources = Object.fromEntries(codes.map((code) => [code, source(code)]));
++	return JSON.stringify(sources);
++}
