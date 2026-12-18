@@ -262,6 +262,14 @@ _Avoid_: error code, message key (for the wire), i18n key
 The texts of all Message codes in one language, served by the application wherever its templates run. The browser, or the Front server when it renders the page, looks up every message the user reads in it, the browser's own form checks' included.
 _Avoid_: resource bundle, translation file, dictionary
 
+**Language setting**:
+The language the user chose in the application, kept in the browser. It takes precedence over the browser's own languages.
+_Avoid_: locale (for the setting), preferred language
+
+**User's language**:
+The language a page is shown in: the Language setting, else the first of the browser's languages that has a Message catalog, else English.
+_Avoid_: locale, current language
+
 ## Tooling
 
 **tta Scaffolder**:
