@@ -241,6 +241,8 @@ export type PageUrl = keyof typeof pages;
 export const pageUrl = <P extends PageUrl>(path: P) => path;
 ```
 
+With [i18n](../../techniques/i18n/README.md#text-in-templates) a title is a [Message code](../../../GLOSSARY.md#messages), such as `reservation.list.title`, and `PageEntry` types it as one, so a title without a text fails the type check.
+
 That `satisfies` is the one for hono-in-front, whose Page URLs are not in the spec. With htmx-hono they are, so `spec.ts` also derives them, and the table must match them exactly:
 
 ```ts

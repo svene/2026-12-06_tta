@@ -23,6 +23,5 @@ One checkbox per item of the other repos. A session working in that repo makes t
 ## Open topics in this repo
 
 - [#67](https://github.com/svene/2026-12-06_tta/issues/67): write up validation, next steps (map #55): Message codes, Hand-written validation, Domain values generated from a Shared library, two ADRs.
-- [#80](https://github.com/svene/2026-12-06_tta/issues/80): write up the i18n Technique (map #62); it also names the member that carries a violation's translated text, which scaffolder#87 needs.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.

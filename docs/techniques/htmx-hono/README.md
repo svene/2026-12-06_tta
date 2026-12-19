@@ -110,6 +110,7 @@ Decided in the map [htmx-hono navigation and version skew](https://github.com/sv
 - **The Page table drives the pages.** It maps each Page URL to the page's title and its Component routes, in order. Where its Page URLs are declared: [Where Page URLs are declared](#where-page-urls-are-declared).
 - **The server answers every Page URL with the one static shell.** A path that is no Page URL stays a real `404`; there is no catch-all answering `200`. `/` answers a `302` to the [Default page](../../../GLOSSARY.md#ui), the Page table's first entry.
 - **The shell fills its main area from `location.pathname`.** Before htmx processes the `body`, the bundle looks the path up in the Page table and, while `<main id="app">` is empty, puts in one placeholder per Component route, `<div hx-get="<the route's URL>" hx-trigger="load">`, and sets `document.title` from the table. An extension of the project's own, `page-table`, does it in its `htmx_before_process` hook; it sets the title again in `htmx_finally_swap`, because htmx sets the shell's own `<title>` after a swap. A path that is not in the table, which only an old bundle can meet, shows the error banner. The price: no hand-written layout around a page's placeholders; a page that needs one gets it from its page template.
+- **With [i18n](../i18n/README.md), a page's title is a Message code.** The bundle translates it where it sets `document.title` and where it draws the Menu. Both wait for the Message catalog, so the Menu is filled once the catalog is there and then handed to htmx to process.
 - **The Menu is drawn from the Page table**, in its order, into the shell's `<nav>`: one real link per page, `<a class="navbar-item" href="<Page URL>">`.
 - **Whether htmx loads the Menu's links is the project's switch, on by default**: `hx-boost:inherited="true"` on the `<nav>`, or nothing. Plain `hx-boost="true"` boosts nothing in htmx 4, silently: inheritance is explicit there. The Scaffolder generates the boosted form.
   - **Boosted** is smoother: htmx and the bundle do not run again, and htmx swaps the `body` with the shell it gets back. The URL is pushed before the swapped body is processed, so the fill sees the new path.
@@ -153,13 +154,16 @@ Rejected: Page URLs declared only in `pages.ts` and read by the server from a ge
   },
   ```
   The hook runs before htmx applies `hx-status` and before the swap, and htmx's `noSwap` holds only `204`, `304` and the added `5xx`, so nothing sets `ctx.swap` back for a `4xx`. One exception: an `hx-status:4xx` attribute on the element would override it, so an element never carries one; for forms a conventions test enforces it, together with `hx-swap="none"` and `data-form-problems`. For a form, the hook marks the element succeeded rather than failed, which hides the banner, and the Form problems extension's own `htmx_after_request`, registered after this one, still runs. Verified for the form case in the Scaffolder prototype for [#5](https://github.com/svene/2026-12-06_tta/issues/5) (htmx 4.0.2, Chromium).
+
+  With [i18n](../i18n/README.md), the banner's texts are Message codes of the application (`common.error.server`, `common.error.request`), and the status follows the translated text.
 - **It renders only an envelope**: JSON whose `route` is a string. Other JSON and HTML pass through untouched.
 - **A form's problem details are not its business.** A second extension, `form-problems`, in the same bundle, shows them at the form's fields through the browser's Constraint Validation API. It is part of the [validation Technique](../validation/README.md#in-the-browser), not of this one, and works the same with server-rendered HTML ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#the-extension)).
+- **It translates problem details, with [i18n](../i18n/README.md).** The extension adds a member `text` to each violation, looked up by its Message code and parameters; for a Business rule the Problem type is the code. `form-problems` shows `text`, and `detail` where there is none, so it needs no catalog and stays the same in both UIs.
 
 Three properties of htmx 4 shape it:
 
 - **Extensions are global.** The hooks run for every request on the page, whatever `hx-ext` says; `<body hx-ext="hono">` only documents it. Hence the checks before rendering.
-- **Hooks are synchronous.** htmx never awaits them, so every template must already be in the bundle when the response arrives. Lazy loading would need a `ctx.fetch` override in `htmx_config_request`: fetch the JSON, `await import()` the template's chunk, and return `new Response(html, {headers: {"content-type": "text/html"}})`.
+- **Hooks are synchronous.** htmx never awaits them, so every template must already be in the bundle when the response arrives. Lazy loading would need a `ctx.fetch` override in `htmx_config_request`: fetch the JSON, `await import()` the template's chunk, and return `new Response(html, {headers: {"content-type": "text/html"}})`. With [i18n](../i18n/quarkus.md#htmx--hono-the-catalog-in-the-browser) the same override holds an answer back until the Message catalog is there, so templates can call `t` synchronously.
 - **Load order matters.** `registerExtension` runs when the bundle is parsed and must happen before htmx processes the page. So the shell loads htmx, its `hx-sse` extension, then the bundle, all plain `<script>`s: neither `defer`, `async` nor a module.
 
 ### The shell and its libraries
@@ -171,6 +175,8 @@ The static shell `index.html` (its content: [with Quarkus: The static shell](../
 3. htmx's `hx-sse` extension, from the same versioned path (`/js/htmx/4.0.2/ext/hx-sse.js`);
 4. the bundle (`/js/hono/hx-hono-<hash>.js`: [Version skew](#version-skew)).
 
+With [i18n](../i18n/README.md), **the shell holds no text**: it is one static file for every language. The bundle draws the application's name, the Menu and the language switcher, sets the title, and sets `<html lang>` at startup.
+
 Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an element outside `#app` that stays across navigation ([Server push with htmx: The channel](../server-push/htmx.md#the-channel)).
 
 **Libraries are vendored**, byte for byte, at a path that names their version: no CDN, no npm package for them, no Sass. Upgrading is a new version directory and a changed link.
@@ -179,7 +185,7 @@ Its body opens the page's one [Push channel](../../../GLOSSARY.md#ui), on an ele
 
 ### The bundle
 
-**One file.** All templates, the extension and `hono/html` are bundled into one IIFE script. `hono/html` is inlined by the bundler, not loaded as its own runtime file. The hono repo measured its bundle at about 12 KB readable, 7.5 KB minified and 2.5 KB gzipped, of which `hono/html` is about 1.5 KB gzipped. The server compresses it.
+**One file.** All templates, the extension and `hono/html` are bundled into one IIFE script. `hono/html` is inlined by the bundler, not loaded as its own runtime file. The hono repo measured its bundle at about 12 KB readable, 7.5 KB minified and 2.5 KB gzipped, of which `hono/html` is about 1.5 KB gzipped. The server compresses it. [i18n](../i18n/README.md#trade-offs) adds about 10 KB gzipped: the MessageFormat library, the English texts and the list of catalogs. Each other language is a file of its own, loaded only when it is the user's.
 
 Minifying is safe: it keeps object keys and strings, so `registerExtension("hono")` and the hook names survive. A source map is optional.
 
@@ -194,7 +200,7 @@ If the bundle ever has to split:
 
 After a deploy, an open page still runs its old bundle against the new server ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)). A project may accept that as a cost of browser rendering. If it does not, this is the documented fix, decided in [#21](https://github.com/svene/2026-12-06_tta/issues/21); the Scaffolder generates it since 1.5.0.
 
-- **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time. A hash of the bundle cannot be inside the bundle, so the script reads its own from its file name. A release with an unchanged bundle reloads nothing.
+- **The [Bundle version](../../../GLOSSARY.md#ui) is a content hash of the bundle**, made at build time. A hash of the bundle cannot be inside the bundle, so the script reads its own from its file name. A release with an unchanged bundle reloads nothing. With [i18n](../i18n/README.md) it covers the Message catalogs too: the bundle holds the list of their hashed file names, so a changed text in any language gives a new Bundle version.
 - **The bundle's file name carries the hash**, `hx-hono-<hash>.js`, and the build writes that name into the static shell. The server serves the hashed file `immutable` with a long `max-age`, and the shell, at every Page URL, `no-cache`.
 - **Every answer to an htmx request carries the server's hash** in one response header, `TTA-Bundle: <hash>`, set in one place: for Component routes, Actions and errors alike. The shell needs none, it names the bundle; the JSON API's answers have none. The Envelope stays `{route, vm}`.
 - **The extension compares the header with its own hash** in `htmx_before_response`, before anything reads the answer. An answer without the header, such as a proxy's error page, is no mismatch. If the two differ:
@@ -202,7 +208,7 @@ After a deploy, an open page still runs its old bundle against the new server ([
   - an Action has already run: if its answer navigates (`HX-Redirect`, or `HX-Location`), the browser follows it as a full page load; otherwise the page reloads. Its `HX-Trigger` is dropped, so no UI event fires on the page that is about to go;
   - unsaved input elsewhere in the page is lost.
 - **It reloads at most once per server hash and tab**, remembered in `sessionStorage`. A second mismatch for the same hash shows `#error-banner` with "A new version is available. Please reload the page.", and stops; later successful requests do not hide it. Where `sessionStorage` is not available, the page never reloads by itself and only shows the banner. A navigation that the answer itself asks for is always followed.
-- **Rolling deploys** with several instances can serve a new shell whose bundle an old instance lacks, a `404`: keep older bundles served for a while (from a CDN or a shared volume), or use sticky sessions. The loop guard keeps a page that meets both versions in turn from reloading again and again. The Scaffolder runs one instance.
+- **Rolling deploys** with several instances can serve a new shell whose bundle an old instance lacks, a `404`: keep older bundles, and with i18n older Message catalogs, served for a while (from a CDN or a shared volume), or use sticky sessions. The loop guard keeps a page that meets both versions in turn from reloading again and again. The Scaffolder runs one instance.
 
 Rejected: a field in the Envelope (an Action answers `204` without one), the bundle sending its hash for the server to compare, polling or a server-sent events connection in production, and a "please reload" banner while the page goes on rendering with its old templates.
 
@@ -231,10 +237,10 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the brow
 
 The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature), steps 1–6). Build once, so the TypeScript names are generated. Then:
 
-1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates).
+1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates). With [i18n](../i18n/README.md#applying-it-to-a-new-feature), every text in it is `t("<code>", {…})`, and the code goes into the project's texts for each language.
 2. **Route table.** One entry per route in `routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. The `satisfies` check fails until every route has one.
 3. **API client.** One line in `api.ts` per Action Receiver: `export const <x>Api = new <X>ActionReceiverClient(urlOnly);`.
-4. **Navigation.** Without OpenAPI, a new page is one `UiPage` constant: its Page URL, its title and its Component routes, in order; the Page table is generated from it and the shell is served for it. With OpenAPI, it is a path in the spec, its method on the Receiver that serves the shell, and its entry in `pages.ts`; a missing one of the last two fails the build. The Menu follows from the table; to make the page the Default page, make it the table's first entry (with OpenAPI, also the target of the Receiver's `/` redirect). A link inside a template is `<a href="<Page URL>">`. Never push a Component route URL ([Pages and navigation](#pages-and-navigation)).
+4. **Navigation.** Without OpenAPI, a new page is one `UiPage` constant: its Page URL, its title and its Component routes, in order; the Page table is generated from it and the shell is served for it. With OpenAPI, it is a path in the spec, its method on the Receiver that serves the shell, and its entry in `pages.ts`; a missing one of the last two fails the build. With i18n the title is a Message code. The Menu follows from the table; to make the page the Default page, make it the table's first entry (with OpenAPI, also the target of the Receiver's `/` redirect). A link inside a template is `<a href="<Page URL>">`. Never push a Component route URL ([Pages and navigation](#pages-and-navigation)).
 5. **Build.** The type check runs before the bundle; a missing route, a renamed field or a changed Action breaks it.
 
 ## Testing
@@ -243,12 +249,13 @@ The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view
 - **The wire** is tested on the server, without a browser ([HTTP with JSON view models: Testing](../../technologies/http-json-vm/README.md#testing)): each route's envelope, each Action's `204` and event, each invalid input's `400` problem details.
 - **Pages**: a server test that every Page URL answers the shell, an unknown path a `404`, and `/` a `302` to the Default page. In a browser, the [end-to-end tests](../e2e-testing/README.md) cover the Menu, back and forward, a reload of a Page URL, a page that fails to load, and the one Push channel across navigation.
 - **Version skew**, with the fix: a unit test checks that the shell names the one bundle there is. Server tests check the cache headers of the bundle and the shell, and that each answer to htmx carries `TTA-Bundle`, errors included, while the shell and the JSON API do not. End-to-end tests check that a different `TTA-Bundle` causes one reload, that a second mismatch shows a lasting banner, that an Action's UI event does not fire, that its navigation is followed as a full page load, and that an answer without the header is rendered.
+- **Languages**, with i18n: [i18n: Testing](../i18n/README.md#testing).
 - **Templates and the extensions** run only in a browser. They are covered by [end-to-end tests](../e2e-testing/README.md). A template that does no more than lay out its VM gets no unit test; a VM that calculates something is tested in Java.
 
 ## Trade-offs
 
 - **Templates in the browser, not on the server.** The server stays a plain JSON service and a template is TypeScript, typed by the Java VM. The price: a bundle to build, a first paint that waits for one fetch, and templates testable only in a browser. The comparison with server rendering: [HTTP with JSON view models compared with server-rendered HTML](../../technologies/http-json-vm/compared-with-server-html.md).
-- **One bundle, not lazy chunks.** At about 2.5 KB gzipped there is nothing to save, and synchronous hooks make splitting cost a `ctx.fetch` override. Revisit when the bundle grows past what a first load should carry.
+- **One bundle, not lazy chunks.** At about 2.5 KB gzipped there is nothing to save, and synchronous hooks make splitting cost a `ctx.fetch` override. With [i18n](../i18n/README.md) it is about 15 KB gzipped, still one file; only the catalogs of the other languages are loaded apart. Revisit when the bundle grows past what a first load should carry.
 - **`hono/html` inlined, not a separate runtime.** One request, one cache entry, and no global to agree on.
 - **Vendored libraries, not npm or a CDN.** No network at runtime, no Sass build, and the version is in the URL, so a cached old copy cannot linger. The price: upgrading is by hand.
 - **Bulma unchanged, no extra client libraries.** The scaffolder took Bulma byte for byte from the hono repo but dropped the hono repo's hero header, its Alpine.js dark-mode toggle and Google Material Icons; Bulma follows the OS dark mode instead. It also dropped hyperscript: local behaviour is rare and htmx's `hx-on` covers it. A project that needs more client-side behaviour may add hyperscript or Alpine; the extension does not care.

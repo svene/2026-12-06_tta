@@ -17,7 +17,7 @@ The prototype's `ui-hono` had 181 lines, 138 without comments and blank lines: `
 
 ### Dependencies
 
-Node 22.12 or later (the prototype ran 26.2.0, the Maven build installs 26.13.1), `hono` 5.0.1 and `@hono/node-server` 2.1.11; dev: `tsx` 4.23.15 (runs the TypeScript), `esbuild` 0.28.2 (the bundles), `typescript` 7.0.2. `inbound-http-json-vm` and `ui-hono` each have their own `package.json` and `node_modules`, and both import `hono`: pin it to the same version in both. Hono 5 ships ESM only, so `package.json` has `"type": "module"`. Of its breaking changes ([migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)) the unified wildcard rule could touch the Front server: a `*` at the end of a path matches anything, including nothing. The pass-through `app.all("*")` still matches every path, and a specific route such as `/uiroute/:name` still wins over it (checked on 5.0.1, together with `hono/html` escaping and `serve` from `@hono/node-server`).
+Node 22.12 or later (the prototype ran 26.2.0, the Maven build installs 26.13.1), `hono` 5.0.1 and `@hono/node-server` 2.1.11; dev: `tsx` 4.23.15 (runs the TypeScript), `esbuild` 0.28.2 (the bundles), `typescript` 7.0.2. `inbound-http-json-vm` and `ui-hono` each have their own `package.json` and `node_modules`, and both import `hono`: pin it to the same version in both, and mind [the two copies](#two-copies-of-hono). Hono 5 ships ESM only, so `package.json` has `"type": "module"`. Of its breaking changes ([migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)) the unified wildcard rule could touch the Front server: a `*` at the end of a path matches anything, including nothing. The pass-through `app.all("*")` still matches every path, and a specific route such as `/uiroute/:name` still wins over it (checked on 5.0.1, together with `hono/html` escaping and `serve` from `@hono/node-server`).
 
 | Script | What it runs |
 |---|---|
@@ -65,6 +65,8 @@ export const pages = uiPages satisfies Record<UiPage, PageEntry>;
 
 A page naming an unknown route, or a page missing from the table, breaks `tsc --noEmit`. `PageTableCheck` checks the table at boot, as `UiRouteReceiver` checks its route table, and fails the boot when a page names a route no `UiRouteSource` serves, two pages share a path, a page names no route, or a path is not a plain path (it must start with `/`, carry no `?` or `#`, and lie outside the Front server's own `/uiroute/` and `/assets/`). A page may share its path with an Action: `GET /reservations` is the page, `POST /reservations` the Action.
 
+With [i18n](../../techniques/i18n/README.md) the title is a Message code, such as `restaurant.page.title`, and `satisfies` also checks it against the generated codes; the Menu entry and the page's title are its translation.
+
 The Front server registers one `GET` per page. A page's fixed query wins over a parameter of the same name in the request; the request's other parameters reach every route. `/` redirects to the first page.
 
 `shell.ts` draws the [Menu](../../../GLOSSARY.md#ui) from the table. Each entry is a real link, `<a class="navbar-item" href="${page.path}">`, and the `<nav>` carries `hx-boost:inherited="true"`, so htmx loads them; a project that wants plain page loads removes it ([Hono in front: URLs](../../techniques/hono-in-front/README.md#urls)). The prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19) changed only these two lines; `server.ts` stayed as it is, in the Scaffolder too (since 1.4.0).
@@ -77,9 +79,9 @@ With the [OpenAPI Technique](../../techniques/openapi/README.md) applied to the 
 
 1. `GET /assets/<version>/*`: the static files, `Cache-Control: public, max-age=31536000, immutable`.
 2. `GET /uiroute/:name`: fetches the Envelope with `Accept: application/json`, answers `c.html(render(routes, route, vm))`.
-3. `GET <Page URL>`, one per row of the Page table: fetches the page's routes in parallel, renders them, answers the fragment or the shell around it ([Page or fragment](../../techniques/hono-in-front/README.md#page-or-fragment)), with `Vary: HX-Request, HX-Request-Type`. A fragment starts with a `<title>` element holding the page's title, so htmx sets the document's title on a swap.
+3. `GET <Page URL>`, one per row of the Page table: fetches the page's routes in parallel, renders them, answers the fragment or the shell around it ([Page or fragment](../../techniques/hono-in-front/README.md#page-or-fragment)), with `Vary: HX-Request, HX-Request-Type` (more with [i18n](#i18n)). A fragment starts with a `<title>` element holding the page's title, so htmx sets the document's title on a swap.
 4. `GET /`: a `302` to the [Default page](../../../GLOSSARY.md#ui), `defaultPage` in `pages.ts` (the table's first entry).
-5. `app.all("*")`: the pass-through.
+5. `app.all("*")`: the pass-through, unchanged but for [the text in problem details](../../techniques/hono-in-front/README.md#the-one-exception-text-in-problem-details).
 
 The Push channel `GET /ui-events` is an ordinary pass-through in production. In development a sixth handler for it comes before the pass-through and adds the dev reload to the stream ([The dev loop](#the-dev-loop)).
 
@@ -105,7 +107,7 @@ return fetch(UPSTREAM + path, {
 });
 ```
 
-On the way back, the pass-through drops `connection`, `keep-alive`, `transfer-encoding`, `content-encoding` and `content-length`, and copies the rest. `@hono/node-server` keeps several `Set-Cookie` headers apart. Setting `X-Forwarded-For` was decided after the prototype, which left it out (Quarkus then saw `127.0.0.1` as every client's address).
+On the way back, the pass-through drops `connection`, `keep-alive`, `transfer-encoding`, `content-encoding` and `content-length`, and copies the rest. With i18n it reads an `application/problem+json` body, adds the translated text and sets its new length. `@hono/node-server` keeps several `Set-Cookie` headers apart. Setting `X-Forwarded-For` was decided after the prototype, which left it out (Quarkus then saw `127.0.0.1` as every client's address).
 
 `clientAddress` returns the rightmost entry that is not a trusted proxy ([the rule](../../techniques/hono-in-front/README.md#behind-an-ingress-that-ends-tls)). It has to be one address, since Quarkus takes the leftmost entry of a list. `isTrusted` asks Node's `BlockList`, which also matches an IPv4 address in its IPv6 form (`::ffff:10.42.0.7`) against an IPv4 range.
 
@@ -114,6 +116,40 @@ Its traps, each met in the prototype:
 - `@hono/node-server` replaces the global `Response`, so `fetch(…) instanceof Response` is `false`. The render path returns `{html} | {upstream}`.
 - It sets `content-type: text/plain; charset=UTF-8` on an answer that has none (`204`, `302`); it cannot be turned off.
 - Node's `fetch` (undici) decodes a compressed body. Quarkus does not compress by default; once it does, dropping `content-encoding` keeps the answer right.
+
+## i18n
+
+How [i18n](../../techniques/i18n/README.md) fits the Front server; the build is in [i18n with Quarkus](../../techniques/i18n/quarkus.md). Verified in a prototype, except the translated problem details; the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)).
+
+`main.ts` reads the catalogs from `dist/i18n/` at startup. A page answers `Vary: HX-Request, HX-Request-Type, Cookie, Accept-Language` and `Cache-Control: private`, a `/uiroute` answer `Vary: Cookie, Accept-Language`.
+
+### Two copies of hono
+
+`inbound-http-json-vm` and `ui-hono` each have their own `node_modules/hono`. The current request is found through Hono's `contextStorage`, and each copy has its own `AsyncLocalStorage`. A `getContext` imported by the templates' module therefore reads the wrong one, and the language is lost. So:
+
+- **`infra/i18n.ts` imports nothing from hono.** `contextStorage` and `getContext` are used in `ui-hono` only.
+- **`ui-hono` injects the language**: at startup it calls `useCatalogs(catalogs, requestLanguage)`, where `requestLanguage` is a function that returns the current request's language.
+- **`t` throws outside a request, and before `useCatalogs`**, and names the cause. Falling back to English would hide the mistake.
+
+Rejected: one shared copy of hono. An esbuild alias covers only the production bundle, not `tsx` (dev mode and tests), and npm workspaces would change the installation and the lock files.
+
+### The browser's own texts
+
+The browser has no catalog, yet its error banner needs four texts, one of them when the server cannot be reached. The Front server renders them, finished, into the shell's `#error-banner`:
+
+| Attribute | Message code |
+|---|---|
+| `data-forbidden` | `common.error.forbidden` |
+| `data-server` | `common.error.server` |
+| `data-request` | `common.error.request` |
+| `data-unexpected` | `common.error.unexpected` |
+
+- The browser reads them at each use, since a boosted navigation replaces the `body`.
+- The Form problems extension takes its "request failed" text from `data-request`.
+- The status comes after the text, in both UIs: "Server error. Please try again. (503)". So the text needs no parameter.
+- The Front server's own errors are codes too: `common.error.answered` (it keeps its parameter `{$status}`), `common.error.render` and `common.error.unreachable`.
+
+Rejected: the messages' sources in a `data-messages` attribute, or the `messageformat` library in the browser, for four fixed texts; a separate `#browser-messages` element.
 
 ## Quarkus
 
@@ -207,7 +243,7 @@ A Java change reaches the browser through the Front server once Quarkus has relo
 
 - **`tsc --noEmit`** in the build.
 - **Quarkus's own tests**, unchanged ([HTTP JSON view models with Quarkus: Testing](../http-json-vm/quarkus.md#testing)).
-- **`ui-hono`'s tests**, `node:test` run by `tsx --test` against a stub upstream on a free port: the verbatim pass-through (`Set-Cookie`, `Location`, `HX-Trigger`, problem details, `204`), a redirect passed on and not followed, the client's `X-Forwarded-*` dropped and fresh ones set, the headers behind a trusted proxy, page or fragment with `Vary`, history restore, a `401`/`403` passed through and not rendered as a `200`, a `5xx` and a render failure, the versioned static files and the `/` redirect. These are [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
+- **`ui-hono`'s tests**, `node:test` run by `tsx --test` against a stub upstream on a free port: the verbatim pass-through (`Set-Cookie`, `Location`, `HX-Trigger`, problem details, `204`), a redirect passed on and not followed, the client's `X-Forwarded-*` dropped and fresh ones set, the headers behind a trusted proxy, page or fragment with `Vary`, with i18n [the language and the added text](../../techniques/i18n/README.md#testing), history restore, a `401`/`403` passed through and not rendered as a `200`, a `5xx` and a render failure, the versioned static files and the `/` redirect. These are [the Technique's Testing](../../techniques/hono-in-front/README.md#testing).
 - **A conventions test** (`HonoInFrontConventionsTest` in the assembly module) for what can be checked statically: no literal route name or Page URL in `ui-hono`, no `raw(` on View model data, no `hx-push-url` on a `/uiroute/` URL, Quarkus no longer serving the shell, htmx or Bulma.
 - **Playwright** ([End-to-end testing with Quarkus](../../techniques/e2e-testing/quarkus.md)), with `baseURL` on the Front server. `webServer` is an array, started in order: Quarkus, then `ui-hono`. The existing specs run unchanged apart from their start URL (a Page URL instead of `/`), plus `navigation.spec.ts`: link navigation through the Menu's links, back, forward and reload, a component swap that pushes nothing, the one Push channel across navigation, a page that fails to load, `401` and `403`. The cookie and the `302` are left to `ui-hono`'s tests. In the Scaffolder's first version (PR #15): 10 tests on Chromium, 12 with Kafka, and 10 against `quarkus:dev` with `npm run dev`.
 

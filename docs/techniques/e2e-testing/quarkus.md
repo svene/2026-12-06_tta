@@ -91,6 +91,8 @@ export default defineConfig({
 	retries: 0,
 	use: {
 		baseURL,
+		// The specs find elements by their English texts.
+		locale: "en-US",
 		// An action that cannot happen within 3 s points at a wrong locator, not a slow app.
 		actionTimeout: 3_000,
 		screenshot: "only-on-failure",
