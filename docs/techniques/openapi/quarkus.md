@@ -37,8 +37,8 @@ The contract test code is copied into each project, not shared as a library: it 
     <schemaMappings>
       PurchaseRequest=com.example.shop.feature.purchase.PurchaseRequest,
       PurchaseResult=com.example.shop.feature.purchase.PurchaseResult,
-      ProblemDetail=com.example.shop.cross.problem.ProblemDetail,
-      InvalidInputProblem=com.example.shop.cross.problem.ProblemDetail
+      ProblemDetail=io.github.svene.tta.http.ProblemDetail,
+      InvalidInputProblem=io.github.svene.tta.http.ProblemDetail
     </schemaMappings>
     <typeMappings>integer=String,number=String,boolean=String,integer+typed=Integer</typeMappings>
     <configOptions>
@@ -142,7 +142,7 @@ Rejected: SmallRye's `quarkus.smallrye-openapi.additional-docs-directory` serves
 
 A plain JUnit test in the Technology module (needs `io.swagger.parser.v3:swagger-parser` in test scope). It reads `src/main/openapi/<module>.yaml` and the module's compiled records, and checks, for every schema in `components.schemas`:
 
-- a record with the schema's name exists in the module, and every record of the module's feature and cross slices has a schema (records that are not Wire types are listed in the test as exceptions). A top-level record's name is its simple name; a nested record's is its enclosing records' names and its own, joined (`ProblemDetail.Error` → `ProblemDetailError`);
+- a record with the schema's name exists in the module, or is a Wire type of a [Shared library](../../../GLOSSARY.md#structure) that the test lists (`ProblemDetail` from `tta-http`), and every record of the module's feature and cross slices has a schema (records that are not Wire types are listed in the test as exceptions). A top-level record's name is its simple name; a nested record's is its enclosing records' names and its own, joined (`ProblemDetail.Error` → `ProblemDetailError`);
 - a schema that is an `allOf` starting with a `$ref` is checked as the referenced schema, and needs no record of its own (a Business rule's problem, [HTTP JSON API with OpenAPI](../../technologies/http-jsonapi/openapi.md#errors-in-the-spec));
 - the record's components are exactly the schema's properties. One exception: a `Map` component annotated `@JsonAnyGetter` stands for every property that is not a component, and is allowed only when the schema has `additionalProperties: true` (swagger-parser reads OpenAPI 3.1's `true` there as a schema, not a `Boolean`; the test accepts both);
 - each component's type is the one the schema implies:

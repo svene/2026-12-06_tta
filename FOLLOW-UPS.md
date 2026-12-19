@@ -15,13 +15,11 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
 - [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
 - [svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76): Message codes on violations and on the View model's Field constraints, the server part (map #55); the browser side is part 6 of scaffolder#81.
-- [svene/2026-12-18_tta-libs#2](https://github.com/svene/2026-12-18_tta-libs/issues/2): `tta-i18n`, Message catalogs from Hibernate Validator's bundles and the typed Message codes; its release unblocks part 2 of scaffolder#81 (map #62).
 - [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81): the generated UIs in the user's language, a tracking issue with six parts and their order (map #62).
 - [svene/2026-11-29_tta-scaffolder#77](https://github.com/svene/2026-11-29_tta-scaffolder/issues/77): native image, the Kafka and Avro states not tried. Left over from scaffolder#72.
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
 
 ## Open topics in this repo
 
-- [#67](https://github.com/svene/2026-12-06_tta/issues/67): write up validation, next steps (map #55): Message codes, Hand-written validation, Domain values generated from a Shared library, two ADRs.
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.

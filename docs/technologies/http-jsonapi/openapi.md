@@ -46,6 +46,8 @@ As on the [Technology page](README.md#where-it-sits-in-tta): the Receiver maps, 
           pointer: {type: string}
   ```
 
+  `ProblemDetail` comes from the [Shared library](../../../GLOSSARY.md#structure) `tta-http`. Once its errors carry a [Message code](../../../GLOSSARY.md#messages) ([svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76)), `ProblemDetailError` gets `code` and `params` too.
+
 - **Each operation documents the errors a caller handles for it**: `400` when it reads a body or parameters, `409` once per Business rule it can reject, `404` when its path names a resource that may not exist. The `400` refers to `InvalidInput` (below), the others to `Problem`.
 - **A Business rule's `409` has a schema of its own** that extends `ProblemDetail` with the rule's members, so a caller sees `shortages` and its item type:
 

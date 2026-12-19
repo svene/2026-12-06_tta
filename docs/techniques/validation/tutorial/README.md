@@ -9,7 +9,10 @@ were dropped.
 Each step is a small Markdown file that builds on the previous one and takes about five minutes to
 read. The code is given as snippets, not as a runnable project. They are written to be copied and
 adapted for a similar application, so the imports that matter are shown and unrelated code is left
-out.
+out. The steps write by hand what an annotation processor generates today; [step 17](17-recap.md)
+shows the short form. A check as the Scaffolder writes it without this Technique, an `if` and a
+message per rule in the Receiver, is called
+[Hand-written validation](../../../../GLOSSARY.md#validation).
 
 ## Who it is for
 

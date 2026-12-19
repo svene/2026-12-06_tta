@@ -3,7 +3,7 @@
 ## Where you are
 
 `FruitDelivery.parse()` returns a sealed `ParsedFruitDelivery`: either the valid `FruitDelivery` or
-an `Invalid` with a list of error strings. A hand-written `validate()` produces them
+an `Invalid` with a list of error strings. A `validate()` in the style of Hand-written validation produces them
 ([step 4](04-sealed-parse-result.md)).
 
 ## The problem
@@ -43,6 +43,8 @@ public record FruitDelivery(@NotBlank String productName, @Min(1) @Max(MAX_QUANT
     ...
 }
 ```
+
+(A `Validator` in a static field is fine on the JVM. The shared class below replaces it.)
 
 Why not simply `VALIDATOR.validate(fruitDelivery)`? Because that needs an instance, and the
 constructor throws before an invalid instance can exist. `validateValue` checks one value against
@@ -125,9 +127,19 @@ import java.util.Set;
 
 public final class ConstructorValidation {
 
-    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
+    private static volatile Validator validator;
 
     private ConstructorValidation() {}
+
+    /** Created on first use. Two threads may both create one; either is fine. */
+    private static Validator validator() {
+        Validator v = validator;
+        if (v == null) {
+            v = Validation.buildDefaultValidatorFactory().getValidator();
+            validator = v;
+        }
+        return v;
+    }
 
     /** Looks up a declared constructor by its parameter types; a missing one is a programming error. */
     public static <T> Constructor<T> declaredConstructor(Class<T> type, Class<?>... parameterTypes) {
@@ -140,16 +152,19 @@ public final class ConstructorValidation {
 
     /** Validates {@code args} against {@code constructor}'s parameter constraints, without invoking it. */
     public static <T> Set<ConstraintViolation<T>> validateParameters(Constructor<T> constructor, Object... args) {
-        return VALIDATOR.forExecutables().validateConstructorParameters(constructor, args);
+        return validator().forExecutables().validateConstructorParameters(constructor, args);
     }
 }
 ```
 
-Two details that are easy to miss:
+Three details that are easy to miss:
 
 - **Compile with `-parameters`.** Without it, the property path of a violation is `arg0`/`arg1`
   instead of `productName`/`quantity`. In Maven, that is `<parameters>true</parameters>` in the
   `maven-compiler-plugin` configuration (Quarkus project templates have it already).
+- **Create the `Validator` on first use, not in a static initializer.** A GraalVM native image runs
+  static initializers while it is built, before Quarkus starts. A static `VALIDATOR` would keep
+  Hibernate Validator's plain factory there, and every constraint would fail with `HV000064`.
 - **Look up the constructor by its parameter types.** A first version used
   `getDeclaredConstructors()[0]`. That works while the record has one constructor, but the order of
   that array isn't guaranteed, and [step 12](12-html-form-text.md) adds a second one.
