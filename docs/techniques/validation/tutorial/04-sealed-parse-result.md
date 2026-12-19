@@ -119,7 +119,7 @@ The only way to get a `FruitDelivery` out of the result is the branch where it i
 
 ## What is still wrong
 
-`validate()` is hand-written: an `if` and a message string per rule. With seven commodities and
+`validate()` still has the form of [Hand-written validation](../../../../GLOSSARY.md#validation): an `if` and a message string per rule. With seven commodities and
 two kinds of record each (deliveries and orders), that is fourteen copies of the same checks, and
 the rules are buried in code instead of being visible on the record's components. The next step
 declares them as annotations.

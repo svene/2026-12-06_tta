@@ -250,7 +250,7 @@ A JSON API pays off here even when no external client needs it. Driving a new Ha
 1. Create the module `<direction>-<technology>`, depending on `core` only, and wire it into the build and the assembly module.
 2. Reuse the existing SPI for the concern rather than declaring a new one. For outbound: SPI first (if new), then the Service, then the Handler method that uses it. For inbound: the Receiver maps the Technology's own message types to domain values before it calls the Handler; those message types stay in the module.
 3. Configure it in the assembly module, and test it there through the Technology itself.
-4. If it needs code that another module of the same Technology already has, move that code into the Technology's Library module (`lib-<technology>`, create it if needed) rather than copying it or depending on the other Technology module ([ADR 0007](../adr/0007-library-modules.md)).
+4. If it needs code that another module of the same Technology already has, move that code into the Technology's Library module (`lib-<technology>`, create it if needed) rather than copying it or depending on the other Technology module ([ADR 0007](../adr/0007-library-modules.md)). Code that is the same in every TTA project belongs in a [Shared library](../../GLOSSARY.md#structure) instead ([ADR 0011](../adr/0011-domain-values-generated-from-a-shared-library.md)).
 
 ## Trade-offs
 

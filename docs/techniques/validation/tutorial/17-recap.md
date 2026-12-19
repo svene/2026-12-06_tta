@@ -34,6 +34,29 @@ public record Xxx(@NotBlank String productName, @Min(1) @Max(2000) int quantity)
 }
 ```
 
+Today you write only a part of this. `ParsedXxx`, the checks and the body of `parse()` are the same in
+every Domain value, so an annotation processor generates them from the record, and
+`ConstructorValidation` comes from a library:
+
+```java
+@DomainValue
+public record Xxx(@NotBlank String productName, @Min(1) @Max(2000) int quantity) implements ParsedXxx {
+
+    /** For trusted data only - throws on a violation. */
+    public Xxx {
+        XxxConstraints.requireValid(productName, quantity);
+    }
+
+    /** For untrusted input. */
+    public static ParsedXxx parse(String productName, int quantity) {
+        return XxxConstraints.parse(productName, quantity);
+    }
+}
+```
+
+The steps show the long form, because it is what the generated code does. How to set the processor
+up: [Validation with Quarkus, "The domain value"](../quarkus.md#the-domain-value).
+
 Plus, where input arrives as text, a never-invoked `private Xxx(String, String)` constructor with
 `@Pattern(message = "must be a number")` and a `parse(String, String)` overload
 ([step 12](12-html-form-text.md)). A JSON API reads its body into a Text wire type and calls the
@@ -118,6 +141,8 @@ exhaustiveness check. For a `switch` with two short branches, that wasn't worth 
   `400` on each HTTP boundary.
 - [ADR 0003](../../../adr/0003-http-errors-are-problem-details.md): why a JSON API now answers
   RFC 9457 problem details instead of the message array these steps built.
+- [ADR 0011](../../../adr/0011-domain-values-generated-from-a-shared-library.md): why the Domain
+  values are generated now.
 
 ---
 

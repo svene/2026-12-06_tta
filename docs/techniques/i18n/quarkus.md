@@ -18,12 +18,12 @@ The Scaffolder does not generate this yet; the parts and their order are in [sve
 
 ## The Maven build
 
-`tta-i18n`, a Java-only module of the Shared libraries in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs), has two command-line entry points. `exec-maven-plugin` runs both, with `tta-i18n` as a **dependency of the plugin**, not of the module: it is a build tool, and must not land on the application's class path.
+`tta-i18n`, a Java-only module of the Shared libraries in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) since 0.2.0, has two command-line entry points ([its README](https://github.com/svene/2026-12-18_tta-libs/blob/v0.2.0/README.md#message-catalogs-tta-i18n) has the Maven configuration). `exec-maven-plugin` runs both, with `tta-i18n` as a **dependency of the plugin**, not of the module: it is a build tool, and must not land on the application's class path.
 
 | Entry point | Runs in | Reads | Writes |
 |---|---|---|---|
-| Stage 1 | the module that builds the catalogs: `inbound-http-json-vm` (htmx + Hono), `ui-hono` (Hono in front) | Hibernate Validator's and the project's `ValidationMessages*.properties`, from the module's class path | `target/i18n/<tag>.json` |
-| Typed codes | `inbound-http-json-vm`, in both UIs | `src/main/messages/en.json` | `generated/types/message-codes.ts` |
+| Stage 1, `ValidationMessagesWriter` | the module that builds the catalogs: `inbound-http-json-vm` (htmx + Hono), `ui-hono` (Hono in front) | Hibernate Validator's and the project's `ValidationMessages*.properties`, from the module's class path; `src/main/messages`, only to see which languages the project offers and which codes it overrides | `target/i18n/<tag>.json` |
+| Typed codes, `MessageCodesWriter` | `inbound-http-json-vm`, in both UIs | `src/main/messages/en.json` | `generated/types/message-codes.ts` |
 
 `ui-hono` has Hibernate Validator on its class path through `inbound-http-json-vm`. Read from the class path, the version is always the one of the Quarkus BOM.
 
@@ -31,9 +31,9 @@ The typed codes are written in `process-classes`, before `typecheck`. With [Open
 
 ## Stage 1: Hibernate Validator's messages
 
-For each language Hibernate Validator ships, stage 1 takes the root bundle, puts the language's bundle over it, and then the project's. It turns `{name}` into `{$name}` and the file suffix into a language tag (`pt_BR` → `pt-BR`; the root bundle is `en`). The root has to come first: `ValidationMessages_en.properties` is empty, so `en` on its own would have no messages.
+For each language Hibernate Validator ships, stage 1 takes the language's bundle and puts the project's over it. English is the root bundle with `_en` over it; every other language keeps its gaps. It turns `{name}` into `{$name}` and the file suffix into a language tag (`pt_BR` → `pt-BR`; the root bundle is `en`). The root has to come first: `ValidationMessages_en.properties` is empty, so `en` on its own would have no messages.
 
-Facts, for Hibernate Validator 9.1.5.Final: 57 messages in English and 26 more languages. German lacks 11 of the codes, French 38; stage 2 fills those with English.
+Facts, for Hibernate Validator 9.1.5.Final: 57 messages in English and 26 more languages. German and French each lack 11 of the 57 codes, or 3 of 49 without `BitcoinAddress`, which is left out (below); Brazilian Portuguese lacks 45 of the 49. Stage 2 fills the gaps.
 
 ### Messages with EL
 
@@ -47,9 +47,11 @@ Facts, for Hibernate Validator 9.1.5.Final: 57 messages in English and 26 more l
 
 `:duration` is a function of our own for MessageFormat 2, built on `Intl.DurationFormat`. A `.match` over six unit attributes would have far too many cases.
 
-**The build fails** if a source text no longer matches the table (after an upgrade), or if a message uses EL the table does not know. Otherwise the user would see `${…}`. It holds for the project's own properties too, unless the project's JSON overrides the code.
+The table also corrects mistakes in Hibernate Validator's texts (Hungarian, Chinese, Arabic, Korean). The texts in `hu`, `zh`, `zh-TW`, `ar` and `ko`, and the duration messages in `az`, need a native speaker's review before a project offers those languages.
 
-Two known gaps: the Azerbaijani `Min` and `Max` are added to the table only once a project offers `az`, and `BitcoinAddress` is left out, so the user sees the server's English text.
+**The build fails** if, in a language the project offers, a source text no longer matches the table (after an upgrade), or a message uses EL the table does not know. Otherwise the user would see `${…}`. It holds for the project's own properties too, unless the project's JSON overrides the code. A project offers English and every language it has a message file for; `pt-BR.json` counts for `pt` too. In any other language the message is left out, with a warning.
+
+Two known gaps: the Azerbaijani `Min` and `Max` are not in the table, so a project that offers `az` writes them in its `az.json`, and `BitcoinAddress` is left out, so the user sees the server's English text.
 
 ## Stage 2: the project's merge script
 
@@ -142,5 +144,6 @@ Rejected: fetching the catalogs from the system at runtime. That is an extra dep
 
 ## Sources
 
+- [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.2.0: `tta-i18n`, and [its issue 2](https://github.com/svene/2026-12-18_tta-libs/issues/2).
 - [Generating the catalogs](https://github.com/svene/2026-12-06_tta/issues/75), [how a page gets its catalog](https://github.com/svene/2026-12-06_tta/issues/74), [text in templates](https://github.com/svene/2026-12-06_tta/issues/76), [the browser's own texts and the two copies of hono](https://github.com/svene/2026-12-06_tta/issues/62#issuecomment-7861904831), [Bean Validation's messages](https://github.com/svene/2026-12-06_tta/issues/71).
 - The prototype's [FINDINGS.md](https://github.com/svene/2026-12-06_tta/blob/prototype/i18n/prototypes/i18n/FINDINGS.md): Scaffolder 1.11.0, Quarkus 3.40.2.1, Java 25, Hibernate Validator 9.1.5.Final, htmx 4.0.2, Hono 5.0.1, `messageformat` 4.1.0, Playwright 1.66. Both UIs passed `./mvnw verify` and their Playwright suites (htmx + Hono 53 passed and 1 skipped, Hono in front 46 and 1).

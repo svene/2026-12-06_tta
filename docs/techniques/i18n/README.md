@@ -5,7 +5,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture) for the UIs built on [HTTP 
 How Quarkus, Maven and the two UIs realise it: [i18n with Quarkus](quarkus.md).
 
 > [!NOTE]
-> The tta Scaffolder does not generate this yet. It is planned in [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81) and needs the library from [svene/2026-12-18_tta-libs#2](https://github.com/svene/2026-12-18_tta-libs/issues/2). The rules come from a [prototype](#sources) of both UIs. It did not cover translated problem details, nor the dev reload on a changed message file.
+> The tta Scaffolder does not generate this yet. It is planned in [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81); the library it needs, `tta-i18n`, is released in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.2.0. The rules come from a [prototype](#sources) of both UIs. It did not cover translated problem details, nor the dev reload on a changed message file.
 
 ## What it is
 

@@ -51,11 +51,11 @@ _Avoid_: adapter module per feature
 One of the fixed kinds of module in a TTA project: core, Technology modules (inbound or outbound), the assembly module, Library modules, External surrogate modules and end-to-end test modules. Core, the Technology modules, Library modules and the assembly module are part of the system; core, inbound and outbound are the three parts of the triptych. A [Front server](#ui) module is deployed with the system, but is not part of it.
 
 **Library module**:
-A module, `lib-<technology>`, that holds code which several Technology modules of one project share, inbound or outbound alike. Not a part of the triptych and not a Technology module: it has only Cross slices, no Receivers, SPIs, Handlers or Services, and depends on core and the Technology's framework, never on a Technology module. Example: `lib-http`, the Problem details of the inbound HTTP modules, until they move into a Shared library. See [ADR 0007](docs/adr/0007-library-modules.md).
-_Avoid_: shared module, common module, `inbound-http-problem`
+A module, `lib-<technology>`, that holds code which several Technology modules of one project share, inbound or outbound alike. Not a part of the triptych and not a Technology module: it has only Cross slices, no Receivers, SPIs, Handlers or Services, and depends on core and the Technology's framework, never on a Technology module. Code that is the same in every TTA project is in a Shared library instead. See [ADR 0007](docs/adr/0007-library-modules.md).
+_Avoid_: shared module, common module
 
 **Shared library**:
-A released artifact that every TTA project may depend on, for code that is the same in all of them, such as the Problem details of the inbound HTTP modules or the support code of parsing into a Domain value. A project uses it at a pinned version and never edits it. Code that only the modules of one project share goes into a Library module instead.
+A released artifact that every TTA project may depend on, for code that is the same in all of them, such as the Problem details of the inbound HTTP modules or the support code of parsing into a Domain value. A project uses it at a pinned version and never edits it. Code that only the modules of one project share goes into a Library module instead. See [ADR 0011](docs/adr/0011-domain-values-generated-from-a-shared-library.md).
 _Avoid_: common library, commons, framework
 
 **Feature slice**:
@@ -245,7 +245,7 @@ _Avoid_: form errors, error fragment, error envelope
 ## HTTP errors
 
 **Problem details**:
-The body of every error an HTTP JSON API or an Action answers: an RFC 9457 `application/problem+json` object with `type`, `title`, `status` and, when the type alone does not explain it, `detail`. Violations go in its `errors` member, each a `detail` and a JSON Pointer into the request body. See [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md).
+The body of every error an HTTP JSON API or an Action answers: an RFC 9457 `application/problem+json` object with `type`, `title`, `status` and, when the type alone does not explain it, `detail`. Violations go in its `errors` member, each a `detail`, a JSON Pointer into the request body and, with the validation Technique, a Message code with its parameters. See [ADR 0003](docs/adr/0003-http-errors-are-problem-details.md).
 _Avoid_: error body, error response (unqualified), problem JSON
 
 **Problem type**:
@@ -255,7 +255,7 @@ _Avoid_: error code, error type
 ## Messages
 
 **Message code**:
-The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. It becomes text in the User's language where the templates run: in the browser, or on the Front server.
+The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. It becomes text in the User's language where the templates run: in the browser, or on the Front server. See [ADR 0010](docs/adr/0010-message-codes-translated-where-templates-run.md).
 _Avoid_: error code, message key (for the wire), i18n key
 
 **Message catalog**:

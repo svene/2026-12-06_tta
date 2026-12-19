@@ -8,56 +8,38 @@ The running example is a new commodity, **flowers**: suppliers announce `FlowerD
 
 ```mermaid
 flowchart LR
-    S1["1 domain value<br/>+ ParsedXxx"] --> S2["2 Handler / SPI<br/>take Xxx"] --> S3["3 a Receiver<br/>per boundary"] --> S4["4 build"] --> S5["5 tests"]
+    S1["1 domain value<br/>(generates ParsedXxx)"] --> S2["2 Handler / SPI<br/>take Xxx"] --> S3["3 a Receiver<br/>per boundary"] --> S4["4 build"] --> S5["5 tests"]
 ```
 
 ## 1. Core: the domain value and its parse result
 
-Two files in core, in the feature slice (`feature.flower`) or, if several features share the value, in a cross slice (`cross.<concern>`):
+One file in core, in the feature slice (`feature.flower`) or, if several features share the value, in a cross slice (`cross.<concern>`): **`FlowerOrder`**, the domain value. It has its constraints as declarations on its components, declared once; a constructor that throws, for [Trusted data](../../../GLOSSARY.md#validation) only; and a static `parse()` that returns the sealed result.
 
-- **`ParsedFlowerOrder`**, the sealed result: the domain value, or `Invalid` with every violation. A file of its own; nested inside the record it would be cyclic inheritance.
-- **`FlowerOrder`**, the domain value: its constraints as declarations on its components, declared once; a constructor that throws, for [Trusted data](../../../GLOSSARY.md#validation) only; and a static `parse()` that returns the sealed result.
+The sealed result, **`ParsedFlowerOrder`** (the domain value, or `Invalid` with every violation), and the logic of `parse()` are generated from it.
 
-With Quarkus (Bean Validation, the plumbing from [Validation with Quarkus](quarkus.md#the-shared-plumbing)):
-
-```java
-public sealed interface ParsedFlowerOrder permits FlowerOrder, ParsedFlowerOrder.Invalid {
-    record Invalid(Set<ConstraintViolation<FlowerOrder>> violations) implements ParsedFlowerOrder {}
-}
-```
+With Quarkus (Bean Validation, the processor from [Validation with Quarkus](quarkus.md#the-domain-value)):
 
 ```java
+@DomainValue
 public record FlowerOrder(@NotBlank String productName, @Min(1) @Max(2000) int quantity) implements ParsedFlowerOrder {
-
-    private static final Constructor<FlowerOrder> CANONICAL_CONSTRUCTOR = declaredConstructor(FlowerOrder.class, String.class, int.class);
 
     /** For trusted data only: throws on a violation. Untrusted input uses parse(); enforced by the architecture test. */
     public FlowerOrder {
-        Set<ConstraintViolation<FlowerOrder>> violations = validate(productName, quantity);
-        if (!violations.isEmpty()) {
-            throw new IllegalArgumentException(violations.iterator().next().getMessage());
-        }
+        FlowerOrderConstraints.requireValid(productName, quantity);
     }
 
     public static ParsedFlowerOrder parse(String productName, int quantity) {
-        Set<ConstraintViolation<FlowerOrder>> violations = validate(productName, quantity);
-        return violations.isEmpty()
-            ? new FlowerOrder(productName, quantity)
-            : new ParsedFlowerOrder.Invalid(violations);
-    }
-
-    private static Set<ConstraintViolation<FlowerOrder>> validate(String productName, int quantity) {
-        return validateParameters(CANONICAL_CONSTRUCTOR, productName, quantity);
+        return FlowerOrderConstraints.parse(productName, quantity);
     }
 }
 ```
 
-`declaredConstructor` and `validateParameters` come from `ConstructorValidation` (core, `cross.validation`). Change the components and update the parameter types in `declaredConstructor(…)` too: a mismatch fails when the class is loaded.
+`ParsedFlowerOrder` and `FlowerOrderConstraints` exist after the first compile; until then the IDE marks them as missing.
 
 Variants:
 
-- **Text input** (a form field, a field of a Text wire type): a text overload `parse(String, String)` that checks the text is a number and then delegates to `parse(String, int)`. With Quarkus, a never-called private constructor `FlowerOrder(String, String)` carries `@NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number")` on the quantity; the full code is in [Validation with Quarkus: The domain value](quarkus.md#the-domain-value). Rules: [Text input](README.md#text-input).
-- **A list of items, all or nothing**: parse each item, then an aggregate `parse(List<ParsedItem>)` that is valid only if every item is ([Lists](README.md#lists); the demo's `Purchase` and `PurchaseItem`).
+- **Text input** (a form field, a field of a Text wire type): a text overload `parse(String, String)` that checks the text is a number, converts it, and then checks the same constraints as `parse(String, int)`. With Quarkus, a never-called private constructor `FlowerOrder(String, String)`, marked `@TextForm`, carries `@NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number")` on the quantity; the full code is in [Validation with Quarkus: The domain value](quarkus.md#the-domain-value). Rules: [Text input](README.md#text-input).
+- **A list of items, all or nothing**: parse each item, then an aggregate `parse(List<ParsedItem>)` that is valid only if every item is; the aggregate's result type is written by hand ([Lists](README.md#lists); the demo's `Purchase` and `PurchaseItem`).
 - **Other component types** work the same way, e.g. a nested domain value constrained `@NotNull` (the demo's `@NotNull Replenished location` in `StockRequest`).
 
 ## 2. Core: Handlers and SPIs take the domain value
@@ -208,7 +190,7 @@ For a Technology without a page yet, follow [A new boundary](README.md#a-new-bou
 
 ## 4. Build
 
-A module whose own classes use the constraint library declares it itself, never relying on getting it transitively. With Quarkus and Maven: `quarkus-hibernate-validator` in the module's `pom.xml`, plain scope, not `test`. `core` always has it; a new inbound module that uses `jakarta.validation` needs it too. The compiler keeps parameter names (`-parameters`), or the violations name `arg0`. Details: [Validation with Quarkus: Build](quarkus.md#build).
+A module whose own classes use the constraint library declares it itself, never relying on getting it transitively. With Quarkus and Maven: `quarkus-hibernate-validator` in the module's `pom.xml`, plain scope, not `test`. `core` always has it, and `core` and the assembly module name the annotation processor; a new inbound module that uses `jakarta.validation` needs it too. The compiler keeps parameter names (`-parameters`), or the violations name `arg0`. Details: [Validation with Quarkus: Build](quarkus.md#build).
 
 ## 5. Tests
 
@@ -226,19 +208,19 @@ Nothing to add to the architecture tests: they find every `Parsed…` type by th
 
 ## Checklist
 
-- [ ] `Xxx` with its constraints, implementing `ParsedXxx`
-- [ ] `ParsedXxx`, sealed, with `Invalid(Set<ConstraintViolation<Xxx>>)`, in its own file
-- [ ] validation through the shared constructor validation (`ConstructorValidation`), a throwing constructor, `parse()`
-- [ ] a text overload if the input comes from a form or a Text wire type
+- [ ] `Xxx` with its constraints, marked `@DomainValue`, implementing the generated `ParsedXxx`
+- [ ] a throwing constructor and `parse()`, one line each, calling the generated `XxxConstraints`
+- [ ] a text form (`@TextForm`) and its `parse` overload if the input comes from a form or a Text wire type
 - [ ] Handler and SPI methods take `Xxx`; a check that depends on state returns a sealed outcome
 - [ ] the Receiver logs `<OP>_RECEIVED` first, then switches over `parse()`
 - [ ] Kafka: `UnprocessableMessageException` for unprocessable messages, `@Retry` that aborts on it, the dead-letter configuration
 - [ ] JSON API: a bare wire type (Text: every value field a `String`; Typed: it reports its structure errors); on a new resource, the two unreadable-body mappers (and, if Typed, the strict reader)
 - [ ] HTML form: fields as text, `400` problem details, the form View model's Field constraints spread in its template
+- [ ] a new Business rule: its Problem type added to the enum of each HTTP module that answers it
 - [ ] the constraint library declared in every new module that uses it
 - [ ] tests for `parse()`, for each boundary's invalid branch, and for the Dead-letter topic
 - [ ] a new boundary: follow [A new boundary](README.md#a-new-boundary) and add its Technology page
 
 ## Sources
 
-The supermarket demo @07dadee, [docs/tutorial/validation-new-feature](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/docs/tutorial/validation-new-feature), all of it. The Scaffolder's test names: its [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702.
+The form of the domain value: the tta Scaffolder 1.11.0 with [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.1.0. The supermarket demo @07dadee, [docs/tutorial/validation-new-feature](https://github.com/svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech/tree/07dadee/docs/tutorial/validation-new-feature), all of it. The Scaffolder's test names: its [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702.
