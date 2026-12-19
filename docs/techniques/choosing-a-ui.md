@@ -56,7 +56,7 @@ The three approaches that are not Techniques yet were each built in the [hyperme
 
 ## Compared
 
-The first eight axes are those of [HTTP with JSON view models compared with server-rendered HTML](../technologies/http-json-vm/compared-with-server-html.md), which explains each one between the browser and the server. The other four are added here: deployment, security, how the approaches move into each other, and what the team needs to know.
+The first eight axes are those of [HTTP with JSON view models compared with server-rendered HTML](../technologies/http-json-vm/compared-with-server-html.md), which explains each one between the browser and the server. The other five are added here: translation, deployment, security, how the approaches move into each other, and what the team needs to know.
 
 | Axis | htmx + Hono | Hono in front | Java template engine | Hono behind | Hono inside the JVM | Remarks |
 |---|---|---|---|---|---|---|
@@ -68,12 +68,13 @@ The first eight axes are those of [HTTP with JSON view models compared with serv
 | [Typing](../technologies/http-json-vm/compared-with-server-html.md#typing) | ✓ ① | ✓ ① | ✓ JTE compiled, Qute checked in the build | ✓ ① | ✓ ① | ① TypeScript, typed by the Java View model |
 | [Testing and contracts](../technologies/http-json-vm/compared-with-server-html.md#testing-and-contracts) | ✓ the answers are JSON: tested without a browser, and an OpenAPI spec applies | ✓ the system answers JSON: tested without a browser, and an OpenAPI spec applies; plus tests of the Front server | ~ the answers are HTML: tests assert on markup, and OpenAPI says little | ~ the browser gets HTML; the render service takes View models as JSON, so it can be tested on its own and an OpenAPI spec could describe its input | ~ the answers are HTML; the templates can be rendered in a JVM test |  |
 | [Template syntax](../technologies/http-json-vm/compared-with-server-html.md#template-syntax) | ① | ① | the engine's own | ① | ① | ① TypeScript template literals |
+| [Translation](i18n/README.md) | ~ in the browser: about 10 KB gzipped more in the bundle, and a catalog per language | ✓ on the Front server; the browser gets finished text | ① | ① | ① | ① on the server, where the HTML is made; not worked out yet |
 | [Deployment](#deployment) | ✓ a plain JDK; Node only in the build | ~ JVM + Node: one pod, two containers | ✓ a plain JDK | ~ JVM + Node: two processes, e.g. one pod, two containers | ~ a GraalVM JDK |  |
 | [Security](#security) | ✓ ① | ~ all in the system, but the Front server must pass credentials and redirects on unchanged | ✓ ① | ✓ all in the system; only the system can reach Hono | ✓ ① | ① all in the system |
 | [Switching approach later](#switching-approach-later) | ✓ ① | ✓ ① | ✗ every template is rewritten | ✓ ① | ✓ ① | ① the templates move unchanged; only the glue changes |
 | [What the team needs](#what-the-team-needs) | TypeScript; the browser extension's code | ① | the engine | ① | TypeScript; GraalVM polyglot | ① TypeScript; Node in production |
 
-✓ an advantage, ~ a cost most projects can live with, ✗ a real cost or an open problem. A circled number points to the remark of the same number in its row. Template syntax and what the team needs are matters of taste, so they are not marked.
+✓ an advantage, ~ a cost most projects can live with, ✗ a real cost or an open problem. A circled number points to the remark of the same number in its row. Template syntax and what the team needs are matters of taste, so they are not marked; nor is translation where it is not worked out.
 
 "Pages render" without JavaScript holds for reading. An Action answers `204` and a UI event in every approach, so a change still needs htmx.
 

@@ -72,7 +72,7 @@ A Page URL answers a fragment only when both hold:
 - `HX-Request: true`, and
 - `HX-Request-Type` is not `full`.
 
-Every other request gets the full page: a plain browser request (a reload, a bookmark, a link in an email), and htmx's own history restore. The answer carries `Vary: HX-Request, HX-Request-Type`.
+Every other request gets the full page: a plain browser request (a reload, a bookmark, a link in an email), and htmx's own history restore. The answer carries `Vary: HX-Request, HX-Request-Type`. With [i18n](../i18n/README.md) the page also depends on the user's language: `Vary` adds `Cookie, Accept-Language`, and the answer is `Cache-Control: private`. A `/uiroute` answer carries `Vary: Cookie, Accept-Language`.
 
 The second header matters. On back or forward, htmx 4 re-fetches the pushed Page URL with `HX-History-Restore-Request: true` and `HX-Request-Type: full`, and swaps the answer into the whole `body` (htmx 4.0.2, `#restoreHistory`). In htmx 4.0.2 that request carries no `HX-Request` at all, so a rule keyed on `HX-Request` alone works only by accident. A request that targets the `body` is `full` as well: a boosted link sends `HX-Request: true`, `HX-Boosted: true`, `HX-Request-Type: full` and `HX-Target: body`, and gets the full page (prototype for [#19](https://github.com/svene/2026-12-06_tta/issues/19)).
 
@@ -80,17 +80,22 @@ The second header matters. On back or forward, htmx 4 re-fetches the pushed Page
 
 - **`html` escapes**; `raw()` is never used on View model data.
 - **A render error is Front server HTML** with status `500`: the banner's text in the page or the fragment, never a stack trace.
+- **Text is translated here**, with [i18n](../i18n/README.md): the templates' texts, the Page's title and the Menu, in the language of the request. The system's server sends codes and data.
 - **A failed Component route** keeps its status. A redirect, a `401` or a `403` is passed through as the system answered it and never rendered as a page. Any other non-`200` becomes Front server HTML with the upstream status.
 - **Render results are told apart by a tag, not by type.** A Hono server on Node replaces the global `Response` (`@hono/node-server`), so a `fetch` result is not an `instanceof Response`. A check on the type turns the system's `401` into a `200` page reading `[object Response]`. Return `{html} | {upstream}` instead.
 
 ### Pass-through
 
-The Front server is stateless and passes requests and answers on unchanged:
+The Front server is stateless and passes requests and answers on unchanged, with [one exception](#the-one-exception-text-in-problem-details):
 
 - **Request headers** go on as they came, `Cookie` and `Authorization` included, minus `Host`, `Connection`, `Forwarded` and every `X-Forwarded-*` the client sent. The Front server sets fresh ones: `X-Forwarded-Host` and `X-Forwarded-Proto` from the request it received, `X-Forwarded-For` from the socket's address. Behind an Ingress that ends TLS, two of them come from the Ingress instead ([Behind an Ingress that ends TLS](#behind-an-ingress-that-ends-tls)).
 - **Request bodies** are streamed (on Node, `fetch` needs `duplex: "half"`).
 - **Redirects are not followed** (`redirect: "manual"`): a `302` and its `Location` reach the browser.
 - **Answers** go back with their status and headers, `Set-Cookie` (each one separately), `Location`, `HX-Trigger` and `application/problem+json` included, minus the hop-by-hop headers. `fetch` decodes a compressed body, so `Content-Encoding` and `Content-Length` are dropped as well.
+
+#### The one exception: text in problem details
+
+With [i18n](../i18n/README.md) the Front server changes an `application/problem+json` answer on its way through: it adds the translated text to each violation, as the member `text` next to the code and its parameters. `Content-Length` follows. Nothing else in the answer changes, and no other answer does. So the Form problems extension in the browser only shows text, as it does with htmx + Hono, and the browser needs no [Message catalog](../../../GLOSSARY.md#messages).
 
 ### Security
 
@@ -124,7 +129,8 @@ From any other address the headers are dropped and set fresh, as without the set
 
 - **The extension keeps its error rules** from [htmx + Hono: The extension](../htmx-hono/README.md#the-extension): no swap of a `5xx` or of problem details, the per-element banner, and a form's problems left to the Form problems extension.
 - **It never swaps or pushes a `401` or `403`.** htmx 4 would swap the system's plain-text `403` into the target and push its URL. On a `401` the extension loads the requested URL as a full page, so the system's login flow takes over; on a `403` it shows the banner and the URL stays. The Front server does not rewrite either into `HX-Redirect`.
-- **Nothing renders in the browser.** No templates, no `render`, no route table in the bundle.
+- **Nothing renders in the browser.** No templates, no `render`, no route table in the bundle, and with [i18n](../i18n/README.md) no Message catalog.
+- **The banner's texts are already in the page.** One of them is shown when the server cannot be reached, so the Front server renders them, translated, into the page ([how](../../technologies/hono-quarkus/README.md#the-browsers-own-texts)).
 
 ### Static files
 
@@ -159,6 +165,7 @@ Four layers:
   - the client's `X-Forwarded-*` and `Forwarded` are dropped, and fresh ones are set;
   - behind a trusted proxy, its scheme and the client's address are passed on, and a forged address or host is not;
   - the page-or-fragment rule, `Vary` included;
+  - with i18n: `Accept-Language` and the cookie choose the language, `Vary` and `<html lang>` follow, the banner's texts are in the page, and problem details gain the member `text` and nothing else;
   - a `401` or `403` from the system is passed through, not rendered as a `200` (the `instanceof Response` trap).
 - **End to end** ([End-to-end testing](../e2e-testing/README.md)), through the Front server. The htmx + Hono specs run unchanged apart from their start URL. Add a spec for back, forward and reload on pushed Page URLs, through the Menu's links, and one for the `401`/`403` rule in the browser.
 
@@ -169,7 +176,7 @@ Four layers:
 - **In front, not behind.** With Hono behind the system's server (hono-behind), the system calls Hono for its HTML, so it has to know about pages and HTML. In front, the system stays a JSON service and security stays where it is; the Front server only needs the pass-through right.
 - **The system's server stays unchanged.** Its JSON API, its tests and an OpenAPI spec of it hold as they are. The Page table is the one new thing it declares.
 - **Generic handlers, not code per route.** The prototype's Front server was about 140 lines without comments, and adding a page changes none of them.
-- **The pass-through is not strictly verbatim.** `@hono/node-server` sets `Content-Type: text/plain` on an answer that has none, a `204` or `302` included. htmx ignores it. Avoiding it means writing the pass-through with Node's `http` module.
+- **The pass-through is not strictly verbatim.** Besides [the text in problem details](#the-one-exception-text-in-problem-details), `@hono/node-server` sets `Content-Type: text/plain` on an answer that has none, a `204` or `302` included. htmx ignores it. Avoiding it means writing the pass-through with Node's `http` module.
 - **The dev loop.** A template change restarts the Front server in about 250 ms; requests during the restart are refused. The browser does not reload by itself: in development the Front server adds a reload event to the Push channel it passes through. A View model change still waits for the system's build to regenerate the TypeScript types.
 - **htmx + Hono stays** a Technique of its own, for a team that wants a plain JSON server and one runtime and accepts the costs of rendering in the browser. When each approach fits: [Choosing a UI approach](../choosing-a-ui.md).
 

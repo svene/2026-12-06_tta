@@ -131,7 +131,7 @@ The stored state of work an Action started and that has not finished. The Compon
 _Avoid_: loading, spinner state (for this kind)
 
 **Front server**:
-A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
+A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged, except that it adds the translated text to the violations of Problem details; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
 _Avoid_: BFF, proxy, gateway (for this kind), Hono server
 
 **Page URL**:
@@ -139,7 +139,7 @@ A URL the user navigates to, bookmarks and reloads, which answers a whole page: 
 _Avoid_: route (unqualified), page route
 
 **Page table**:
-The mapping from each Page URL to the page's title and the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it; with browser rendering the shell reads it.
+The mapping from each Page URL to the page's title (a Message code where the UI is translated) and the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it; with browser rendering the shell reads it.
 _Avoid_: route table (that one maps route names to templates), sitemap
 
 **Default page**:
@@ -255,7 +255,7 @@ _Avoid_: error code, error type
 ## Messages
 
 **Message code**:
-The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. The browser turns it into text in the user's language.
+The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. It becomes text in the User's language where the templates run: in the browser, or on the Front server.
 _Avoid_: error code, message key (for the wire), i18n key
 
 **Message catalog**:

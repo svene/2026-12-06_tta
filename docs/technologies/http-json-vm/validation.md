@@ -167,7 +167,7 @@ One end-to-end spec ([e2e testing](../../techniques/e2e-testing/README.md)) cove
 ## Trade-offs
 
 - **The browser's messages, not the page's style.** A native message is a bubble at the field, in the browser's language; it does not look like a Bulma `help is-danger` line. `:user-invalid` can be styled to mark the field. In return, a field shows the browser's and the server's messages the same way, and there is no form template with and without errors.
-- **Two languages.** The browser words its own checks in the user's language, the server's messages are Bean Validation's. Accepted until localisation is settled ([FOLLOW-UPS](../../../FOLLOW-UPS.md)).
+- **Two languages.** The browser words its own checks in the user's language, the server's messages are Bean Validation's. [i18n](../../techniques/i18n/README.md) settles it: both come from one Message catalog, in the language the app is shown in. Not written into this page yet ([#67](https://github.com/svene/2026-12-06_tta/issues/67)).
 - **Flat forms.** A pointer names one field by `name`. A nested form would need a naming rule for its fields; until one exists, a nested violation shows as text for the whole form.
 - **JavaScript decides where a message goes.** Without the extension a rejected form shows only the banner. The browser's own checks still work without it.
 
