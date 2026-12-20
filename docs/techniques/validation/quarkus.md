@@ -54,10 +54,16 @@ public final class ConstructorValidation {
 `FieldViolation` is the one mapper every boundary uses. Its path names the offending value from the input's root: the parameter's name (`persons` for `Reservation.persons`), and in a list the list's name and the item's index in front (`items`, `1`, `quantity`). The constructor node Bean Validation puts first is dropped. The field is the path's last node; forms and the Kafka log use it, the JSON API turns the whole path into a JSON Pointer. The order is by path, then message, so the output is stable.
 
 ```java
-public record FieldViolation(List<String> path, String message) {
+// code is null and params is empty if the message has no key
+public record FieldViolation(List<String> path, String message, String code, Map<String, Object> params) {
     private static final Comparator<FieldViolation> ORDER =
         Comparator.comparing((FieldViolation v) -> String.join("/", v.path()))
                   .thenComparing(FieldViolation::message);
+
+    /** Without a Message code, e.g. for a violation that a boundary finds itself. */
+    public FieldViolation(List<String> path, String message) {
+        this(path, message, null, Map.of());
+    }
 
     public static List<FieldViolation> of(Set<? extends ConstraintViolation<?>> violations) {
         return violations.stream().map(FieldViolation::of).sorted(ORDER).toList();
@@ -66,7 +72,7 @@ public record FieldViolation(List<String> path, String message) {
     /** The violations of item {@code index} of the list {@code list}, e.g. items/1/quantity. */
     public static List<FieldViolation> ofItem(String list, int index, List<FieldViolation> violations) {
         return violations.stream()
-            .map(v -> new FieldViolation(prefixed(List.of(list, String.valueOf(index)), v.path()), v.message()))
+            .map(v -> new FieldViolation(prefixed(List.of(list, String.valueOf(index)), v.path()), v.message(), v.code(), v.params()))
             .sorted(ORDER).toList();
     }
 
@@ -80,7 +86,9 @@ public record FieldViolation(List<String> path, String message) {
             if (node.getKind() == ElementKind.CONSTRUCTOR || node.getKind() == ElementKind.METHOD) continue;
             path.add(node.getName());
         }
-        return new FieldViolation(List.copyOf(path), violation.getMessage());
+        return MessageCode.of(violation)
+            .map(m -> new FieldViolation(path, violation.getMessage(), m.code(), m.params()))
+            .orElseGet(() -> new FieldViolation(path, violation.getMessage()));
     }
 
     private static List<String> prefixed(List<String> prefix, List<String> path) {
@@ -109,10 +117,11 @@ public record Reservation(@NotBlank String name, @Positive int persons) implemen
     /**
      * The text form: what parse(String, String) checks before it converts. Never invoked.
      * A blank persons passes @Pattern on purpose, so it is reported only as "must not be blank".
+     * The message is a key; its text, "must be a number", is in ValidationMessages.properties.
      */
     @TextForm
     private Reservation(@NotBlank String name,
-                        @NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "must be a number") String persons) {
+                        @NotBlank @Pattern(regexp = "\\s*([+-]?\\d{1,9}\\s*)?", message = "{org.acme.shop.Number.message}") String persons) {
         this(name, Integer.parseInt(persons.trim()));
     }
 
@@ -155,7 +164,7 @@ The rules of the record:
 ## Message codes
 
 > [!NOTE]
-> Not generated yet, see [Message codes](README.md#message-codes).
+> Generated since Scaffolder 1.13.0, with tta-libs 0.3.0. Their text in the user's language is not yet, see [Message codes](README.md#message-codes).
 
 A violation's code and parameters come from Bean Validation itself:
 
@@ -167,7 +176,7 @@ A violation's code and parameters come from Bean Validation itself:
 
 - Hibernate Validator ships its messages under the same keys, as `ValidationMessages_<lang>.properties`, so the catalogs are generated from them ([i18n with Quarkus](../i18n/quarkus.md#stage-1-hibernate-validators-messages)).
 - **Two parameters are no plain attributes**, because Hibernate Validator's own text for them uses Expression Language: `validatedValue`, the rejected value, for `LuhnCheck`, `Mod10Check` and `Mod11Check`; and `duration` (ISO 8601) for `DurationMin` and `DurationMax`, next to their unit attributes.
-- **A message written out in the annotation has no key**: `message = "must be a number"` above has no braces, so it has no code and stays English. To translate it, write `message = "{…}"` with a key of your own and put its text into the project's `ValidationMessages.properties`, per language.
+- **A message written out in the annotation has no key**: `message = "must be a number"` has no braces, so it has no code and stays English. So the text form above writes `message = "{org.acme.shop.Number.message}"`, a key of the project's own, with its text in `core`'s `ValidationMessages.properties`, and per language in `ValidationMessages_<lang>.properties`. The key is published with the API as the code: do not rename it.
 - The same codes go into the form's View model, per validity state ([HTTP JSON view models with validation](../../technologies/http-json-vm/validation.md#with-quarkus)).
 
 ## Build
@@ -248,6 +257,7 @@ The boundary tests (`ReservationReceiverTest`, `ReservationUiTest`, `OrderMessag
 
 ## Sources
 
+- the tta Scaffolder 1.13.0 ([PR #90](https://github.com/svene/2026-11-29_tta-scaffolder/pull/90)) and tta-libs 0.3.0 ([issue 4](https://github.com/svene/2026-12-18_tta-libs/issues/4)): the Message codes, `FieldViolation` and the key of "must be a number".
 - [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.1.0: `tta-validation` (`ConstructorValidation`, `FieldViolation`, `@DomainValue`, `@TextForm`), `tta-validation-processor`; the checks of IntelliJ, stale code and a native image in [its issue 1](https://github.com/svene/2026-12-18_tta-libs/issues/1).
 - the tta Scaffolder 1.11.0: `Reservation`, the Maven setup and `ValidationArchitectureTest` with the processor ([svene/2026-11-29_tta-scaffolder#75](https://github.com/svene/2026-11-29_tta-scaffolder/issues/75)).
 - the tta Scaffolder's [validation templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/validation) @60e0702, before the processor: `ConstructorValidation`, `FieldViolation`, `Reservation`, `ParsedReservation`, `Order`, `ParsedOrder`, `ReservationTest`, `OrderTest`, `ValidationArchitectureTest`, `ValidationConventionsTest`.

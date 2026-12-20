@@ -187,6 +187,17 @@ Domain values from the annotation processor ([svene/2026-11-29_tta-scaffolder#75
 - The ArchUnit rule `domain_values_validate_with_constructor_validation` became `domain_values_are_generated_by_the_processor`, because the call is now in generated code. Each HTTP module has its own enum of Business-rule problems (`JsonApiProblem`, `ActionProblem`).
 - Found while checking it, but older than it: `quarkus:dev` breaks on a new class with constraints in core, [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79).
 
+Message codes in tta-libs ([svene/2026-12-18_tta-libs#4](https://github.com/svene/2026-12-18_tta-libs/issues/4), 8f125b5, released in 0.3.0), done 2026-12-19: "Message codes, `code` and `params` on `FieldViolation` and `ProblemDetail.Error`; its release unblocks scaffolder#76 (map #55)."
+
+- Checked in a native image too. `new FieldViolation(path, message)` still compiles and means "no code"; `MessageCode.of(constraintDescriptor)` gives the code without a violation.
+
+Message codes in the generated projects ([svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76), [PR #90](https://github.com/svene/2026-11-29_tta-scaffolder/pull/90), merged as c3519d2a and released in 1.13.0), done 2026-12-20: "Message codes on violations and on the View model's Field constraints, the server part (map #55); the browser side is part 6 of scaffolder#81."
+
+- "must be a number" has a key of its own, `<package>.Number.message`. `badInput` and `stepMismatch` take their code from the text form's `@Pattern`, so its constraints are read after all; the docs here said they are not.
+- The `params` of "must be a number" contain the pattern's `regexp` and `flags`, since tta-libs passes on all attributes of a constraint.
+- Projects without validation have written-out messages, so they get no codes and no `messages`.
+- Still open: the text made from the codes, [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

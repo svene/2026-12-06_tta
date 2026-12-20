@@ -21,7 +21,7 @@ The user is waiting, so the request is rejected, with `400`, never `422`. The bo
 ```
 
 > [!NOTE]
-> The tta Scaffolder does not generate the codes, the texts made from them and the validity states' messages yet: [svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76) and [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87). Until then the extension shows `detail`, and the browser words its own checks itself.
+> The tta Scaffolder generates the codes, the validity states' included, since 1.13.0, but not the texts made from them yet: [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87). Until then the extension shows `detail`, and the browser words its own checks itself.
 
 **The text the user reads is added on the way to the form**, as the member `text` next to the code: by the `hono` extension in the browser with [htmx + Hono](../../techniques/htmx-hono/README.md), by the Front server as it passes the problem details through with [Hono in front](../../techniques/hono-in-front/README.md). The system's server sends codes and English only ([ADR 0010](../../adr/0010-message-codes-translated-where-templates-run.md), [Message codes](../../techniques/validation/README.md#message-codes)).
 
@@ -135,11 +135,13 @@ public Response accept(@FormParam("name") String name, @FormParam("persons") Str
 }
 ```
 
-The form's View model carries the Field constraints, built once per record (the validity states' messages come from the same constraints and are added beside them):
+The form's View model carries the Field constraints and, from the same constraints, the validity states' messages, both built once per record:
 
 ```java
-public record ReservationFormVM(Map<String, Map<String, String>> constraints) {
-    private static final ReservationFormVM EMPTY = new ReservationFormVM(FieldConstraints.of(Reservation.class));
+public record ReservationFormVM(Map<String, Map<String, String>> constraints,
+                                Map<String, Map<String, MessageCode>> messages) {
+    private static final ReservationFormVM EMPTY = new ReservationFormVM(
+        FieldConstraints.of(Reservation.class), FieldConstraints.messages(Reservation.class));
     public static ReservationFormVM empty() { return EMPTY; }
 }
 ```
@@ -157,7 +159,7 @@ public record ReservationFormVM(Map<String, Map<String, String>> constraints) {
   | `@Email` | `type="email"` |
   | `@Pattern` | `pattern`, only if the regex means the same in Java and in the browser (see [In the browser](../../techniques/validation/README.md#in-the-browser)) |
 
-  Any other constraint, a custom one included, is checked on the server only. The text overload's constraints ("must be a number") are not read: they are on a private constructor, and `type="number"` covers them.
+  Any other constraint, a custom one included, is checked on the server only. The text form's constraints ("must be a number") add no attributes, because `type="number"` or `type="date"` covers them. They are read for `messages` only: the `@Pattern` gives the Message code of `badInput`, and for an integral type of `stepMismatch` too (`FieldConstraints.messages(…)`, since Scaffolder 1.13.0). If its message is written out in the annotation, it has no code and both states are missing.
 - **The problem details builder** is the JSON API's `ProblemResponse.invalidInput`, with the same type URIs and the same pointers from `FieldViolation`. `ProblemDetail`, `ProblemType` and `ProblemResponse` come from the [Shared library](../../../GLOSSARY.md#structure) `tta-http` ([ADR 0011](../../adr/0011-domain-values-generated-from-a-shared-library.md)), which both inbound HTTP modules and the assembly module depend on ([Problem details with Quarkus](../http-jsonapi/README.md#quarkus)). A copy per module would let the type URIs drift apart; the view-model module depending on the JSON API module would tie two Technologies together. The module's own Business-rule problems are an enum in its `cross.problem` that implements `ProblemType` (the Scaffolder's `ActionProblem`).
 - **An architecture rule** keeps it so: `json_vm_answers_errors_through_problem_response` ([Architecture tests](../../architecture/quarkus-maven.md#architecture-tests)).
 
@@ -166,7 +168,7 @@ Because the Field constraints come with each Envelope, a page always checks the 
 ## Applying it to a new feature
 
 1. Give the domain record its `parse()` and the text overload, as the [validation Technique](../../techniques/validation/) describes.
-2. Give the form View model `constraints`, from `FieldConstraints.of(<Record>.class)`, and the validity states' messages, built once. No `errors`, no entered values.
+2. Give the form View model `constraints`, from `FieldConstraints.of(<Record>.class)`, and `messages`, from `FieldConstraints.messages(<Record>.class)`, built once. No `errors`, no entered values.
 3. In the Action: take every field as `@FormParam String`, log `<OP>_FORM_RECEIVED`, `switch` exhaustively over `parse()`, call the Handler and answer `204` + `HX-Trigger` in the valid case, and answer `ProblemResponse.invalidInput(LOG, "<OP>_FORM_INVALID", …)` in the invalid case.
 4. In the template: each field's `name` is the record component's name, its attributes are `${attrs(vm.constraints.<field>)}`, its validity states' texts are rendered with it, the form has `hx-swap="none"` and a `[data-form-problems]` element; no disabled submit button.
 
@@ -201,6 +203,7 @@ The re-render was the default, since every field got its message. It is gone bec
 
 ## Sources
 
+- The tta Scaffolder 1.13.0 ([PR #90](https://github.com/svene/2026-11-29_tta-scaffolder/pull/90)): `FieldConstraints.messages` and `ReservationFormVM`.
 - The tta Scaffolder 1.11.0: `ActionProblem`, `FieldConstraints` and the problem details from `tta-http`.
 - Yawar Amin, [Handling form errors in htmx](https://dev.to/yawaramin/handling-form-errors-in-htmx-3ncg), dev.to, October 2024: the server's violations set with `setCustomValidity` and reported with `reportValidity`, cleared when the field changes, listeners assigned so they do not stack, independent of htmx. It answers `422` with a `{field: message}` object; here it is `400` problem details, cleared on `input`.
 - the validation skill @544d9fe, [references/boundaries/http-json-vm.md](https://github.com/svene/2026-11-17_ai-skills/blob/544d9fe/plugins/tta/skills/validation/references/boundaries/http-json-vm.md).
