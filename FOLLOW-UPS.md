@@ -14,8 +14,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [#8](https://github.com/svene/2026-12-06_tta/issues/8): skill changes for svene/2026-11-17_ai-skills, batched: adapted once, after the Scaffolder work of several topics.
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
 - [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
-- [svene/2026-12-18_tta-libs#4](https://github.com/svene/2026-12-18_tta-libs/issues/4): Message codes, `code` and `params` on `FieldViolation` and `ProblemDetail.Error`; its release unblocks scaffolder#76 (map #55).
-- [svene/2026-11-29_tta-scaffolder#76](https://github.com/svene/2026-11-29_tta-scaffolder/issues/76): Message codes on violations and on the View model's Field constraints, the server part (map #55); the browser side is part 6 of scaffolder#81.
 - [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81): the generated UIs in the user's language, a tracking issue with six parts and their order (map #62).
 - [svene/2026-11-29_tta-scaffolder#77](https://github.com/svene/2026-11-29_tta-scaffolder/issues/77): native image, the Kafka and Avro states not tried. Left over from scaffolder#72.
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
