@@ -21,3 +21,4 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
+- [#88](https://github.com/svene/2026-12-06_tta/issues/88): Hono behind as a second Technique next to Hono in front. The design is decided (the issue's comment of 2026-12-22); next is the prototype, then an ADR and the docs.
