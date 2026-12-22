@@ -18,6 +18,8 @@ The system's server sends codes and data; the place that renders the HTML turns 
 | The [User's language](../../../GLOSSARY.md#messages) comes from | the `lang` cookie, `navigator.languages` | the `lang` cookie, `Accept-Language` |
 | Problem details get their text | in the `hono` extension | while they pass through the Front server |
 
+With [Hono behind](../hono-behind/README.md#language) the [Render server](../../../GLOSSARY.md#ui) takes the Front server's place: the templates run there, and it adds the text to problem details when the system asks it to.
+
 ```mermaid
 flowchart LR
     S["system's server<br/>data, Message codes + parameters"]
