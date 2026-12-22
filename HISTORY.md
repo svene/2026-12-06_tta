@@ -198,6 +198,14 @@ Message codes in the generated projects ([svene/2026-11-29_tta-scaffolder#76](ht
 - Projects without validation have written-out messages, so they get no codes and no `messages`.
 - Still open: the text made from the codes, [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87).
 
+The generated UIs in the user's language ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81), parts #82 to #87, the last [PR #95](https://github.com/svene/2026-11-29_tta-scaffolder/pull/95), released in 1.14.0), done 2026-12-22: "the generated UIs in the user's language (map #62)." The docs follow: the "not generated yet" notes are gone from [i18n](docs/techniques/i18n/README.md), [i18n with Quarkus](docs/techniques/i18n/quarkus.md), [Hono and Quarkus](docs/technologies/hono-quarkus/README.md#i18n), [validation](docs/techniques/validation/README.md#message-codes) and [validation for HTTP JSON view models](docs/technologies/http-json-vm/validation.md).
+
+- The validity states' texts are attributes `data-validity-<state in kebab case>`, written by `attrs(vm.constraints.x, vm.messages.x)`; the Form problems extension reads them on `invalid`.
+- A Business rule's problem gets `text` too, from its Problem type, with the problem's members as parameters. The check for unused codes finds a Problem type by its slug.
+- `problem-text.ts`, `translator.ts`, `language.ts` and `catalogs.ts` are shared by both UIs; only `i18n.ts` differs. The i18n page with Quarkus said one `i18n.ts` per UI did all of it.
+- The Front server does not set a new `Content-Length` on translated problem details, as two pages here said: the pass-through drops it, and Node sends the body chunked.
+- The time zone: accepted, and said at `formatDate` (#82).
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

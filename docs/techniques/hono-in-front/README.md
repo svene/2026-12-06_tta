@@ -95,7 +95,7 @@ The Front server is stateless and passes requests and answers on unchanged, with
 
 #### The one exception: text in problem details
 
-With [i18n](../i18n/README.md) the Front server changes an `application/problem+json` answer on its way through: it adds the translated text to each violation, as the member `text` next to the code and its parameters. `Content-Length` follows. Nothing else in the answer changes, and no other answer does. So the Form problems extension in the browser only shows text, as it does with htmx + Hono, and the browser needs no [Message catalog](../../../GLOSSARY.md#messages).
+With [i18n](../i18n/README.md) the Front server changes an `application/problem+json` answer on its way through: it adds the translated text to each violation, as the member `text` next to the code and its parameters, and to a Business rule's problem, whose Problem type is its code. The longer body goes without a `Content-Length`, which the pass-through drops anyway. Nothing else in the answer changes, and no other answer does. So the Form problems extension in the browser only shows text, as it does with htmx + Hono, and the browser needs no [Message catalog](../../../GLOSSARY.md#messages).
 
 ### Security
 

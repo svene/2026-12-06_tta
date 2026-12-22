@@ -151,9 +151,6 @@ For a Technology without a page yet:
 
 A violation says what is wrong in two ways: as an English text, and as a [Message code](../../../GLOSSARY.md#messages) with its parameters. The text is for developers and logs, the code is for the user: it becomes text in the [User's language](../../../GLOSSARY.md#messages) **where the templates run**, through the [Message catalog](../../../GLOSSARY.md#messages). The system's server never translates ([ADR 0010](../../adr/0010-message-codes-translated-where-templates-run.md)). The catalogs, the choice of language and who adds the text are the [i18n Technique](../i18n/README.md); this is what validation adds to it:
 
-> [!NOTE]
-> The tta Scaffolder generates the codes since 1.13.0, but not their text yet: [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87). Until then a user reads the browser's own messages and the server's `detail`.
-
 - **Every violation in problem details carries a code and parameters**, as extension members (RFC 9457 allows them) next to `detail` and `pointer`. It is a rule of this Technique, so it holds on a JSON API too, whose clients may translate the codes themselves.
 - **The code of a constraint is the validation library's own message key**, and its parameters are the constraint's attributes (`value: 2000` for a maximum). So the catalogs can be generated from the translations the library ships, with no table that maps names. A constraint whose message is written out in place has no key, and the user sees the English text: to translate it, give it a key.
 - **The code of a [Business rule](../../../GLOSSARY.md#validation) is its [Problem type](../../../GLOSSARY.md#http-errors).**

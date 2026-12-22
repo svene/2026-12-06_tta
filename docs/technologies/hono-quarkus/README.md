@@ -107,7 +107,7 @@ return fetch(UPSTREAM + path, {
 });
 ```
 
-On the way back, the pass-through drops `connection`, `keep-alive`, `transfer-encoding`, `content-encoding` and `content-length`, and copies the rest. With i18n it reads an `application/problem+json` body, adds the translated text and sets its new length. `@hono/node-server` keeps several `Set-Cookie` headers apart. Setting `X-Forwarded-For` was decided after the prototype, which left it out (Quarkus then saw `127.0.0.1` as every client's address).
+On the way back, the pass-through drops `connection`, `keep-alive`, `transfer-encoding`, `content-encoding` and `content-length`, and copies the rest. With i18n it reads an `application/problem+json` body and adds the translated text; Node sends the longer body chunked. `@hono/node-server` keeps several `Set-Cookie` headers apart. Setting `X-Forwarded-For` was decided after the prototype, which left it out (Quarkus then saw `127.0.0.1` as every client's address).
 
 `clientAddress` returns the rightmost entry that is not a trusted proxy ([the rule](../../techniques/hono-in-front/README.md#behind-an-ingress-that-ends-tls)). It has to be one address, since Quarkus takes the leftmost entry of a list. `isTrusted` asks Node's `BlockList`, which also matches an IPv4 address in its IPv6 form (`::ffff:10.42.0.7`) against an IPv4 range.
 
@@ -119,7 +119,7 @@ Its traps, each met in the prototype:
 
 ## i18n
 
-How [i18n](../../techniques/i18n/README.md) fits the Front server; the build is in [i18n with Quarkus](../../techniques/i18n/quarkus.md). Verified in a prototype, except the translated problem details; the Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)).
+How [i18n](../../techniques/i18n/README.md) fits the Front server; the build is in [i18n with Quarkus](../../techniques/i18n/quarkus.md). The Scaffolder generates it since 1.14.0 ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)).
 
 `main.ts` reads the catalogs from `dist/i18n/` at startup. A page answers `Vary: HX-Request, HX-Request-Type, Cookie, Accept-Language` and `Cache-Control: private`, a `/uiroute` answer `Vary: Cookie, Accept-Language`.
 
