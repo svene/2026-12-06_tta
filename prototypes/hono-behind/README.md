@@ -30,9 +30,13 @@ curl -H 'Accept: text/html' localhost:8080/tables             # the page
 ```sh
 ./mvnw verify
 node checks/checks.mjs                                        # up, hanging, stopped, broken, back
-cd e2e-playwright && npm ci && npx playwright test            # after ./mvnw package; jar mode only
+cd e2e-playwright && npm ci && npx playwright test            # after ./mvnw package; E2E_SERVER=dev for the dev loop
+node checks/dev.mjs                                           # the dev loop: how fast a change shows; needs e2e-playwright's npm ci
 ./mvnw package -DskipTests -Psecurity-check && node checks/security.mjs   # access rules on a Page URL
 ```
+
+The dev loop: `./mvnw quarkus:dev -pl app-server -am` and, in `ui-hono`, `npm run dev`; open http://localhost:8080.
+Kubernetes: [k3d/README.md](k3d/README.md).
 
 Where to read: `HtmlRenderFilter` and `RenderServerClient` in `inbound-http-json-vm`, `cross/htmlrender/infra`, and
 `ui-hono/src/server.ts`.

@@ -1,7 +1,7 @@
 # Findings: Hono behind (issue #88)
 
-2026-12-22. **The design holds.** All four criteria pass, without and with OpenAPI. Four points need a decision before
-the ADR and the Technique are written (below).
+2026-12-22. **The design holds.** All four criteria pass, without and with OpenAPI. Four points needed a decision (below); they
+are decided and were tried in a [second run](#second-run-2026-12-22-what-was-decided-after-the-first), with k3d and the dev loop.
 
 ## The criteria
 
@@ -63,9 +63,67 @@ the ADR and the Technique are written (below).
 - `ui-hono`'s `server.test.ts` is rewritten and much shorter: `server.ts` went from 323 to 55 lines. Against that stand
   about 330 lines of new Java.
 
+## Second run (2026-12-22): what was decided after the first
+
+It settles the four points under "To decide" (their [decisions](https://github.com/svene/2026-12-06_tta/issues/88#issuecomment-7953496604)),
+the dev loop and k3d. **Everything works; three additions to the design came out of it**, marked "new" below.
+
+`./mvnw verify` passes in both variants. Playwright: 40 (plain) and 43 (openapi) specs against the jar, 39 and 42 against the
+dev loop; the skipped ones belong to the other mode. The existing specs did not change.
+
+### The decided points
+
+1. **The Java list of Page URLs** (openapi). `PageUrlsTest` compares it with the spec both ways, and its first entry with the first
+   of `pages.ts`. Planted in a copy, a missing page, a page too many and another default page each failed the build.
+   `infra` must not name the app, so the filter gets the list through an interface (`PageUrls`), as `UiPageCatalog` does it
+   without OpenAPI.
+2. **Two error pages.** A page load of `/uiroute/OrderForm?id=999` gets the `4xx` page with status `404`, an unknown path keeps Quarkus's
+   own `404`. With OpenAPI, the Contract test refused that HTML `404`, since the spec documents problem details: `ContractFilter` now skips
+   `text/html` answers.
+3. **The timeout of the problem texts.** With a hanging Render server a form error took 507 ms (openapi) and 508 ms (plain) instead
+   of 2 s. 500 ms is enough in normal use: in the k3d run below, with six cold starts, all of the about 7,900 form errors had their
+   German text.
+4. **Parts of another slice** (openapi). `/overview` is a slice of its own with two placeholders, `OccupiedTables` (reservation) and
+   `KitchenOrders` (order). Deep link, menu, back and forward work, and so does the re-fetch on UI events another page caused. The placeholder needs
+   `hx-swap="outerHTML"`, or the component ends up inside it. The page's own route has an empty View model (`{}`). A part whose request
+   fails shows the banner and stays away until the page is loaded again: the placeholder listens to no event.
+
+### The dev loop
+
+`npm run dev` in `ui-hono` and `quarkus:dev`; the browser is on Quarkus's port. `RenderServerDevReload` (dev profile only) polls the id on
+`/health` every 500 ms. `checks/dev.mjs`, three runs after the fix below, from saving the file to the page showing it:
+
+| Change | |
+|---|---|
+| a template | 547 to 645 ms |
+| a message file | 452 to 498 ms |
+| the browser bundle | 461 to 482 ms |
+| a Java class of `inbound-http-json-vm` | the page reloads by itself, since `tsx watch` watches that directory too; the reload makes Quarkus restart |
+
+- **New: in dev, Quarkus serves the assets from the disk** (`ui-hono/dist/dev/assets`, a route in `RenderServerDevReload`). As a resource
+  directory of app-server they are served from the copy in `target/classes`, which `quarkus:dev` refreshes at most every 2 s: measured
+  0.8 to 1.6 s after the rebuild. `DevReload` is faster, so the page reloaded with the old bundle and stayed on it.
+- A Java class outside `inbound-http-json-vm` was not tried.
+
+### k3d
+
+One node, k3s 1.35.5, Traefik with TLS, one pod with two containers.
+
+- **Behind the Ingress**, Quarkus's standard proxy settings are enough: a `Location` is `https://` with the real host, and forged
+  `X-Forwarded-*` headers of the client change nothing.
+- **Three rolling restarts under load**: about 16,300 pages, fragments, JSON answers and form errors, none lost, slowest 304 ms. Both
+  containers have a `preStop` of 5 s.
+- **The Render server crashes**: about 0.7 s of `503` pages, then the container is back. It may be back before the readiness probe notices;
+  in one of two runs (the sidecar layout below) the pod left the Service, and JSON answered `503` too, for about 2 s.
+- **New: the Render server needs a liveness probe.** When it hangs, the pod leaves the Service after 6 to 8 s, Quarkus included. Without a
+  liveness probe it never comes back (30 s watched, no restart). With one (every 5 s, 3 failures, 10 s grace period) it was back
+  after 23 s.
+- **New, not needed: a sidecar container** (`initContainers` with `restartPolicy: Always`) for the Render server. It survived the same three restarts and
+  showed no advantage, so the prototype keeps two ordinary containers.
+- The Render server's port answers `404` through the Ingress (Quarkus has no such path), but any pod in the cluster can call it, as expected.
+
 ## Not done
 
-- `DevReload` and the dev loop (point 9), and k3d: they wait for the Technique. `npm run dev` is removed, and the
-  Playwright suite runs in jar mode only.
-- `kubernetes/deployment.yaml`, the Dockerfile's comments and the generated README still describe Hono in front.
-- The static error page is English only.
+- The Dockerfile's comments and the generated README still describe Hono in front.
+- The static error pages are English only, as decided.
+- `@RolesAllowed` per page with OpenAPI.

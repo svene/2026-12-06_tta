@@ -47,10 +47,10 @@ index 1d25a2a..369e0e6 100644
 +  </profiles>
  </project>
 diff --git a/app-server/src/main/resources/application.properties b/app-server/src/main/resources/application.properties
-index 1e1bf8a..7f61a6b 100644
+index 1e1bf8a..7683aff 100644
 --- a/app-server/src/main/resources/application.properties
 +++ b/app-server/src/main/resources/application.properties
-@@ -12,14 +12,8 @@ problem.base-uri=https://example.org/problems
+@@ -12,14 +12,10 @@ problem.base-uri=https://example.org/problems
  ui-events.heartbeat=30s
  %test.ui-events.heartbeat=1s
  
@@ -68,14 +68,16 @@ index 1e1bf8a..7f61a6b 100644
 +# Hono behind (PROTOTYPE tta#88): Quarkus is the only way in and has the Render server (ui-hono) render its Envelopes.
 +render-server.url=http://127.0.0.1:3000
 +render-server.timeout=2s
++# The texts of problem details: without them the form shows the English detail, so do not wait long.
++render-server.problem-text-timeout=500ms
 +# /assets/<version>/...: a new version is a new URL.
 +quarkus.http.static-resources.max-age=365D
 diff --git a/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java b/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java
 new file mode 100644
-index 0000000..9b9e1d8
+index 0000000..1acc9e4
 --- /dev/null
 +++ b/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,49 @@
 +package org.acme.shop.cross.htmlrender;
 +
 +import io.quarkus.test.junit.QuarkusTest;
@@ -105,6 +107,12 @@ index 0000000..9b9e1d8
 +            given().accept("text/html,*/*;q=0.8").header("X-Fail", "1").when().get(path)
 +                .then().statusCode(500).contentType("text/html").body(containsString("cannot be shown"));
 +        }
++    }
++
++    @Test
++    void a404_onAPageLoad_isTheOtherErrorPage() {
++        given().accept("text/html,*/*;q=0.8").when().get("/uiroute/OrderForm?id=999")
++            .then().statusCode(404).contentType("text/html").body(containsString("does not exist")).body(containsString("href=\"/\""));
 +    }
 +
 +    @Test
@@ -147,18 +155,9 @@ index d3c1161..1502d9a 100644
  	@Test
  	void typecheck_runs_in_verify() {
 diff --git a/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java b/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
-index 158dde4..759b459 100644
+index 158dde4..4396c64 100644
 --- a/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
 +++ b/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
-@@ -138,7 +138,7 @@ class PlaywrightConventionsTest {
- 		String config = withoutComments(read(E2E.resolve("playwright.config.ts")));
- 		assertTrue(Pattern.compile("(?m)^\\s*webServer\\s*:").matcher(config).find(),
- 			"e2e-playwright/playwright.config.ts has no webServer; restore it, so npm test starts the app");
--		int jar = config.indexOf("mode === \"jar\"");
-+		int jar = 0; // PROTOTYPE tta#88: jar mode only
- 		Matcher reuse = Pattern.compile("reuseExistingServer\\s*:\\s*([^,\\n}]+)").matcher(config);
- 		assertTrue(jar >= 0 && reuse.find(jar) && reuse.group(1).strip().equals("false"),
- 			"e2e-playwright/playwright.config.ts: the jar mode must not reuse a running server;"
 @@ -160,7 +160,7 @@ class PlaywrightConventionsTest {
  		List<String> urls = Pattern.compile("(?m)^\\s*url\\s*:\\s*([^,\\n}]+)")
  			.matcher(withoutComments(read(E2E.resolve("playwright.config.ts")))).results()
@@ -170,10 +169,10 @@ index 158dde4..759b459 100644
  		assertTrue(problems.isEmpty(), "server addresses outside e2e-playwright/server.ts; import baseURL, readyURL"
 diff --git a/checks/checks.mjs b/checks/checks.mjs
 new file mode 100644
-index 0000000..5f7f6d1
+index 0000000..3d08fb8
 --- /dev/null
 +++ b/checks/checks.mjs
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,138 @@
 +// PROTOTYPE tta#88: the packaged Quarkus app with the real Render server up, hanging, dead, back, and broken.
 +// ./mvnw package -DskipTests && node checks/checks.mjs      (ports 18190/18191, or BASE_PORT)
 +import {spawn} from "node:child_process";
@@ -200,7 +199,7 @@ index 0000000..5f7f6d1
 +}
 +const see = (r) => `${r.status} ${r.type} ${Math.round(r.ms)}ms ${r.body.slice(0, 160).replace(/\s+/g, " ")}`;
 +const badForm = (h) => call("/reservations", {...h, "Content-Type": "application/x-www-form-urlencoded"}, {method: "POST", body: "name=&persons=0"});
-+const isErrorPage = (r, status) => r.status === status && r.type.startsWith("text/html") && r.body.includes("cannot be shown");
++const isErrorPage = (r, status) => r.status === status && r.type.startsWith("text/html") && r.body.includes(status < 500 ? '<a href="/">' : "try again in a moment");
 +const isProblem = (r, status) => r.status === status && r.type.startsWith("application/problem+json") && JSON.parse(r.body).status === status;
 +
 +async function until(url) {
@@ -241,6 +240,10 @@ index 0000000..5f7f6d1
 +	check("a component is HTML", r.status === 200 && r.body.includes("<form"), see(r));
 +	r = await call("/uiroute/OrderForm?id=999", HTMX);
 +	check("a component's 404 stays, as problem details", isProblem(r, 404), see(r));
++	r = await call("/uiroute/OrderForm?id=999", HTML);
++	check("... on a page load the 4xx page, without \"try again\"", isErrorPage(r, 404) && !/try again/i.test(r.body), see(r));
++	r = await call("/nope", HTML);
++	check("an unknown path keeps Quarkus's own 404", r.status === 404 && !isErrorPage(r, 404), see(r));
 +	r = await call("/", HTML);
 +	check("/ redirects to the default page", r.status === 302 && r.location === "/restaurant", see(r));
 +	r = await badForm({...ACTION, ...DE});
@@ -265,6 +268,7 @@ index 0000000..5f7f6d1
 +	console.log("\n# 3 hanging");
 +	r = await call("/tables", HTMX); check("htmx gets problem details, 503", isProblem(r, 503), see(r));
 +	r = await badForm({...ACTION, ...DE}); check("a form gets the original, English detail", isProblem(r, 400) && !r.body.includes('"text"') && r.body.includes("must not be blank"), see(r));
++	check("... after its own timeout, 500 ms", r.ms > 400 && r.ms < 900, see(r));
 +	console.log(`     the form's answer took ${Math.round(r.ms)} ms`);
 +	render.kill("SIGCONT"); await sleep(300);
 +	r = await call("/tables", HTML); check("it runs again: 200", r.status === 200, see(r));
@@ -307,6 +311,85 @@ index 0000000..5f7f6d1
 +}
 +console.log(`\n${failures === 0 ? "ALL OK" : failures + " FAILED"}; Quarkus log: ${log}`);
 +process.exit(failures === 0 ? 0 : 1);
+diff --git a/checks/dev.mjs b/checks/dev.mjs
+new file mode 100644
+index 0000000..9641649
+--- /dev/null
++++ b/checks/dev.mjs
+@@ -0,0 +1,73 @@
++// PROTOTYPE tta#88: the dev loop, in a real page. npm run dev + quarkus:dev on ports 18490/18491 (BASE_PORT); after ./mvnw package.
++// Changes sources and puts them back.
++import {spawn} from "node:child_process";
++import {createRequire} from "node:module";
++import {readFileSync, writeFileSync} from "node:fs";
++import {join} from "node:path";
++
++const root = new URL("..", import.meta.url).pathname;
++const {chromium} = createRequire(join(root, "e2e-playwright/package.json"))("@playwright/test");
++const Q = Number(process.env.BASE_PORT ?? 18490), R = Q + 1;
++const J = join(root, "inbound-http-json-vm/src/main/java/org/acme/shop");
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++let failures = 0;
++const check = (name, ok, seen = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${name}  ${seen}`); };
++async function until(url) { for (let i = 0; i < 600; i++) { try { if ((await fetch(url)).ok) return; } catch {} await sleep(200); } throw new Error(url); }
++
++let out = "";
++const start = (cmd, args, opts) => { const p = spawn(cmd, args, {detached: true, ...opts}); p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); return p; };
++const stop = (p) => { try { process.kill(-p.pid, "SIGTERM"); } catch {} };
++const startRender = () => start("npm", ["run", "dev"], {cwd: join(root, "ui-hono"), env: {...process.env, PORT: R}});
++let render = startRender();
++const quarkus = start("./mvnw", ["-B", "quarkus:dev", "-pl", "app-server", "-am", "-Ddebug=false", "-Dquarkus.console.enabled=false", "-Dquarkus.analytics.disabled=true", `-Dquarkus.http.port=${Q}`, `-Drender-server.url=http://127.0.0.1:${R}`], {cwd: root});
++const undo = [];
++const change = (file, from, to) => { const old = readFileSync(file, "utf8"); if (!old.includes(from)) throw new Error(`${file}: no ${from}`); undo.push(() => writeFileSync(file, old)); writeFileSync(file, old.replace(from, to)); };
++let browser;
++try {
++	await until(`http://127.0.0.1:${R}/health`); await until(`http://127.0.0.1:${Q}/restaurant`);
++	const asset = await fetch(`http://127.0.0.1:${Q}/assets/dev/js/front.js`);
++	check("Quarkus serves the dev bundle, revalidated", asset.status === 200 && asset.headers.get("cache-control") === "no-cache", `${asset.status} ${asset.headers.get("cache-control")}`);
++	browser = await chromium.launch();
++	const page = await browser.newPage();
++	let loads = 0; page.on("load", () => loads++);
++	await page.goto(`http://localhost:${Q}/kitchen`);
++	await sleep(2000);
++	/** ms from the change to the page showing it, or undefined. */
++	const shows = async (test, limit = 15000) => { const t = performance.now(); while (performance.now() - t < limit) { if (await test().catch(() => false)) return Math.round(performance.now() - t); await sleep(20); } };
++	const text = (s) => () => page.evaluate((s) => document.body.innerText.includes(s), s);
++
++	const settled = loads;
++	await sleep(2500);
++	check("an unchanged page does not reload", loads === settled, `${loads} load(s)`);
++	change(join(J, "feature/order/kitchen-page.ts"), "<h1 class=\"title\">", "<p>TEMPLATE-CHANGED</p><h1 class=\"title\">");
++	let ms = await shows(text("TEMPLATE-CHANGED")); check("a template change shows without a reload by hand", ms !== undefined, `${ms} ms`);
++	await sleep(1500);
++	change(join(root, "inbound-http-json-vm/src/main/messages/en.json"), "\"order.kitchen.empty\": \"No orders yet.\"", "\"order.kitchen.empty\": \"MESSAGE-CHANGED\"");
++	ms = await shows(text("MESSAGE-CHANGED")); check("a message change too", ms !== undefined, `${ms} ms`);
++	await sleep(1500);
++	change(join(root, "ui-hono/browser/main.ts"), "\n", "\n(window as any).__bundle = \"changed\";\n");
++	ms = await shows(() => page.evaluate(() => window.__bundle === "changed")); check("a change of the browser bundle too", ms !== undefined, `${ms} ms`);
++	await sleep(1500);
++
++	stop(render); await sleep(1500);
++	const down = await page.goto(`http://localhost:${Q}/kitchen`); check("Render server down: the 5xx page", down.status() === 503, String(down.status()));
++	await page.goto(`http://localhost:${Q}/kitchen`).catch(() => {});
++	render = startRender(); await until(`http://127.0.0.1:${R}/health`);
++	await page.goto(`http://localhost:${Q}/kitchen`); check("... and back after its start", await text("MESSAGE-CHANGED")(), "");
++	await sleep(1500);
++
++	const before = loads;
++	change(join(J, "feature/order/OrderUiReceiver.java"), "KitchenOrdersVM kitchen() {", "KitchenOrdersVM kitchen() {\n\t\tSystem.out.println(\"JAVA-CHANGED\");");
++	await sleep(6000);
++	console.log(`     a Java change alone: ${loads - before} reload(s) in 6 s, Quarkus restarted: ${/Live reload total time/.test(out)}`);
++	const t = performance.now(); await page.reload();
++	check("... is there after a reload by hand", out.includes("JAVA-CHANGED"), `${Math.round(performance.now() - t)} ms`);
++	const after = loads; await sleep(4000);
++	check("Quarkus's own restart reloads no page a second time", loads === after, `${loads - after} more`);
++} finally {
++	for (const u of undo.reverse()) u();
++	await browser?.close(); stop(render); stop(quarkus);
++	if (failures) console.log(out.slice(-3000));
++}
++console.log(failures === 0 ? "ALL OK" : `${failures} FAILED`);
++process.exit(failures ? 1 : 0);
 diff --git a/checks/security.mjs b/checks/security.mjs
 new file mode 100644
 index 0000000..5f514bc
@@ -346,7 +429,7 @@ index 0000000..5f514bc
 +} finally { quarkus.kill(); }
 +console.log(failed ? `${failed} FAILED` : "ALL OK"); process.exit(failed ? 1 : 0);
 diff --git a/e2e-playwright/playwright.config.ts b/e2e-playwright/playwright.config.ts
-index c403488..bf52238 100644
+index c403488..0b972b0 100644
 --- a/e2e-playwright/playwright.config.ts
 +++ b/e2e-playwright/playwright.config.ts
 @@ -1,6 +1,6 @@
@@ -357,7 +440,7 @@ index c403488..bf52238 100644
  
  // -D flags for the app under test, e.g. to switch off scheduled jobs that would change data mid-test. The restaurant
  // decides a request after this delay (3 s by default): short, so the suite does not wait for it.
-@@ -8,42 +8,23 @@ const appFlags = "-Drestaurant.confirm-delay=1s";
+@@ -8,42 +8,40 @@ const appFlags = "-Drestaurant.confirm-delay=1s";
  
  const root = path.join(__dirname, "..");
  
@@ -397,23 +480,40 @@ index c403488..bf52238 100644
 -					reuseExistingServer: !process.env.CI,
 -				},
 -			];
-+// The Render server, then Quarkus in front of it. Build first (./mvnw package): both servers come out of it.
-+if (mode !== "jar") throw new Error("PROTOTYPE tta#88: no dev loop yet, use E2E_SERVER=jar"); // mode === "jar"
-+const webServer = [
-+	{
-+		command: "node ui-hono/dist/server.mjs",
-+		env: {PORT: String(renderPort)},
-+		url: renderReadyURL,
-+		reuseExistingServer: false,
-+	},
-+	{
-+		command:
-+			`java -Dquarkus.http.port=${port} -Drender-server.url=${renderURL} ${appFlags} ` +
-+			`-jar app-server/target/quarkus-app/quarkus-run.jar`,
-+		url: readyURL,
-+		reuseExistingServer: false,
-+	},
-+];
++// The Render server, then Quarkus in front of it. Jar mode: build first (./mvnw package), both servers come out of it.
++// Dev mode: ./mvnw package first, for the generated sources; both reload on a change.
++const webServer = mode === "jar"
++	? [
++			{
++				command: "node ui-hono/dist/server.mjs",
++				env: {PORT: String(renderPort)},
++				url: renderReadyURL,
++				reuseExistingServer: false,
++			},
++			{
++				command:
++					`java -Dquarkus.http.port=${port} -Drender-server.url=${renderURL} ${appFlags} ` +
++					`-jar app-server/target/quarkus-app/quarkus-run.jar`,
++				url: readyURL,
++				reuseExistingServer: false,
++			},
++		]
++	: [
++			{
++				command: "npm run dev",
++				cwd: path.join(root, "ui-hono"),
++				env: {PORT: String(renderPort)},
++				url: renderReadyURL,
++				reuseExistingServer: !process.env.CI,
++			},
++			{
++				command:
++					`./mvnw -B quarkus:dev -pl app-server -am -Ddebug=false -Dquarkus.console.enabled=false -Dquarkus.analytics.disabled=true ` +
++					`-Dquarkus.http.port=${port} -Drender-server.url=${renderURL} ${appFlags}`,
++				url: readyURL,
++				reuseExistingServer: !process.env.CI,
++			},
++		];
  
  export default defineConfig({
  	testDir: "tests",
@@ -450,10 +550,10 @@ index bf8c2e6..5072b16 100644
  export const readyURL = `${baseURL}/restaurant`;
 diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java
 new file mode 100644
-index 0000000..55aac3a
+index 0000000..13c6934
 --- /dev/null
 +++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,159 @@
 +package org.acme.shop.cross.htmlrender.infra;
 +
 +import io.github.svene.tta.http.ProblemResponse;
@@ -498,7 +598,10 @@ index 0000000..55aac3a
 +    @Inject
 +    RenderServerClient renderServer;
 +
-+    private final byte[] errorPage = errorPage();
++    /** "Try again in a moment", with a reload link. */
++    private final byte[] page5xx = resource("htmlrender/error-5xx.html");
++    /** "Does not exist or cannot be shown", with a link to /: a reload would give the same answer. */
++    private final byte[] page4xx = resource("htmlrender/error-4xx.html");
 +
 +    @ServerRequestFilter(preMatching = true)
 +    public Response mark(ContainerRequestContext request) {
@@ -535,7 +638,7 @@ index 0000000..55aac3a
 +        if (status == 200) return renderEnvelope(request, response, htmx);
 +        if (status < 400 || status == 401 || status == 403) return done();
 +        if (!htmx) {
-+            answer(response, status, errorPage, HTML);
++            answer(response, status, status < 500 ? page4xx : page5xx, HTML);
 +            return done();
 +        }
 +        return isProblem(response) ? addText(request, response) : done();
@@ -556,7 +659,7 @@ index 0000000..55aac3a
 +                if (htmx) {
 +                    answer(response, status.getStatusCode(), ProblemResponse.aboutBlank(status).getEntity(), PROBLEM);
 +                } else {
-+                    answer(response, status.getStatusCode(), errorPage, HTML);
++                    answer(response, status.getStatusCode(), page5xx, HTML);
 +                }
 +                return null;
 +            })
@@ -598,8 +701,8 @@ index 0000000..55aac3a
 +            .anyMatch(type -> type.getType().equals("text") && type.getSubtype().equals("html"));
 +    }
 +
-+    private static byte[] errorPage() {
-+        try (InputStream in = HtmlRenderFilter.class.getResourceAsStream("/htmlrender/error.html")) {
++    private static byte[] resource(String name) {
++        try (InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream(name)) {
 +            return in.readAllBytes();
 +        } catch (IOException e) {
 +            throw new UncheckedIOException(e);
@@ -625,10 +728,10 @@ index cf6a4dc..2f2af51 100644
      UiPageCatalog catalog;
 diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java
 new file mode 100644
-index 0000000..f70542f
+index 0000000..17a1089
 --- /dev/null
 +++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,108 @@
 +package org.acme.shop.cross.htmlrender.infra;
 +
 +import com.fasterxml.jackson.core.JsonProcessingException;
@@ -684,16 +787,19 @@ index 0000000..f70542f
 +    private final ObjectMapper mapper;
 +    private final String url;
 +    private final Duration timeout;
++    private final Duration problemTextTimeout;
 +
 +    @Inject
 +    RenderServerClient(Vertx vertx, ObjectMapper mapper,
 +                       @ConfigProperty(name = "render-server.url", defaultValue = "http://127.0.0.1:3000") String url,
-+                       @ConfigProperty(name = "render-server.timeout", defaultValue = "2s") Duration timeout) {
++                       @ConfigProperty(name = "render-server.timeout", defaultValue = "2s") Duration timeout,
++                       @ConfigProperty(name = "render-server.problem-text-timeout", defaultValue = "500ms") Duration problemTextTimeout) {
 +        // Vert.x's default pool has 5 connections: a sixth concurrent render would wait for one of them.
 +        this.http = vertx.createHttpClient(new HttpClientOptions().setMaxPoolSize(50));
 +        this.mapper = mapper;
 +        this.url = url;
 +        this.timeout = timeout;
++        this.problemTextTimeout = problemTextTimeout;
 +    }
 +
 +    @PreDestroy
@@ -702,14 +808,14 @@ index 0000000..f70542f
 +    }
 +
 +    Uni<byte[]> html(RenderRequest request, Language language) {
-+        return post("/render", request, language);
++        return post("/render", request, language, timeout);
 +    }
 +
 +    Uni<byte[]> problemText(Object problem, Language language) {
-+        return post("/problem-text", problem, language);
++        return post("/problem-text", problem, language, problemTextTimeout);
 +    }
 +
-+    private Uni<byte[]> post(String path, Object body, Language language) {
++    private Uni<byte[]> post(String path, Object body, Language language, Duration timeout) {
 +        byte[] json;
 +        try {
 +            json = mapper.writeValueAsBytes(body);
@@ -732,6 +838,82 @@ index 0000000..f70542f
 +            // The whole exchange, the wait for a pooled connection and the body included.
 +            .ifNoItem().after(timeout).fail()
 +            .onFailure(e -> !(e instanceof RenderFailed)).transform(Unavailable::new);
++    }
++}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerDevReload.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerDevReload.java
+new file mode 100644
+index 0000000..75915ae
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerDevReload.java
+@@ -0,0 +1,70 @@
++package org.acme.shop.cross.htmlrender.infra;
++
++import io.quarkus.arc.profile.IfBuildProfile;
++import io.quarkus.runtime.StartupEvent;
++import io.vertx.core.Vertx;
++import io.vertx.core.http.HttpClient;
++import io.vertx.core.http.HttpClientResponse;
++import io.vertx.core.http.HttpMethod;
++import io.vertx.core.http.RequestOptions;
++import io.vertx.ext.web.Router;
++import io.vertx.ext.web.handler.FileSystemAccess;
++import io.vertx.ext.web.handler.StaticHandler;
++import jakarta.enterprise.context.ApplicationScoped;
++import jakarta.enterprise.event.Observes;
++import jakarta.inject.Inject;
++import org.eclipse.microprofile.config.inject.ConfigProperty;
++
++import java.nio.file.Path;
++
++/**
++ * PROTOTYPE tta#88. Dev profile only. Polls the build id on the Render server's health endpoint (its start, or its last rebuild
++ * of the browser bundle) and broadcasts the UI event DevReload when it changes and on every opening of the push channel. A Render
++ * server that does not answer is restarting: the id stays, and the next answer decides. It also serves the assets npm run dev
++ * writes, straight from the disk.
++ */
++@ApplicationScoped
++@IfBuildProfile("dev")
++public class RenderServerDevReload {
++
++    @ConfigProperty(name = "render-server.url", defaultValue = "http://127.0.0.1:3000")
++    String url;
++
++    /** Relative to the working directory of quarkus:dev, app-server. */
++    @ConfigProperty(name = "render-server.dev-assets", defaultValue = "../ui-hono/dist/dev/assets")
++    String assets;
++
++    @Inject
++    UiEventsSSE events;
++
++    private volatile String id;
++
++    /** The URL stays while the bundle changes, so the browser must ask each time. */
++    void assets(@Observes Router router) {
++        StaticHandler files = StaticHandler.create(FileSystemAccess.ROOT, Path.of(assets).toAbsolutePath().normalize().toString())
++            .setCachingEnabled(false);
++        router.get("/assets/dev/*").handler(ctx -> {
++            ctx.response().putHeader("Cache-Control", "no-cache");
++            files.handle(ctx);
++        });
++    }
++
++    void start(@Observes StartupEvent event, Vertx vertx) {
++        HttpClient http = vertx.createHttpClient();
++        vertx.setPeriodic(500, timer -> http
++            .request(new RequestOptions().setMethod(HttpMethod.GET).setAbsoluteURI(url + "/health").setTimeout(400))
++            .compose(request -> request.send())
++            .compose(HttpClientResponse::body)
++            .onSuccess(body -> {
++                String now = body.toJsonObject().getString("devId");
++                if (now != null && !now.equals(id)) {
++                    id = now;
++                    events.broadcast("DevReload", now);
++                }
++            }));
++    }
++
++    void opened(@Observes UiChannelOpened event) {
++        if (id != null) events.broadcast("DevReload", id);
 +    }
 +}
 diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/UiPageReceiver.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/UiPageReceiver.java
@@ -814,31 +996,112 @@ index 0000000..59551f2
 +@RegisterForReflection
 +public record UiPageResponse(String page, List<UiResponse> parts) {
 +}
-diff --git a/inbound-http-json-vm/src/main/resources/htmlrender/error.html b/inbound-http-json-vm/src/main/resources/htmlrender/error.html
+diff --git a/inbound-http-json-vm/src/main/resources/htmlrender/error-4xx.html b/inbound-http-json-vm/src/main/resources/htmlrender/error-4xx.html
+new file mode 100644
+index 0000000..9ed2613
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/resources/htmlrender/error-4xx.html
+@@ -0,0 +1,5 @@
++<!doctype html>
++<html lang="en">
++<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not available</title></head>
++<body><h1>This page does not exist or cannot be shown</h1><p><a href="/">Go to the start page</a></p></body>
++</html>
+diff --git a/inbound-http-json-vm/src/main/resources/htmlrender/error-5xx.html b/inbound-http-json-vm/src/main/resources/htmlrender/error-5xx.html
 new file mode 100644
 index 0000000..d085dcc
 --- /dev/null
-+++ b/inbound-http-json-vm/src/main/resources/htmlrender/error.html
++++ b/inbound-http-json-vm/src/main/resources/htmlrender/error-5xx.html
 @@ -0,0 +1,5 @@
 +<!doctype html>
 +<html lang="en">
 +<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Error</title></head>
 +<body><h1>This page cannot be shown right now</h1><p>Please try again in a moment.</p><p><a href="">Reload</a></p></body>
 +</html>
-diff --git a/ui-hono/package.json b/ui-hono/package.json
-index ecff188..12df987 100644
---- a/ui-hono/package.json
-+++ b/ui-hono/package.json
-@@ -9,8 +9,7 @@
-     "typecheck": "tsc --noEmit",
-     "build": "tsx scripts/build.ts",
-     "test": "tsx --test test/*.test.ts",
--    "start": "node dist/server.mjs",
--    "dev": "tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java --include ../inbound-http-json-vm/src/main/messages src/dev.ts"
-+    "start": "node dist/server.mjs"
-   },
-   "dependencies": {
-     "@hono/node-server": "2.1.11",
+diff --git a/kubernetes/deployment.yaml b/kubernetes/deployment.yaml
+index f276cb6..058c301 100644
+--- a/kubernetes/deployment.yaml
++++ b/kubernetes/deployment.yaml
+@@ -1,6 +1,6 @@
+-# An example to adapt: one pod, two containers, both images from one Maven build and with one version. The Front server
+-# takes every request on port 3000; Quarkus listens on the pod's localhost only, where nothing outside the pod reaches
+-# it. The app keeps its data in memory, so more than one replica shows different data per pod.
++# PROTOTYPE tta#88, Hono behind: one pod, both images from one Maven build and with one version. Quarkus takes every request on
++# port 8080 and has the Render server (ui-hono) render its Envelopes, on the pod's localhost. The app keeps its data in memory,
++# so more than one replica shows different data per pod.
+ apiVersion: apps/v1
+ kind: Deployment
+ metadata:
+@@ -16,46 +16,38 @@ spec:
+         app: shop
+     spec:
+       containers:
+-        - name: ui-hono
+-          image: shop-ui-hono:1.0.0-SNAPSHOT
++        - name: app-server
++          image: shop-app-server:hb
+           ports:
+             - name: http
+-              containerPort: 3000
+-          # Behind an Ingress or Gateway that ends TLS, set this to its address: addresses or CIDR ranges, separated by
+-          # commas. Only from these does the Front server believe X-Forwarded-Proto (https) and X-Forwarded-For (the
+-          # client's address); without it the app sees http and the Ingress's address. An Ingress's address is a pod
+-          # address that changes, so you may need a range: take the narrowest that holds it, not all pods. A client whose
+-          # address is in the range can forge the address the app sees: another pod, or anyone outside if the cluster's
+-          # NAT hides their address behind one in the range (externalTrafficPolicy: Local on the Ingress's Service keeps
+-          # it).
+-          # env:
+-          #   - name: TRUSTED_PROXIES
+-          #     value: <the Ingress's address>
+-          # Only that the Front server listens: the probe below covers the way through it.
++              containerPort: 8080
++          # Behind an Ingress that ends TLS: Quarkus's standard proxy settings
++          env:
++            - {name: QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING, value: "true"}
++            - {name: QUARKUS_HTTP_PROXY_ENABLE_FORWARDED_HOST, value: "true"}
++            - {name: QUARKUS_HTTP_PROXY_TRUSTED_PROXIES, value: "10.42.0.0/16"}
+           readinessProbe:
+-            tcpSocket:
+-              port: http
++            httpGet: {port: http, path: /q/health/ready}
++            periodSeconds: 2
+           # Time for the Service to stop sending requests here, before SIGTERM
+           lifecycle:
+             preStop:
+-              sleep:
+-                seconds: 5
+-        - name: app-server
+-          image: shop-app-server:1.0.0-SNAPSHOT
+-          # The kubelet calls the pod's IP, where Quarkus does not listen: a probe of port 8080 is refused. So this one
+-          # goes through the Front server, which passes /q/* on. The Host header keeps it working when
+-          # QUARKUS_HTTP_HOST_VALIDATION_ALLOWED_HOSTS is set (include localhost there).
++              sleep: {seconds: 5}
++        # In no Service: only Quarkus calls it, and the kubelet's probe at the pod's IP
++        - name: ui-hono
++          image: shop-ui-hono:hb
+           readinessProbe:
+-            httpGet:
+-              port: 3000
+-              path: /q/health/ready
+-              httpHeaders:
+-                - name: Host
+-                  value: localhost
++            httpGet: {port: 3000, path: /health}
++            periodSeconds: 2
++          # A hanging Render server keeps the pod out of the Service: without this probe for good
++          livenessProbe:
++            httpGet: {port: 3000, path: /health}
++            periodSeconds: 5
++            failureThreshold: 3
++            terminationGracePeriodSeconds: 10
+           lifecycle:
+             preStop:
+-              sleep:
+-                seconds: 5
++              sleep: {seconds: 5}
+ ---
+ apiVersion: v1
+ kind: Service
 diff --git a/ui-hono/pom.xml b/ui-hono/pom.xml
 index e8a02ee..79a455a 100644
 --- a/ui-hono/pom.xml
@@ -876,24 +1139,32 @@ index b976674..80b11de 100644
  	entryPoints: [join(root, "src/main.ts")],
  	bundle: true,
 diff --git a/ui-hono/src/dev.ts b/ui-hono/src/dev.ts
-deleted file mode 100644
-index ec4463f..0000000
+index ec4463f..0299dc2 100644
 --- a/ui-hono/src/dev.ts
-+++ /dev/null
-@@ -1,52 +0,0 @@
++++ b/ui-hono/src/dev.ts
+@@ -1,47 +1,38 @@
 -import {fileURLToPath} from "node:url";
--import * as esbuild from "esbuild";
++import {mkdirSync} from "node:fs";
++import {join} from "node:path";
+ import * as esbuild from "esbuild";
 -import {serveFront, type DevReload} from "./server";
 -import {browserBundle, copyStatic, messageCatalogs} from "../scripts/bundles";
--
--/**
++import {serveRender} from "./server";
++import {browserBundle, copyStatic, messageCatalogs, root} from "../scripts/bundles";
+ 
+ /**
 - * The dev loop's Front server (npm run dev), next to `./mvnw quarkus:dev`. tsx watch restarts it on a change to
 - * ui-hono or to the templates or message files in inbound-http-json-vm; esbuild rebuilds the browser bundle on a change to browser/.
 - * Either way the open page reloads (the live reload, this profile only). Assets are revalidated on every load.
-- *
++ * PROTOTYPE tta#88. The dev loop's Render server (npm run dev), next to `./mvnw quarkus:dev`, which the browser talks to. tsx watch
++ * restarts it on a change to ui-hono or to the templates or message files in inbound-http-json-vm; esbuild rebuilds the browser
++ * bundle on a change to browser/. Either way the id on /health changes, and Quarkus tells the open pages to reload.
+  *
 - * A change to Java is picked up by quarkus:dev on the next request: reload the page by hand.
-- */
--const port = Number(process.env.PORT ?? 3000);
++ * Quarkus serves the assets of dist/dev from the disk (RenderServerDevReload), not as a resource directory: its dev mode copies
++ * those first, at most every 2 s, so a page that reloads at once would get the old bundle.
+  */
+ const port = Number(process.env.PORT ?? 3000);
 -const upstream = process.env.UPSTREAM ?? "http://127.0.0.1:8080";
 -const assetsDir = fileURLToPath(new URL("../dist/dev/assets", import.meta.url));
 -
@@ -906,33 +1177,35 @@ index ec4463f..0000000
 -		return () => listeners.delete(listener);
 -	},
 -};
--
--const catalogs = messageCatalogs();
--copyStatic(assetsDir);
--const context = await esbuild.context({
++const assetsDir = join(root, "dist/dev/assets");
++let devId = String(Date.now());
+ 
+ const catalogs = messageCatalogs();
++mkdirSync(assetsDir, {recursive: true});
+ copyStatic(assetsDir);
+ const context = await esbuild.context({
 -	...browserBundle(`${assetsDir}/js/front.js`),
--	minify: false,
--	plugins: [{
--		name: "dev-reload",
--		setup: (build) => build.onEnd((result) => {
++	...browserBundle(join(assetsDir, "js/front.js")),
+ 	minify: false,
+ 	plugins: [{
+ 		name: "dev-reload",
+ 		setup: (build) => build.onEnd((result) => {
 -			if (result.errors.length > 0) return;
 -			id = String(Date.now());
 -			for (const listener of listeners) listener();
--		}),
--	}],
--});
--await context.watch();
--
++			if (result.errors.length === 0) devId = String(Date.now());
+ 		}),
+ 	}],
+ });
+ await context.watch();
+ 
 -const server = serveFront({port, hostname: "127.0.0.1", upstream, version: "dev", assetsDir, immutable: false, catalogs, devReload});
 -console.log(`Front server (dev) on http://127.0.0.1:${port}, languages ${[...catalogs.keys()].join(", ")}, upstream ${upstream}`);
--
--for (const signal of ["SIGINT", "SIGTERM"] as const) {
--	process.on(signal, async () => {
--		await context.dispose();
--		server.close();
--		process.exit(0);
--	});
--}
++const server = serveRender({port, hostname: "127.0.0.1", version: "dev", catalogs, devId: () => devId});
++console.log(`Render server (dev) on http://127.0.0.1:${port}, languages ${[...catalogs.keys()].join(", ")}`);
+ 
+ for (const signal of ["SIGINT", "SIGTERM"] as const) {
+ 	process.on(signal, async () => {
 diff --git a/ui-hono/src/main.ts b/ui-hono/src/main.ts
 index 924adb1..03f3124 100644
 --- a/ui-hono/src/main.ts
@@ -985,10 +1258,10 @@ index 924adb1..03f3124 100644
  	server.close(() => process.exit(0));
  	setTimeout(() => process.exit(0), 5_000).unref();
 diff --git a/ui-hono/src/server.ts b/ui-hono/src/server.ts
-index f121c83..0b7cbce 100644
+index f121c83..07863a2 100644
 --- a/ui-hono/src/server.ts
 +++ b/ui-hono/src/server.ts
-@@ -1,323 +1,55 @@
+@@ -1,323 +1,57 @@
 -import {BlockList, isIP} from "node:net";
 -import {Hono, type Context} from "hono";
 +import {Hono} from "hono";
@@ -1034,6 +1307,8 @@ index f121c83..0b7cbce 100644
 -	/** Every text the Front server shows; their languages are the ones it offers. */
  	catalogs: Catalogs;
 -	devReload?: DevReload;
++	/** Dev only: the start of this process or its last rebuild of the browser bundle. Quarkus polls it on /health. */
++	devId?: () => string;
  };
  
 -/** Request headers that describe one hop, not the request: never forwarded. */
@@ -1084,7 +1359,7 @@ index f121c83..0b7cbce 100644
 -		})(c, next);
 -	}, (c) => c.notFound());
 -
-+	app.get("/health", (c) => c.json({version: options.version}));
++	app.get("/health", (c) => c.json({version: options.version, devId: options.devId?.()}));
  	app.use(contextStorage(), findLanguage([...options.catalogs.keys()]));
  
 -	app.get("/uiroute/:name", async (c) => {
