@@ -16,9 +16,9 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
 - [svene/2026-11-29_tta-scaffolder#77](https://github.com/svene/2026-11-29_tta-scaffolder/issues/77): native image, the Kafka and Avro states not tried. Left over from scaffolder#72.
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
+- [svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98): generate [Hono behind](docs/techniques/hono-behind/README.md) ([ADR 0012](docs/adr/0012-hono-behind.md)), a third HTML UI.
 
 ## Open topics in this repo
 
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
-- [#88](https://github.com/svene/2026-12-06_tta/issues/88): [Hono behind](docs/techniques/hono-behind/README.md), a second Technique next to Hono in front ([ADR 0012](docs/adr/0012-hono-behind.md)), is prototyped and written. Whether the Scaffolder generates it is a separate, later decision.

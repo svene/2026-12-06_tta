@@ -232,6 +232,8 @@ Hono behind ([#88](https://github.com/svene/2026-12-06_tta/issues/88)), done 202
 
 - Still to do: try it on k3d; `DevReload` and the dev loop; and run what was decided after the prototype (the Java list of Page URLs with its tests, the `4xx` error page, the separate timeout for the problem texts, a page with a part of another slice).
   As done: all of it works. Two rules are new: the Render server needs a liveness probe, and in development Quarkus serves the assets from the disk.
+- Whether the Scaffolder generates it is a separate, later decision.
+  As decided: it does, as a third HTML UI: [svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98).
 
 ## Source repos
 
