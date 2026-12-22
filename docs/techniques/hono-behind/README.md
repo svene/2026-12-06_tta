@@ -4,7 +4,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP 
 
 This page has the rules; [Hono behind with Quarkus](quarkus.md) has how Quarkus and Maven realise them. Why it exists next to Hono in front: [ADR 0012](../../adr/0012-hono-behind.md). Which one fits: [Choosing a UI approach](../choosing-a-ui.md).
 
-**Status:** a prototype confirmed the design on 2026-12-22. The Scaffolder does not generate it. Rules marked _not tried_ were decided but have not been run.
+**Status:** a prototype confirmed the design on 2026-12-22. A second run the same day tried the rules decided after it, the dev loop and Kubernetes (k3d). The Scaffolder does not generate it.
 
 ## What it is
 
@@ -58,17 +58,17 @@ sequenceDiagram
 
 Without an OpenAPI spec of the view models, a page may name Component routes of any feature: the shared page Receiver goes through the route table.
 
-With one, each page has a method on its feature's Receiver, and feature slices never depend on each other. So (_not tried_):
+With one, each page has a method on its feature's Receiver, and feature slices never depend on each other. So:
 
 - **A page answers only the parts of its own slice.** A part of another slice is a placeholder in the template that loads itself:
 
   ```html
-  <div hx-get="${nameUrl("KitchenOrders")}" hx-trigger="load"></div>
+  <div hx-get="${nameUrl("KitchenOrders")}" hx-trigger="load" hx-swap="outerHTML"></div>
   ```
 
-  The route name is checked against the spec, so the template imports nothing from the other slice.
-- **A page that belongs to no feature gets a slice of its own**, with placeholders for its parts.
-- **If such a page must be complete in its first response**, turn the dependency around: a cross slice declares an interface (route name and query in, Envelope out), the features implement it, and a shared Receiver assembles the page. This brings back a route table, checked at boot or by the Contract test and no longer by the compiler, so it is the exception.
+  The route name is checked against the spec, so the template imports nothing from the other slice. The component replaces the placeholder and from then on re-fetches itself on its UI events. If its request fails, the banner shows and the part stays away until the page is loaded again: the placeholder listens to no event.
+- **A page that belongs to no feature gets a slice of its own**, with placeholders for its parts. Its own Component route has an empty View model.
+- **If such a page must be complete in its first response** (_not tried_), turn the dependency around: a cross slice declares an interface (route name and query in, Envelope out), the features implement it, and a shared Receiver assembles the page. This brings back a route table, checked at boot or by the Contract test and no longer by the compiler, so it is the exception.
 
 ### Failure
 
@@ -82,7 +82,7 @@ Only rendering can fail in a new way. There is no retry, no circuit breaker and 
 | the Receiver answers a `4xx`, except `401` and `403` | kept | its problem details | the static `4xx` page |
 | `401`, `403`, a redirect | kept | untouched | untouched |
 
-- **The system holds two static error pages**, because the Render server may be the part that failed. The `5xx` page says to try again in a moment and has a reload link. The `4xx` page says that the page does not exist or cannot be shown and links to `/`; a reload would give the same answer (the separate `4xx` page is _not tried_).
+- **The system holds two static error pages**, because the Render server may be the part that failed. The `5xx` page says to try again in a moment and has a reload link. The `4xx` page says that the page does not exist or cannot be shown and links to `/`; a reload would give the same answer.
 - **They are for marked requests only.** An unknown path is neither a Component route nor a Page URL, so it keeps the system's own `404`.
 - **In the browser**, the extension's [`401`/`403` and banner rules](../hono-in-front/README.md#in-the-browser) are those of Hono in front.
 
@@ -92,7 +92,7 @@ With [i18n](../i18n/README.md), text is translated where the templates run, on t
 
 - **The system passes on two values**: the raw `lang` cookie and `Accept-Language`. Nothing else of the request reaches the Render server, no credentials and no other cookie. The Render server chooses the language.
 - **Problem details for an htmx request make a detour**: the system sends them to a second endpoint of the Render server, which adds the member `text`, and answers the result.
-- **This call has a short timeout of its own**, by default 500 ms against 2 s for rendering (_not tried_; an estimate to adjust). Its failure is mild: the original goes out and the form shows the English `detail`. With one timeout of 2 s for both, a hanging Render server delayed every form error by those 2 s.
+- **This call has a short timeout of its own**, by default 500 ms against 2 s for rendering. In the k3d run this was enough for every form error, right after cold starts too. Its failure is mild: the original goes out and the form shows the English `detail`. With one timeout of 2 s for both, a hanging Render server delayed every form error by those 2 s.
 
 ### Caching
 
@@ -109,10 +109,11 @@ With [i18n](../i18n/README.md), text is translated where the templates run, on t
 ### Deployment
 
 - **One unit**: one build, one pod, two containers. So the templates always match the system, and version skew does not arise.
-- **The Render server has a plain readiness probe** on its health endpoint, at the pod's IP.
+- **The Render server has a plain readiness probe** on its health endpoint, at the pod's IP, **and a liveness probe** there. When it hangs, the pod leaves the Service; without the liveness probe nothing restarts it, and the pod stays out for good.
+- **Both containers wait before they stop** (`preStop`), so pages still being answered find the Render server running.
 - **A crashed Render server takes the pod out of the Service**, the system included: a pod is ready only while all its containers are. Failure isolation is no reason to choose this Technique.
 - **Deploying the two apart** is a decision of its own, once a project needs it. The two then meet in mismatched versions.
-- **In development** the system polls a start id on the Render server's health endpoint and tells the open pages to reload when it changes (_not tried_).
+- **In development** the system polls a start id on the Render server's health endpoint and tells the open pages to reload when it changes. It must serve the development assets fresh from the disk at that moment: a page that reloads before the new bundle is served keeps the old one, since the id does not change again.
 
 ## Applying it to a new feature
 
@@ -140,12 +141,12 @@ Against Hono in front:
 - **A page is testable without a browser**, as JSON from the system.
 - **Pages across slices, with OpenAPI.** A part of another slice takes a second request, shows just after the page, and not at all without JavaScript. The Front server fetches every route itself and does not have this limit.
 - **The static error pages are English only**, also with i18n. A translated `4xx` page from the Render server could be added, with the static one as its fallback.
-- **Less evidence.** Hono in front is generated by the Scaffolder and was tried on Kubernetes; this is a prototype. Kubernetes and the dev loop are still to be tried ([#88](https://github.com/svene/2026-12-06_tta/issues/88)).
+- **Less evidence.** Hono in front is generated by the Scaffolder and was tried behind three Ingress controllers; this is a prototype, tried on k3d behind Traefik only.
 
 Two runtimes, one extra hop per page and the effect of a crash are about the same in both.
 
 ## Sources
 
 - The grilling of 2026-12-22 and the [decisions on the four open points](https://github.com/svene/2026-12-06_tta/issues/88#issuecomment-7953496604), both in [#88](https://github.com/svene/2026-12-06_tta/issues/88).
-- The prototype on the branch `prototype/hono-behind` ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md), 2026-12-22): two projects from the tta Scaffolder 1.15.0 on Quarkus 3.40.2.1, without and with OpenAPI.
+- The prototype on the branch `prototype/hono-behind` ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md), 2026-12-22, both runs): two projects from the tta Scaffolder 1.15.0 on Quarkus 3.40.2.1, without and with OpenAPI.
 - The [hypermedia/htmx umbrella project](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/tree/c936155) @c936155: its variant with Hono behind the Java application, a simpler form.

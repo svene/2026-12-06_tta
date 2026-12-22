@@ -125,7 +125,7 @@ Accept Node in production, a second hop per request, a pass-through that must st
 
 Choose it when the UI should be server-rendered with TypeScript templates, as with Hono in front, but no request should go through a proxy: the system stays the only origin, with its standard configuration behind an Ingress, and keeps control of its pages. A whole page can be tested as JSON, without a browser.
 
-Accept Node in production, an HTTP round trip inside every render, more code on the Java side (filters, page assembly, client, error pages), and URLs that answer HTML or JSON depending on `Accept`. With OpenAPI, a new page needs a path in the spec and a Receiver method, and a part from another feature slice loads with a second request ([ADR 0012](../adr/0012-hono-behind.md)). The Scaffolder does not generate it, and it has not been tried on Kubernetes yet.
+Accept Node in production, an HTTP round trip inside every render, more code on the Java side (filters, page assembly, client, error pages), and URLs that answer HTML or JSON depending on `Accept`. With OpenAPI, a new page needs a path in the spec and a Receiver method, and a part from another feature slice loads with a second request ([ADR 0012](../adr/0012-hono-behind.md)). The Scaffolder does not generate it; a prototype was tried on Kubernetes (k3d).
 
 ### A Java template engine
 
