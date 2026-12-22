@@ -1,12 +1,12 @@
 # Hono behind with Quarkus
 
-How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22 ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)); the Scaffolder does not generate this Technique.
+How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22, both runs ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)); the Scaffolder does not generate this Technique.
 
 ## Where things are
 
 | Place | Holds |
 |---|---|
-| `inbound-http-json-vm`, `cross.htmlrender.infra` | `HtmlRenderFilter` (the filter pair), `RenderServerClient`; without OpenAPI also `UiPageReceiver` |
+| `inbound-http-json-vm`, `cross.htmlrender.infra` | `HtmlRenderFilter` (the filter pair), `RenderServerClient`; `RenderServerDevReload` (dev profile only); without OpenAPI also `UiPageReceiver`, with it the interface `PageUrls` |
 | `inbound-http-json-vm`, resources `htmlrender/` | the two static error pages |
 | `ui-hono` | the Render server: `src/server.ts` with `/render`, `/problem-text` (i18n) and `/health`, the shell, the browser bundle's entry |
 | `app-server` | packages the assets of `ui-hono/dist/web` into the jar |
@@ -27,7 +27,7 @@ How Quarkus and Maven realise [Hono behind](README.md). The facts come from the 
 |---|---|---|
 | `render-server.url` | `http://127.0.0.1:3000` | |
 | `render-server.timeout` | `2s` | rendering |
-| `render-server.problem-text-timeout` | `500ms` | the texts of problem details; decided after the prototype, not tried |
+| `render-server.problem-text-timeout` | `500ms` | the texts of problem details; with a hanging Render server a form error took 508 ms |
 
 Bursts of page loads around Node's keep-alive limit of 5 s gave no `503`.
 
@@ -51,12 +51,49 @@ Each page is a path in the spec with a Receiver method: [HTTP JSON view models w
 
 Against a project with Hono in front:
 
-- **Unchanged**: every wire test and every Playwright spec. 40 specs passed; the one for `DevReload` in dev mode was skipped.
+- **Unchanged**: every wire test and every Playwright spec. They pass against the packaged jar and against the dev loop.
 - **`HonoInFrontConventionsTest`**: the rule on the proxy settings goes; with OpenAPI the rule on `pages.ts` changes.
 - **`PlaywrightConventionsTest`**: the URLs that show the servers are ready; with OpenAPI also how it reads `pages.ts`.
 - **`WireTypeStructureTest`** (OpenAPI): it must know `prefixItems`, and that the client's two records are no Wire types.
+- **`ContractFilter`** (OpenAPI) skips `text/html` answers: the spec documents the JSON of the same URL, and an HTML `404` would fail against its problem details.
 - **`ui-hono`'s `server.test.ts`** is rewritten and much shorter.
 
-## Not tried yet
+## The dev loop
 
-Kubernetes, `DevReload` and the dev loop ([#88](https://github.com/svene/2026-12-06_tta/issues/88)). The prototype's Playwright suite ran against the packaged jar only.
+`./mvnw quarkus:dev -pl app-server -am` and, in `ui-hono`, `npm run dev` on port 3000; the browser is on Quarkus's port. Run `./mvnw package` once before.
+
+- **`npm run dev`** is `tsx watch src/dev.ts`: it restarts on a change to `ui-hono` or to the templates and message files of `inbound-http-json-vm`, and esbuild rebuilds the browser bundle. `/health` then answers another `devId`, the time of the start or of the last rebuild.
+- **`RenderServerDevReload`** (`@IfBuildProfile("dev")`) polls `/health` every 500 ms and broadcasts `DevReload` on `UiEventsSSE` when the id changes and on every opening of the [Push channel](../../../GLOSSARY.md#ui). While the Render server restarts it keeps the id.
+- **It also serves `/assets/dev/`** from `ui-hono/dist/dev/assets` on the disk, with `Cache-Control: no-cache`. As a resource directory of `app-server` this fails: `quarkus:dev` serves its copy in `target/classes`, which was 0.8 to 1.6 s behind, so the page reloaded with the old bundle.
+
+A change to a template, a message file or the browser bundle showed in the open page after 450 to 650 ms. A changed Java class of `inbound-http-json-vm` reloads the page too, because `tsx` watches that directory, and the reload makes Quarkus restart; a class of another module was not tried. A View model change needs Maven for the TypeScript types.
+
+## Kubernetes
+
+One pod, `app-server` on the Service's port and `ui-hono` in no Service. Both have a `httpGet` readiness probe and a `preStop` sleep of 5 s; `ui-hono` has a liveness probe as well:
+
+```yaml
+- name: ui-hono
+  readinessProbe:
+    httpGet: {port: 3000, path: /health}
+    periodSeconds: 2
+  livenessProbe:
+    httpGet: {port: 3000, path: /health}
+    periodSeconds: 5
+    failureThreshold: 3
+    terminationGracePeriodSeconds: 10
+```
+
+Behind an Ingress that ends TLS, Quarkus needs its standard settings: `quarkus.http.proxy.proxy-address-forwarding`, `enable-forwarded-host` and `trusted-proxies` with the Ingress's address.
+
+Tried on k3d on 2026-12-22 (one node, k3s 1.35.5, Traefik):
+
+| What | Result |
+|---|---|
+| A request through the Ingress | `Location` with `https` and the real host; the client's forged `X-Forwarded-*` change nothing |
+| Three rolling restarts under load | about 16,300 requests, none lost |
+| The Render server crashes | `503` pages for about 0.7 s; if the readiness probe notices, JSON is a `503` too, for about 2 s |
+| The Render server hangs | the pod leaves the Service after 6 to 8 s and is back after 23 s; without the liveness probe it did not come back |
+| The Render server as a sidecar (`initContainers` with `restartPolicy: Always`) | works, no advantage seen |
+
+Not tried: other Ingress controllers, more than one replica.
