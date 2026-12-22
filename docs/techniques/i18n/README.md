@@ -5,7 +5,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture) for the UIs built on [HTTP 
 How Quarkus, Maven and the two UIs realise it: [i18n with Quarkus](quarkus.md).
 
 > [!NOTE]
-> The tta Scaffolder does not generate this yet. It is planned in [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81); the library it needs, `tta-i18n`, is released in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.2.0. The rules come from a [prototype](#sources) of both UIs. It did not cover translated problem details, nor the dev reload on a changed message file.
+> The tta Scaffolder generates this since 1.14.0, in both UIs ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)), with `tta-i18n` from [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.4.0. The rules come from a [prototype](#sources) of both UIs; the translated problem details, which it did not cover, from the Scaffolder.
 
 ## What it is
 
@@ -58,8 +58,8 @@ What stays English, in every module: problem details' `detail` and `title`, and 
 
 - **Text is translated where the templates run**, the templates' own text and the Message codes in the View model alike. The system's server never translates.
 - **View models carry data**: ids, numbers, a status in lower case, ISO instants. Never composed text such as "Booking 7 is confirmed": the template composes it, with a code.
-- **Problem details get their text on the way to the form.** Each violation carries a code and parameters. The `hono` extension (htmx + Hono) or the Front server (Hono in front) adds the translated text to each violation as the member **`text`**, next to the code and its parameters. For a [Business rule](../../../GLOSSARY.md#validation) the [Problem type](../../../GLOSSARY.md#http-errors) is the code. The Form problems extension only shows text: `text`, or `detail` if there is none. It works the same in both UIs and needs no catalog.
-- **The browser's own form checks show the server's message.** The View model carries a code and parameters for each validity state of a field (`valueMissing`, `rangeUnderflow`, …). The template renders their text into the form field, and on `invalid` it is handed to `setCustomValidity`.
+- **Problem details get their text on the way to the form.** Each violation carries a code and parameters. The `hono` extension (htmx + Hono) or the Front server (Hono in front) adds the translated text to each violation as the member **`text`**, next to the code and its parameters. For a [Business rule](../../../GLOSSARY.md#validation) the [Problem type](../../../GLOSSARY.md#http-errors) is the code, the full URI, and the problem's own members are its parameters; the problem itself gets the `text`. A code the catalog does not have gets the server's `detail` (or `title`) as its `text`; `about:blank` gets none. The Form problems extension only shows text: `text`, or `detail` if there is none. It works the same in both UIs and needs no catalog.
+- **The browser's own form checks show the server's message.** The View model carries a code and parameters for each validity state of a field (`valueMissing`, `rangeUnderflow`, …). The template writes their text into the field as one attribute per state, `data-validity-value-missing="…"`, and on `invalid` the extension hands it to `setCustomValidity`. A code without a message writes no attribute, and the browser shows its own.
 
 With an [OpenAPI spec](../openapi/README.md) the member `text` is not part of the spec: the system's server never sends it. Only the browser's TypeScript type has it.
 
@@ -158,7 +158,7 @@ Gaps in the validation library's own translations are filled without a warning, 
 
 ### Time zone
 
-A time zone setting is a topic of its own and not part of this Technique. Without one, `Intl` formats in the zone of the place where the templates run: the user's zone in the browser, but the **process's zone on the Front server**. What the Scaffolder does about it: [svene/2026-11-29_tta-scaffolder#82](https://github.com/svene/2026-11-29_tta-scaffolder/issues/82).
+A time zone setting is a topic of its own and not part of this Technique. Without one, `Intl` formats in the zone of the place where the templates run: the user's zone in the browser, but the **process's zone on the Front server**, so the two UIs may show different times for one instant. The Scaffolder accepts that and says so at `formatDate` ([svene/2026-11-29_tta-scaffolder#82](https://github.com/svene/2026-11-29_tta-scaffolder/issues/82)).
 
 ## Applying it to a new feature
 
@@ -168,7 +168,7 @@ A time zone setting is a topic of its own and not part of this Technique. Withou
 2. Use it with `t(…)`. Send the values it needs as data in the View model.
 3. Add it to the other languages, or leave the build's warning until the translator has.
 
-**Adding a page**: its title is a code as well. **Adding a Business rule**: add its Problem type as a code. **Adding a custom constraint**: put its message into the validation library's bundle, per language.
+**Adding a page**: its title is a code as well. **Adding a Business rule**: add its Problem type as a code, the full URI, with the members of its problem details as parameters: `"https://example.org/problems/table-not-occupied": "Table {$table :integer} is not occupied."`. **Adding a custom constraint**: put its message into the validation library's bundle, per language.
 
 **Adding a language**
 

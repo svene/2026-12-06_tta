@@ -2,7 +2,7 @@
 
 How Quarkus, Maven and the two UIs realise [i18n](README.md). The modules are those of [HTTP with JSON view models](../../technologies/http-json-vm/README.md): `inbound-http-json-vm` holds the templates in both UIs, and `ui-hono` is the [Front server](../../technologies/hono-quarkus/README.md) of Hono in front.
 
-The Scaffolder does not generate this yet; the parts and their order are in [svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81). Names and versions here are the prototype's and the decisions', and may change until then.
+The Scaffolder generates this since 1.14.0 ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)). Names and versions here are those of its projects.
 
 ## The files
 
@@ -10,7 +10,11 @@ The Scaffolder does not generate this yet; the parts and their order are in [sve
 |---|---|
 | `inbound-http-json-vm/src/main/messages/<tag>.json` | the project's messages, in both UIs: the templates' texts, the Business rules' Problem types, overrides of validation messages. A new project gets `en.json` and a complete `de.json` |
 | `ValidationMessages*.properties` | the messages of the project's own constraints, which the server needs for `detail` anyway |
-| `cross/htmlrender/infra/i18n.ts` | `t`, `translate`, `formatNumber`, `formatDate` and the language function; one version per UI |
+| `cross/htmlrender/infra/i18n.ts` | what the templates import: `t`, `translate`, `formatNumber`, `formatDate`, with the User's language and its catalog; one version per UI |
+| `cross/htmlrender/infra/translator.ts` | the four functions over one catalog, with `messageformat`; shared by both UIs |
+| `cross/htmlrender/infra/language.ts` | the language function, `userLanguage(cookies, browser, offered)`; shared |
+| `cross/htmlrender/infra/problem-text.ts` | `withText`, which adds `text` to problem details; shared, see [Problem details and the browser's checks](#problem-details-and-the-browsers-checks) |
+| `catalogs.ts` | stage 2, the merge and its checks; in `inbound-http-json-vm`, used by both UIs' builds |
 | `generated/types/message-codes.ts` | each code of `en.json` with its parameters' types |
 | `target/i18n/<tag>.json` | stage 1's output: the validation messages as MessageFormat 2 |
 | `/i18n/<tag>-<hash>.json` | htmx + Hono: the catalogs as served |
@@ -18,7 +22,7 @@ The Scaffolder does not generate this yet; the parts and their order are in [sve
 
 ## The Maven build
 
-`tta-i18n`, a Java-only module of the Shared libraries in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) since 0.2.0, has two command-line entry points ([its README](https://github.com/svene/2026-12-18_tta-libs/blob/v0.2.0/README.md#message-catalogs-tta-i18n) has the Maven configuration). `exec-maven-plugin` runs both, with `tta-i18n` as a **dependency of the plugin**, not of the module: it is a build tool, and must not land on the application's class path.
+`tta-i18n`, a Java-only module of the Shared libraries in [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) since 0.2.0 (the Scaffolder's projects use 0.4.0), has two command-line entry points ([its README](https://github.com/svene/2026-12-18_tta-libs/blob/v0.2.0/README.md#message-catalogs-tta-i18n) has the Maven configuration). `exec-maven-plugin` runs both, with `tta-i18n` as a **dependency of the plugin**, not of the module: it is a build tool, and must not land on the application's class path.
 
 | Entry point | Runs in | Reads | Writes |
 |---|---|---|---|
@@ -42,8 +46,10 @@ Facts, for Hibernate Validator 9.1.5.Final: 57 messages in English and 26 more l
 | Codes | Message | The server also sends |
 |---|---|---|
 | `DecimalMin`, `DecimalMax` | a `.match` on `{$inclusive}` | |
-| `LuhnCheck`, `Mod10Check`, `Mod11Check` | `{$validatedValue}` | `validatedValue`, the rejected value; it is no attribute of the constraint |
-| `DurationMin`, `DurationMax` | `{$duration :duration}` | `duration`, ISO 8601, derived from the six unit attributes |
+| `LuhnCheck`, `Mod10Check`, `Mod11Check` | `{$validatedValue}` | `validatedValue`, the rejected value, on a violation only; it is no attribute of the constraint |
+| `DurationMin`, `DurationMax` | `{$duration :duration}` | `duration`, ISO 8601 (`PT1H30M`), derived from the six unit attributes |
+
+The server sends them since tta-libs 0.4.0, whose parameters are typed JSON values: numbers, booleans, text and lists.
 
 `:duration` is a function of our own for MessageFormat 2, built on `Intl.DurationFormat`. A `.match` over six unit attributes would have far too many cases.
 
@@ -55,7 +61,7 @@ Two known gaps: the Azerbaijani `Min` and `Max` are not in the table, so a proje
 
 ## Stage 2: the project's merge script
 
-It merges `src/main/messages/<tag>.json` over stage 1's files, fills the gaps with English and [checks the messages](README.md#generating-the-catalogs). Without Validation there is no Hibernate Validator and no stage 1, and it works from the JSON files alone ([svene/2026-11-29_tta-scaffolder#83](https://github.com/svene/2026-11-29_tta-scaffolder/issues/83)).
+`inbound-http-json-vm/catalogs.ts`, one for both UIs, merges `src/main/messages/<tag>.json` over stage 1's files, fills the gaps with English and [checks the messages](README.md#generating-the-catalogs). Without Validation there is no Hibernate Validator and no stage 1, and it works from the JSON files alone ([svene/2026-11-29_tta-scaffolder#83](https://github.com/svene/2026-11-29_tta-scaffolder/issues/83)).
 
 | | htmx + Hono | Hono in front |
 |---|---|---|
@@ -65,7 +71,7 @@ It merges `src/main/messages/<tag>.json` over stage 1's files, fills the gaps wi
 
 `ui-hono` reads no output of the other module's `target/`; it runs stage 1 itself.
 
-The check for unused codes looks for each code of `en.json` as a quoted string in the TypeScript and Java sources.
+The check for unused codes looks for each code of `en.json` as a quoted string in the TypeScript and Java sources. A Problem type is built from a base URI and a slug, so for a code that is an absolute URI it looks for the last path segment: `"table-not-occupied"`.
 
 ## The MessageFormat library
 
@@ -128,6 +134,18 @@ Rejected:
 
 Rejected: fetching the catalogs from the system at runtime. That is an extra dependency and a startup order, with nothing gained.
 
+## Problem details and the browser's checks
+
+`withText(body, translate)` in `problem-text.ts` adds `text` to an `application/problem+json` body: to each violation with a `code`, `translate(code, params, detail)`; to a problem of the application's own types, `translate(type, problem, detail ?? title)`, the problem's members being the parameters. `about:blank` and a body that is no JSON object stay as they are. It takes `translate` as a parameter, so a unit test passes a translator of its own.
+
+| | htmx + Hono | Hono in front |
+|---|---|---|
+| Where | the `hono` extension, on a form's problem details, before Form problems' hook | the Front server's pass-through, `withProblemText` in `server.ts` |
+| When | after `catalogLoaded`, as for rendering | per request, in the request's language |
+| What else changes | nothing | the upstream's `Content-Length` is dropped, since the body is longer; Node sends it chunked |
+
+With Validation, `attrs(vm.constraints.x, vm.messages.x)` in `infra/attrs.ts` writes the Field constraints and, for each validity state in `messages`, `data-validity-<state in kebab case>`: `data-validity-value-missing`, `data-validity-range-underflow`. The text is `translate(code, params, "")`, so a code without a message writes nothing. `form-problems.ts` listens for `invalid` on the document in the capture phase (it does not bubble), takes the first state the field is in that has an attribute, reads it through `dataset` (`validityValueMissing`) and sets it with `setCustomValidity`, cleared by the next `input`. A field that already has a custom message, the server's, keeps it.
+
 ## Dev mode
 
 - **The JSON files** are `watchFiles` of the esbuild plugin: a changed message rewrites the bundle and the shell, and [`DevReload`](../htmx-hono/quarkus.md#dev-reload) reloads the page. With Hono in front, the `dev` script's `--include` covers `src/main/messages`, and it reads the sources directly.
@@ -135,9 +153,10 @@ Rejected: fetching the catalogs from the system at runtime. That is an extra dep
 
 ## Testing
 
-- `test/i18n.test.ts` in `inbound-http-json-vm` covers the language function, `t` and `translate`. A `test` script runs it with `tsx --test`, and Maven runs the script after `typecheck`.
-- With Hono in front, a template's unit test sets the language itself: `useCatalogs(catalogs, () => ({language: "en", formatTag: "en"}))`.
-- `server.test.ts` in `ui-hono` covers [the Front server's part](README.md#testing).
+- `test/i18n.test.ts` in `inbound-http-json-vm` covers the language function, `t`, `translate` and `withText`, the latter with the real `en.json` and `de.json`. A `test` script runs it with `tsx --test`, and Maven runs the script after `typecheck`.
+- With Hono in front, `test/i18n.test.ts` in `ui-hono` covers `useCatalogs`, and a template's unit test sets the language itself: `useCatalogs(catalogs, () => ({language: "en", formatTag: "en"}))`.
+- `server.test.ts` in `ui-hono` covers [the Front server's part](README.md#testing), `text` in problem details included.
+- With Validation, `test/validation-messages.test.ts` reads stage 1's output in the module that builds the catalogs and checks one message per kind of EL rewrite: `DecimalMin`'s `.match`, `LuhnCheck`'s `{$validatedValue}`, `DurationMin`'s `:duration`.
 - `language.spec.ts` in `e2e-playwright` uses `de`. A project that deletes `de.json` deletes or changes it.
 - The catalog's `Cache-Control` header is checked against the booted system.
 - Stage 1 and the EL table are tested in `tta-libs`, stage 2's checks in the Scaffolder's CI.
@@ -146,4 +165,5 @@ Rejected: fetching the catalogs from the system at runtime. That is an extra dep
 
 - [svene/2026-12-18_tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.2.0: `tta-i18n`, and [its issue 2](https://github.com/svene/2026-12-18_tta-libs/issues/2).
 - [Generating the catalogs](https://github.com/svene/2026-12-06_tta/issues/75), [how a page gets its catalog](https://github.com/svene/2026-12-06_tta/issues/74), [text in templates](https://github.com/svene/2026-12-06_tta/issues/76), [the browser's own texts and the two copies of hono](https://github.com/svene/2026-12-06_tta/issues/62#issuecomment-7861904831), [Bean Validation's messages](https://github.com/svene/2026-12-06_tta/issues/71).
+- The Scaffolder's projects: 1.14.0, [svene/2026-11-29_tta-scaffolder#82 to #87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81), with tta-libs 0.4.0.
 - The prototype's [FINDINGS.md](https://github.com/svene/2026-12-06_tta/blob/prototype/i18n/prototypes/i18n/FINDINGS.md): Scaffolder 1.11.0, Quarkus 3.40.2.1, Java 25, Hibernate Validator 9.1.5.Final, htmx 4.0.2, Hono 5.0.1, `messageformat` 4.1.0, Playwright 1.66. Both UIs passed `./mvnw verify` and their Playwright suites (htmx + Hono 53 passed and 1 skipped, Hono in front 46 and 1).

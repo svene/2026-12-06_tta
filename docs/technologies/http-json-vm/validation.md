@@ -20,9 +20,6 @@ The user is waiting, so the request is rejected, with `400`, never `422`. The bo
              "code": "jakarta.validation.constraints.Positive.message", "params": {}}]}
 ```
 
-> [!NOTE]
-> The tta Scaffolder generates the codes, the validity states' included, since 1.13.0, but not the texts made from them yet: [svene/2026-11-29_tta-scaffolder#87](https://github.com/svene/2026-11-29_tta-scaffolder/issues/87). Until then the extension shows `detail`, and the browser words its own checks itself.
-
 **The text the user reads is added on the way to the form**, as the member `text` next to the code: by the `hono` extension in the browser with [htmx + Hono](../../techniques/htmx-hono/README.md), by the Front server as it passes the problem details through with [Hono in front](../../techniques/hono-in-front/README.md). The system's server sends codes and English only ([ADR 0010](../../adr/0010-message-codes-translated-where-templates-run.md), [Message codes](../../techniques/validation/README.md#message-codes)).
 
 The browser never swaps it. The [Form problems extension](../../../GLOSSARY.md#validation) sets each message on the field named by its pointer through the Constraint Validation API, and the browser shows it like one of its own messages ([In the browser](#in-the-browser)). The form is not re-rendered, so the entered values stay as typed, and the form's View model needs neither an `errors` map nor the submitted values.
@@ -81,14 +78,20 @@ The template writes no `type`, `required`, `min` or `maxlength` of its own; it s
 
 ```html
 <form hx-post="${reservationApi.accept()}" hx-swap="none">
-  <input class="input" name="name" ${attrs(vm.constraints.name)}>
-  <input class="input" name="persons" ${attrs(vm.constraints.persons)}>
+  <input class="input" name="name" ${attrs(vm.constraints.name, vm.messages.name)}>
+  <input class="input" name="persons" ${attrs(vm.constraints.persons, vm.messages.persons)}>
   <p class="help is-danger" data-form-problems></p>
   <button class="button is-primary">Reserve</button>
 </form>
 ```
 
-The template also renders the translated text of each of the field's validity states into the form field, where the extension reads it. Which attributes carry these texts is not decided yet (svene/2026-11-29_tta-scaffolder#87), so the snippet leaves them out.
+`attrs` also writes the translated text of each of the field's validity states, one attribute per state, where the extension reads it. In German:
+
+```html
+<input class="input" name="name" required="" maxlength="100" data-validity-value-missing="darf nicht leer sein">
+```
+
+A code the catalog has no message for writes no attribute, and the browser shows its own text.
 
 `attrs` escapes each value and is the only place that writes attributes from data. The submit button is never disabled: the browser's check on submit shows the user which field to fix, and a disabled button shows nothing. `hx-swap="none"` because nothing an Action answers is swapped: success re-fetches the form's wrapper on the UI event, empty again.
 
@@ -96,7 +99,7 @@ The template also renders the translated text of each of the field's validity st
 
 An htmx 4 extension, `form-problems`, registered with `htmx.defineExtension`, in the bundle beside the renderer ([htmx + Hono: The extension](../../techniques/htmx-hono/README.md#the-extension)) but independent of it: it works the same with server-rendered HTML. **It only shows text and has no catalog**, so it is the same in both UIs.
 
-When the browser finds an invalid field (its `invalid` event), the extension reads the text the template rendered for the field's validity state and sets it with `setCustomValidity`, so the browser's message is the server's, word for word.
+When the browser finds an invalid field (its `invalid` event, which does not bubble, so the extension listens in the capture phase), the extension takes the first validity state the field is in that has a `data-validity-*` attribute and sets its text with `setCustomValidity`, cleared by the next edit, so the browser's message is the server's, word for word. A field that still shows the server's message keeps it.
 
 In `htmx_after_request`:
 
