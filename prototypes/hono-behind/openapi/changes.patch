@@ -1,0 +1,2223 @@
+diff --git a/app-server/pom.xml b/app-server/pom.xml
+index bddd1dd..515cc44 100644
+--- a/app-server/pom.xml
++++ b/app-server/pom.xml
+@@ -80,9 +80,25 @@
+       <groupId>${project.groupId}</groupId>
+       <artifactId>inbound-http-json-vm</artifactId>
+     </dependency>
++    <!-- Build order only: ui-hono writes the assets this module packages (see resources) -->
++    <dependency>
++      <groupId>${project.groupId}</groupId>
++      <artifactId>ui-hono</artifactId>
++      <version>${project.version}</version>
++      <type>pom</type>
++    </dependency>
+   </dependencies>
+ 
+   <build>
++    <resources>
++      <resource>
++        <directory>src/main/resources</directory>
++      </resource>
++      <!-- META-INF/resources/assets/<version>/: htmx, Bulma and the browser bundle, served by Quarkus -->
++      <resource>
++        <directory>${project.basedir}/../ui-hono/dist/web</directory>
++      </resource>
++    </resources>
+     <plugins>
+       <plugin>
+         <groupId>${quarkus.platform.group-id}</groupId>
+@@ -116,4 +132,18 @@
+       </plugin>
+     </plugins>
+   </build>
++
++  <!-- PROTOTYPE tta#88, for checks/security.mjs: Quarkus enforces quarkus.http.auth.permission.* only with a security extension -->
++  <profiles>
++    <profile>
++      <id>security-check</id>
++      <dependencies>
++        <dependency>
++          <groupId>io.quarkus</groupId>
++          <artifactId>quarkus-elytron-security-properties-file</artifactId>
++        </dependency>
++      </dependencies>
++    </profile>
++  </profiles>
+ </project>
++
+diff --git a/app-server/src/main/resources/application.properties b/app-server/src/main/resources/application.properties
+index 87c753e..25cace1 100644
+--- a/app-server/src/main/resources/application.properties
++++ b/app-server/src/main/resources/application.properties
+@@ -12,17 +12,11 @@ problem.base-uri=https://example.org/problems
+ ui-events.heartbeat=30s
+ %test.ui-events.heartbeat=1s
+ 
+-# Hono in front: the Front server (ui-hono) is the only way in. Quarkus builds its URLs (a redirect's Location, say)
+-# from the X-Forwarded-* the Front server sets, and believes them from the Front server only, which reaches it on
+-# localhost. In production Quarkus listens on localhost only: called directly, a forged X-Forwarded-Host would
+-# otherwise end up in its Location headers.
+-quarkus.http.proxy.proxy-address-forwarding=true
+-quarkus.http.proxy.enable-forwarded-host=true
+-quarkus.http.proxy.trusted-proxies=127.0.0.1
+-%prod.quarkus.http.host=127.0.0.1
+-# Listening on localhost, Quarkus would refuse every request for another host with a 400, and the Front server passes on
+-# the host the browser asked for. To accept your own host names only, set quarkus.http.host-validation.allowed-hosts.
+-%prod.quarkus.http.host-validation.require-localhost=false
++# Hono behind (PROTOTYPE tta#88): Quarkus is the only way in and has the Render server (ui-hono) render its Envelopes.
++render-server.url=http://127.0.0.1:3000
++render-server.timeout=2s
++# /assets/<version>/...: a new version is a new URL.
++quarkus.http.static-resources.max-age=365D
+ 
+ # OpenAPI: each inbound HTTP module serves its committed spec at /openapi/<module>.yaml. Nothing is scanned or
+ # generated; Swagger UI (/q/swagger-ui/, development and tests only) lists the specs.
+diff --git a/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java b/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java
+new file mode 100644
+index 0000000..d015c54
+--- /dev/null
++++ b/app-server/src/test/java/org/acme/shop/cross/htmlrender/HtmlRenderTest.java
+@@ -0,0 +1,45 @@
++package org.acme.shop.cross.htmlrender;
++
++import org.acme.shop.cross.contract.InvalidInput;
++import io.quarkus.test.junit.QuarkusTest;
++import jakarta.ws.rs.container.ContainerRequestContext;
++import org.jboss.resteasy.reactive.server.ServerRequestFilter;
++import org.junit.jupiter.api.Test;
++
++import static io.restassured.RestAssured.given;
++import static org.hamcrest.Matchers.containsString;
++import static org.hamcrest.Matchers.is;
++
++/** PROTOTYPE tta#88. A failing Receiver, and no Render server at all. */
++@QuarkusTest
++@InvalidInput
++class HtmlRenderTest {
++
++    /** Stands for a Receiver that throws: runs after the match, so the mappers and the response filter see the same. */
++    static class Failing {
++        @ServerRequestFilter
++        public void fail(ContainerRequestContext request) {
++            if (request.getHeaderString("X-Fail") != null) throw new IllegalStateException("secret");
++        }
++    }
++
++    @Test
++    void aFailingReceiver_onAPageLoad_isTheErrorPage() {
++        for (String path : new String[] {"/tables", "/uiroute/TablesPage"}) {
++            given().accept("text/html,*/*;q=0.8").header("X-Fail", "1").when().get(path)
++                .then().statusCode(500).contentType("text/html").body(containsString("cannot be shown"));
++        }
++    }
++
++    @Test
++    void aFailingReceiver_forHtmx_isProblemDetails() {
++        given().accept("text/html").header("HX-Request", "true").header("X-Fail", "1").when().get("/tables")
++            .then().statusCode(500).contentType("application/problem+json").body("status", is(500));
++    }
++
++    @Test
++    void noRenderServer_pageLoad503_jsonUntouched() {
++        given().accept("text/html").when().get("/tables").then().statusCode(503).contentType("text/html");
++        given().when().get("/tables").then().statusCode(200).body("page", is("Tables")).body("parts[0].route", is("TablesPage"));
++    }
++}
+diff --git a/app-server/src/test/java/org/acme/shop/cross/htmlrender/PageEnvelopeTest.java b/app-server/src/test/java/org/acme/shop/cross/htmlrender/PageEnvelopeTest.java
+new file mode 100644
+index 0000000..ecf40c0
+--- /dev/null
++++ b/app-server/src/test/java/org/acme/shop/cross/htmlrender/PageEnvelopeTest.java
+@@ -0,0 +1,19 @@
++package org.acme.shop.cross.htmlrender;
++
++import io.quarkus.test.junit.QuarkusTest;
++import org.junit.jupiter.api.Test;
++
++import static io.restassured.RestAssured.given;
++import static org.hamcrest.Matchers.contains;
++
++/** PROTOTYPE tta#88. Each Page URL against the spec (the Contract test's filter validates the page Envelopes). */
++@QuarkusTest
++class PageEnvelopeTest {
++
++    @Test
++    void everyPageAnswersItsEnvelope() {
++        given().accept("application/json").when().get("/restaurant").then().statusCode(200).body("parts.route", contains("RestaurantPage"));
++        given().accept("application/json").when().get("/tables").then().statusCode(200).body("parts.route", contains("TablesPage", "OccupiedTables"));
++        given().accept("application/json").when().get("/kitchen").then().statusCode(200).body("parts.route", contains("KitchenPage"));
++    }
++}
+diff --git a/app-server/src/test/java/org/acme/shop/devsupport/HonoInFrontConventionsTest.java b/app-server/src/test/java/org/acme/shop/devsupport/HonoInFrontConventionsTest.java
+index 9551234..a837bc5 100644
+--- a/app-server/src/test/java/org/acme/shop/devsupport/HonoInFrontConventionsTest.java
++++ b/app-server/src/test/java/org/acme/shop/devsupport/HonoInFrontConventionsTest.java
+@@ -51,7 +51,7 @@ class HonoInFrontConventionsTest {
+ 	private static final Path PAGE_TABLE = HTMLRENDER.resolve("app/pages.ts");
+ 	private static final Path SPEC = MODULE.resolve("src/main/openapi/inbound-http-json-vm.yaml");
+ 	private static final Pattern SPEC_ROUTE = Pattern.compile("(?m)^  /uiroute/(\\w+):");
+-	private static final Pattern PAGE_KEY = Pattern.compile("(?m)^\\s*\"(/[^\"]*)\"\\s*:\\s*\\{");
++	private static final Pattern PAGE_KEY = Pattern.compile("\\bpath:\\s*\"(/[^\"]*)\"");
+ 
+ 	/** An attribute value in a template: {@code ${...}} expressions (which may hold quotes) and plain text. */
+ 	private static final String EXPRESSION = "\\$\\{(?:[^{}]|\\{[^{}]*\\})*\\}";
+@@ -126,7 +126,7 @@ class HonoInFrontConventionsTest {
+ 	 */
+ 	@Test
+ 	void pages_are_checked_against_the_spec() {
+-		assertTrue(Pattern.compile("\\bsatisfies\\s+Record<\\s*string\\s*,\\s*PageEntry\\s*>\\s*&\\s*Record<\\s*RedirectTarget\\s*,\\s*PageEntry\\s*>")
++		assertTrue(Pattern.compile("\\bsatisfies\\s+\\{\\[N in PageName\\]: PageEntry & \\{path: PathOfPage<N>\\}\\}")
+ 				.matcher(withoutComments(read(PAGE_TABLE))).find(),
+ 			ROOT.relativize(PAGE_TABLE) + " lost `satisfies Record<string, PageEntry> & Record<RedirectTarget, PageEntry>`"
+ 				+ " after the Page table; restore it, so a route renamed in the spec or a missing redirect target breaks"
+@@ -435,22 +435,6 @@ class HonoInFrontConventionsTest {
+ 			+ problems);
+ 	}
+ 
+-	/** Behind the Front server, Quarkus must take the client's host, scheme and address from X-Forwarded-*. */
+-	@Test
+-	void quarkus_trusts_the_front_server_as_proxy() {
+-		Path properties = ROOT.resolve("app-server/src/main/resources/application.properties");
+-		List<String> lines = read(properties).lines().map(String::strip).toList();
+-		List<String> problems = Stream.of("quarkus.http.proxy.proxy-address-forwarding=true",
+-				"quarkus.http.proxy.enable-forwarded-host=true")
+-			.filter(setting -> !lines.contains(setting))
+-			.toList();
+-		if (lines.stream().noneMatch(line -> line.startsWith("quarkus.http.proxy.trusted-proxies="))) {
+-			problems = new ArrayList<>(problems);
+-			problems.add("quarkus.http.proxy.trusted-proxies=<the Front server's address>");
+-		}
+-		assertTrue(problems.isEmpty(), ROOT.relativize(properties) + " lacks the proxy settings: " + problems);
+-	}
+-
+ 	/** Only the type check turns a renamed view model field, page, route or Action into a build failure, in both modules. */
+ 	@Test
+ 	void typecheck_runs_in_verify() {
+diff --git a/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java b/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
+index cbb9da6..57c5ac8 100644
+--- a/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
++++ b/app-server/src/test/java/org/acme/shop/devsupport/PlaywrightConventionsTest.java
+@@ -47,7 +47,7 @@ class PlaywrightConventionsTest {
+ 	/** The Page table of the templates: its keys are the Page URLs. */
+ 	private static final Path PAGE_TABLE = ROOT.resolve("inbound-http-json-vm/src/main/java")
+ 		.resolve(PKG_ROOT.replace('.', '/') + "/cross/htmlrender/app/pages.ts");
+-	private static final Pattern PAGE_KEY = Pattern.compile("(?m)^\\s*\"(/[^\"]*)\"\\s*:\\s*\\{");
++	private static final Pattern PAGE_KEY = Pattern.compile("\\bpath:\\s*\"(/[^\"]*)\"");
+ 	private static final Pattern READY_URL = Pattern.compile("\\breadyURL\\s*=\\s*`\\$\\{baseURL\\}(/[^`]*)`");
+ 	private static final Pattern UPSTREAM_READY_URL =
+ 		Pattern.compile("\\bupstreamReadyURL\\s*=\\s*`\\$\\{upstreamURL\\}/uiroute/(\\w+)`");
+@@ -143,7 +143,7 @@ class PlaywrightConventionsTest {
+ 		String config = withoutComments(read(E2E.resolve("playwright.config.ts")));
+ 		assertTrue(Pattern.compile("(?m)^\\s*webServer\\s*:").matcher(config).find(),
+ 			"e2e-playwright/playwright.config.ts has no webServer; restore it, so npm test starts the app");
+-		int jar = config.indexOf("mode === \"jar\"");
++		int jar = 0; // PROTOTYPE tta#88: jar mode only
+ 		Matcher reuse = Pattern.compile("reuseExistingServer\\s*:\\s*([^,\\n}]+)").matcher(config);
+ 		assertTrue(jar >= 0 && reuse.find(jar) && reuse.group(1).strip().equals("false"),
+ 			"e2e-playwright/playwright.config.ts: the jar mode must not reuse a running server;"
+@@ -165,7 +165,7 @@ class PlaywrightConventionsTest {
+ 		List<String> urls = Pattern.compile("(?m)^\\s*url\\s*:\\s*([^,\\n}]+)")
+ 			.matcher(withoutComments(read(E2E.resolve("playwright.config.ts")))).results()
+ 			.map(match -> match.group(1).strip()).toList();
+-		if (urls.isEmpty() || !urls.stream().allMatch(u -> u.equals("readyURL") || u.equals("upstreamReadyURL"))) {
++		if (urls.isEmpty() || !urls.stream().allMatch(u -> u.equals("readyURL") || u.equals("renderReadyURL"))) {
+ 			problems.add("e2e-playwright/playwright.config.ts: a webServer url is neither readyURL nor upstreamReadyURL: " + urls);
+ 		}
+ 		assertTrue(problems.isEmpty(), "server addresses outside e2e-playwright/server.ts; import baseURL, readyURL"
+diff --git a/checks/checks.mjs b/checks/checks.mjs
+new file mode 100644
+index 0000000..5f7f6d1
+--- /dev/null
++++ b/checks/checks.mjs
+@@ -0,0 +1,133 @@
++// PROTOTYPE tta#88: the packaged Quarkus app with the real Render server up, hanging, dead, back, and broken.
++// ./mvnw package -DskipTests && node checks/checks.mjs      (ports 18190/18191, or BASE_PORT)
++import {spawn} from "node:child_process";
++import http from "node:http";
++import {existsSync, writeFileSync, mkdtempSync} from "node:fs";
++import {tmpdir} from "node:os";
++import {join} from "node:path";
++
++const root = new URL("..", import.meta.url).pathname;
++const Q = Number(process.env.BASE_PORT ?? 18190), R = Q + 1;
++const dir = mkdtempSync(join(tmpdir(), "hono-behind-"));
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const HTML = {Accept: "text/html"}, HTMX = {...HTML, "HX-Request": "true"}, DE = {"Accept-Language": "de"};
++// What the browser sends for an Action; with OpenAPI ui-hono's error-rules.ts asks for problem details too.
++const ACTION = {...HTMX, Accept: existsSync(join(root, "inbound-http-json-vm/src/main/openapi")) ? "text/html, application/problem+json" : "text/html"};
++let failures = 0;
++const check = (name, ok, seen = "") => { if (!ok) failures++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok && !process.env.V ? "" : "  " + seen}`); };
++
++async function call(path, headers = {}, init = {}) {
++	const start = performance.now();
++	const r = await fetch(`http://127.0.0.1:${Q}${path}`, {headers, redirect: "manual", ...init});
++	const body = await r.text();
++	return {status: r.status, type: r.headers.get("content-type") ?? "", vary: r.headers.get("vary") ?? "", cache: r.headers.get("cache-control") ?? "", location: r.headers.get("location"), body, ms: performance.now() - start};
++}
++const see = (r) => `${r.status} ${r.type} ${Math.round(r.ms)}ms ${r.body.slice(0, 160).replace(/\s+/g, " ")}`;
++const badForm = (h) => call("/reservations", {...h, "Content-Type": "application/x-www-form-urlencoded"}, {method: "POST", body: "name=&persons=0"});
++const isErrorPage = (r, status) => r.status === status && r.type.startsWith("text/html") && r.body.includes("cannot be shown");
++const isProblem = (r, status) => r.status === status && r.type.startsWith("application/problem+json") && JSON.parse(r.body).status === status;
++
++async function until(url) {
++	for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch {} await sleep(100); }
++	throw new Error(`${url} did not start`);
++}
++async function startRender() {
++	const p = spawn("node", [join(root, "ui-hono/dist/server.mjs")], {env: {...process.env, PORT: R}, stdio: "ignore"});
++	await until(`http://127.0.0.1:${R}/health`);
++	return p;
++}
++const ended = (p) => new Promise((r) => p.once("exit", r));
++
++const log = join(dir, "quarkus.log");
++// One event loop: anything that blocks it stops every other request.
++const quarkus = spawn("java", [`-Dquarkus.http.port=${Q}`, `-Drender-server.url=http://127.0.0.1:${R}`,
++	"-Dquarkus.vertx.event-loops-pool-size=1", "-Dquarkus.http.io-threads=1", "-Dquarkus.vertx.max-event-loop-execute-time=200ms",
++	"-jar", join(root, "app-server/target/quarkus-app/quarkus-run.jar")]);
++let out = ""; quarkus.stdout.on("data", (d) => (out += d)); quarkus.stderr.on("data", (d) => (out += d));
++let render = await startRender();
++let stub;
++try {
++	await until(`http://127.0.0.1:${Q}/q/health/ready`);
++
++	console.log("\n# 1 the same URL, HTML or JSON");
++	let r = await call("/tables", {Accept: "*/*"});
++	check("a page is JSON without text/html", r.status === 200 && r.type.startsWith("application/json") && JSON.parse(r.body).page === "Tables", see(r));
++	r = await call("/tables", {Accept: "text/html,application/xhtml+xml,*/*;q=0.8", ...DE});
++	check("a browser's page load gets the shell, German", r.status === 200 && r.body.includes('<html lang="de">'), see(r));
++	check("... private, Vary with HX-*", r.cache === "private" && ["Accept", "Cookie", "Accept-Language", "HX-Request", "HX-Request-Type"].every((v) => r.vary.split(", ").includes(v)), `${r.cache} | ${r.vary}`);
++	r = await call("/tables", {...HTML, ...DE, Cookie: "a=b; lang=en; session=secret"});
++	check("the lang cookie wins over Accept-Language", r.body.includes('<html lang="en">'), see(r));
++	r = await call("/tables", HTMX);
++	check("an htmx request gets the fragment", r.status === 200 && r.body.startsWith("<title>"), see(r));
++	r = await call("/tables", {...HTMX, "HX-Request-Type": "full"});
++	check("a boosted click gets the shell", r.body.startsWith("<!doctype"), see(r));
++	r = await call("/uiroute/OrderForm?id=1", HTMX);
++	check("a component is HTML", r.status === 200 && r.body.includes("<form"), see(r));
++	r = await call("/uiroute/OrderForm?id=999", HTMX);
++	check("a component's 404 stays, as problem details", isProblem(r, 404), see(r));
++	r = await call("/", HTML);
++	check("/ redirects to the default page", r.status === 302 && r.location === "/restaurant", see(r));
++	r = await badForm({...ACTION, ...DE});
++	check("a form's problem details get German texts", isProblem(r, 400) && JSON.parse(r.body).errors[0].text === "darf nicht leer sein", see(r));
++	r = await badForm({Accept: "*/*"});
++	check("... only for htmx", isProblem(r, 400) && !r.body.includes('"text"'), see(r));
++
++	console.log("\n# 1 nothing blocks: one event loop, the Render server hangs (SIGSTOP), 200 page loads");
++	const probe = async () => { const seen = []; for (let i = 0; i < 30; i++) { seen.push(await call("/uiroute/KitchenOrders", {Accept: "application/json"})); await sleep(50); } return seen; };
++	const worst = (seen) => Math.round(Math.max(...seen.map((p) => p.ms)));
++	const idle = worst(await probe());
++	render.kill("SIGSTOP");
++	const pages = Promise.all(Array.from({length: 200}, () => call("/tables", HTML)));
++	const probes = await probe();
++	// A blocked event loop would hold a probe for the Render server's timeout, 2 s.
++	check("JSON answers stay fast meanwhile", probes.every((p) => p.status === 200) && worst(probes) < 1000, `slowest ${worst(probes)}ms`);
++	console.log(`     slowest JSON answer: ${worst(probes)} ms, ${idle} ms before`);
++	const all = await pages;
++	check("every page load is a 503 after the timeout", all.every((p) => isErrorPage(p, 503) && p.ms < 3500), see(all.find((p) => !isErrorPage(p, 503) || p.ms >= 3500) ?? all[0]));
++	console.log(`     page loads: ${Math.round(Math.min(...all.map((p) => p.ms)))} to ${Math.round(Math.max(...all.map((p) => p.ms)))} ms`);
++
++	console.log("\n# 3 hanging");
++	r = await call("/tables", HTMX); check("htmx gets problem details, 503", isProblem(r, 503), see(r));
++	r = await badForm({...ACTION, ...DE}); check("a form gets the original, English detail", isProblem(r, 400) && !r.body.includes('"text"') && r.body.includes("must not be blank"), see(r));
++	console.log(`     the form's answer took ${Math.round(r.ms)} ms`);
++	render.kill("SIGCONT"); await sleep(300);
++	r = await call("/tables", HTML); check("it runs again: 200", r.status === 200, see(r));
++
++	console.log("\n# 3 stopped");
++	let gone = ended(render); render.kill("SIGKILL"); await gone;
++	r = await call("/tables", HTML); check("a page load gets the error page, 503, at once", isErrorPage(r, 503) && r.ms < 500, see(r));
++	r = await call("/tables", HTMX); check("htmx gets problem details, 503", isProblem(r, 503), see(r));
++	r = await badForm({...ACTION, ...DE}); check("a form gets the original at once", isProblem(r, 400) && !r.body.includes('"text"') && r.ms < 500, see(r));
++	r = await call("/tables/1/leave", ACTION, {method: "POST"}); check("a Business rule's 409 too", isProblem(r, 409), see(r));
++	r = await call("/tables", {Accept: "application/json"}); check("JSON still works", r.status === 200, see(r));
++	render = await startRender();
++	r = await call("/tables", HTML); check("restarted: 200 on the first request", r.status === 200, see(r));
++
++	console.log("\n# 4 a template error, and an answer that never ends (stub)");
++	const direct = await fetch(`http://127.0.0.1:${R}/render`, {method: "POST", body: JSON.stringify({fragment: true, envelope: {route: "TablesPage", vm: null}})});
++	check("the Render server answers a failing template with 500", direct.status === 500, String(direct.status));
++	gone = ended(render); render.kill("SIGKILL"); await gone; render = undefined;
++	let mode = "500";
++	stub = http.createServer((req, res) => { req.resume(); if (mode === "500") res.writeHead(500).end("x"); else { res.writeHead(200); res.write("<p>half"); } });
++	await new Promise((resolve) => stub.listen(R, resolve));
++	r = await call("/tables", HTML); check("a page load gets the error page, 500", isErrorPage(r, 500), see(r));
++	r = await call("/tables", HTMX); check("htmx gets problem details, 500", isProblem(r, 500), see(r));
++	mode = "half";
++	r = await call("/tables", HTML); check("half an answer is a 503, nothing of it is sent", isErrorPage(r, 503) && !r.body.includes("half"), see(r));
++	stub.closeAllConnections(); await new Promise((resolve) => stub.close(resolve)); stub = undefined;
++
++	console.log("\n# keep-alive: bursts around Node's idle timeout (5 s)");
++	render = await startRender();
++	const wrong = [];
++	for (const gap of [0, 4900, 5000, 5100, 5900, 6000, 6100]) {
++		await sleep(gap);
++		for (const p of await Promise.all(Array.from({length: 40}, () => call("/tables", HTML)))) if (p.status !== 200) wrong.push(`${gap}ms: ${p.status}`);
++	}
++	check("no 503 from a connection Node was closing", wrong.length === 0, wrong.slice(0, 5).join(", "));
++	check("Vert.x saw no blocked thread", !/blocked/i.test(out), (out.match(/.*blocked.*/i) ?? [""])[0]);
++} finally {
++	render?.kill("SIGKILL"); stub?.closeAllConnections(); stub?.close(); quarkus.kill();
++	writeFileSync(log, out);
++}
++console.log(`\n${failures === 0 ? "ALL OK" : failures + " FAILED"}; Quarkus log: ${log}`);
++process.exit(failures === 0 ? 0 : 1);
+diff --git a/checks/security.mjs b/checks/security.mjs
+new file mode 100644
+index 0000000..5f514bc
+--- /dev/null
++++ b/checks/security.mjs
+@@ -0,0 +1,32 @@
++// PROTOTYPE tta#88: a path rule (quarkus.http.auth.permission) on a Page URL holds although the filter forwards the request.
++// ./mvnw package -DskipTests -Psecurity-check && node checks/security.mjs
++import {spawn} from "node:child_process";
++import http from "node:http";
++const root = new URL("..", import.meta.url).pathname, Q = Number(process.env.BASE_PORT ?? 18290);
++const quarkus = spawn("java", [`-Dquarkus.http.port=${Q}`, "-Dquarkus.http.auth.permission.closed.paths=/kitchen,/uiroute/KitchenPage",
++	"-Dquarkus.http.auth.permission.closed.policy=deny", "-jar", `${root}app-server/target/quarkus-app/quarkus-run.jar`], {stdio: "ignore"});
++const get = (path, accept = "application/json") => new Promise((resolve, reject) => http.get({host: "127.0.0.1", port: Q, path, headers: {Accept: accept}}, (res) => {
++	let body = ""; res.on("data", (d) => (body += d)); res.on("end", () => resolve({status: res.statusCode, body}));
++}).on("error", reject));
++let failed = 0;
++try {
++	for (let i = 0; i < 100; i++) { try { if ((await get("/q/health/ready")).status === 200) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
++	const open = await get("/tables"); if (open.status !== 200) failed++;
++	console.log(`/tables (no rule): ${open.status}`);
++	const leak = (r) => r.status === 200 && r.body.includes("orders");
++	console.log("\nPage URL (forwarded)            an ordinary JAX-RS path");
++	for (const [page, plain] of [["/kitchen", "/uiroute/KitchenPage"], ["/kitchen/", "/uiroute/KitchenPage/"], ["/kitchen?a=b", "/uiroute/KitchenPage?a=b"], ["/kitchen;a=b", "/uiroute/KitchenPage;a=b"],
++		["/%6bitchen", "/uiroute/%4bitchenPage"], ["//kitchen", "//uiroute/KitchenPage"], ["/x/../kitchen", "/x/../uiroute/KitchenPage"], ["/Kitchen", "/uiroute/kitchenPage"]]) {
++		const a = await get(page), b = await get(plain);
++		if (leak(a)) failed++;
++		console.log(`${leak(a) ? "LEAK" : "ok  "} ${page.padEnd(16)} ${a.status}      ${leak(b) ? "LEAK" : "ok  "} ${plain} ${b.status}`);
++	}
++	console.log("\nthe internal path");
++	for (const path of ["/uipage/Kitchen", "/uipage;a=b/Kitchen", "/uipage/Kitchen;a=b", "//uipage/Kitchen", "/%75ipage/Kitchen", "/uipage%2FKitchen", "/x/../uipage/Kitchen"]) {
++		const r = await get(path); if (leak(r)) failed++;
++		console.log(`${leak(r) ? "LEAK" : "ok  "} ${path} ${r.status}`);
++	}
++	const html = await get("/kitchen", "text/html"); if (html.status !== 401 && html.status !== 403) failed++;
++	console.log(`\n/kitchen as text/html: ${html.status}`);
++} finally { quarkus.kill(); }
++console.log(failed ? `${failed} FAILED` : "ALL OK"); process.exit(failed ? 1 : 0);
+diff --git a/e2e-playwright/playwright.config.ts b/e2e-playwright/playwright.config.ts
+index c403488..bf52238 100644
+--- a/e2e-playwright/playwright.config.ts
++++ b/e2e-playwright/playwright.config.ts
+@@ -1,6 +1,6 @@
+ import path from "node:path";
+ import {defineConfig, devices} from "@playwright/test";
+-import {baseURL, mode, port, quarkusPort, readyURL, upstreamReadyURL, upstreamURL} from "./server";
++import {baseURL, mode, port, readyURL, renderPort, renderReadyURL, renderURL} from "./server";
+ 
+ // -D flags for the app under test, e.g. to switch off scheduled jobs that would change data mid-test. The restaurant
+ // decides a request after this delay (3 s by default): short, so the suite does not wait for it.
+@@ -8,42 +8,23 @@ const appFlags = "-Drestaurant.confirm-delay=1s";
+ 
+ const root = path.join(__dirname, "..");
+ 
+-// Quarkus first, then the Front server in front of it: Playwright starts them in this order, each once the one before
+-// answers its url, and stops both at the end.
+-const webServer =
+-	mode === "jar"
+-		? [
+-				{
+-					command:
+-						`./mvnw -B -q package -DskipTests && ` +
+-						`java -Dquarkus.http.port=${quarkusPort} ${appFlags} -jar app-server/target/quarkus-app/quarkus-run.jar`,
+-					url: upstreamReadyURL,
+-					reuseExistingServer: false,
+-				},
+-				{
+-					command: "node ui-hono/dist/server.mjs",
+-					env: {PORT: String(port), UPSTREAM: upstreamURL},
+-					url: readyURL,
+-					reuseExistingServer: false,
+-				},
+-			]
+-		: [
+-				{
+-					command:
+-						`./mvnw -B -q install -DskipTests && ` +
+-						`./mvnw -B quarkus:dev -pl app-server -Ddebug=false -Dquarkus.console.enabled=false ` +
+-						`-Dquarkus.analytics.disabled=true -Dquarkus.http.port=${quarkusPort} ${appFlags}`,
+-					url: upstreamReadyURL,
+-					reuseExistingServer: !process.env.CI,
+-				},
+-				{
+-					command: "npm run dev",
+-					cwd: path.join(root, "ui-hono"),
+-					env: {PORT: String(port), UPSTREAM: upstreamURL},
+-					url: readyURL,
+-					reuseExistingServer: !process.env.CI,
+-				},
+-			];
++// The Render server, then Quarkus in front of it. Build first (./mvnw package): both servers come out of it.
++if (mode !== "jar") throw new Error("PROTOTYPE tta#88: no dev loop yet, use E2E_SERVER=jar"); // mode === "jar"
++const webServer = [
++	{
++		command: "node ui-hono/dist/server.mjs",
++		env: {PORT: String(renderPort)},
++		url: renderReadyURL,
++		reuseExistingServer: false,
++	},
++	{
++		command:
++			`java -Dquarkus.http.port=${port} -Drender-server.url=${renderURL} ${appFlags} ` +
++			`-jar app-server/target/quarkus-app/quarkus-run.jar`,
++		url: readyURL,
++		reuseExistingServer: false,
++	},
++];
+ 
+ export default defineConfig({
+ 	testDir: "tests",
+diff --git a/e2e-playwright/server.ts b/e2e-playwright/server.ts
+index bf8c2e6..5072b16 100644
+--- a/e2e-playwright/server.ts
++++ b/e2e-playwright/server.ts
+@@ -25,19 +25,14 @@ function portFrom(name: string, usual: number): number {
+ 	return port;
+ }
+ 
+-// The browser talks to the Front server (ui-hono) only; Quarkus runs behind it.
+-export const JAR_PORT = 8089; // the Front server, node ui-hono/dist/server.mjs
+-export const QUARKUS_JAR_PORT = 8090; // the packaged app behind it
+-export const DEV_PORT = 3000; // the Front server, npm run dev in ui-hono
+-export const QUARKUS_DEV_PORT = 8080; // quarkus.http.port of the dev profile
+-export const port = portFrom("E2E_PORT", mode === "jar" ? JAR_PORT : DEV_PORT);
+-export const quarkusPort = portFrom("E2E_QUARKUS_PORT", mode === "jar" ? QUARKUS_JAR_PORT : QUARKUS_DEV_PORT);
++// Hono behind (PROTOTYPE tta#88): the browser talks to Quarkus, which calls the Render server (ui-hono).
++export const port = portFrom("E2E_PORT", 8089); // Quarkus
++export const renderPort = portFrom("E2E_RENDER_PORT", 8090); // node ui-hono/dist/server.mjs
+ 
+ export const baseURL = `http://localhost:${port}`;
+-// The Front server's upstream: Quarkus, on the loopback address the prod profile binds to.
+-export const upstreamURL = `http://127.0.0.1:${quarkusPort}`;
+-// Answers 2xx once Quarkus is up: the Front server is started after it.
++export const upstreamURL = baseURL;
+ export const upstreamReadyURL = `${upstreamURL}/uiroute/RestaurantPage`;
+-// A Page URL: answers 2xx once the Front server and Quarkus behind it are up. The webServer and the dev warm-up wait
+-// for it.
++export const renderURL = `http://127.0.0.1:${renderPort}`;
++export const renderReadyURL = `${renderURL}/health`;
++// A Page URL: answers 2xx once Quarkus is up.
+ export const readyURL = `${baseURL}/restaurant`;
+diff --git a/inbound-http-json-vm/pom.xml b/inbound-http-json-vm/pom.xml
+index 22449ae..52571eb 100644
+--- a/inbound-http-json-vm/pom.xml
++++ b/inbound-http-json-vm/pom.xml
+@@ -97,6 +97,9 @@
+           <generateApiDocumentation>false</generateApiDocumentation>
+           <!-- One entry per Envelope; the view models are nested in them -->
+           <schemaMappings>
++            RestaurantUiPage=org.acme.shop.feature.reservation.RestaurantUiPage,
++            TablesUiPage=org.acme.shop.feature.reservation.TablesUiPage,
++            KitchenUiPage=org.acme.shop.feature.order.KitchenUiPage,
+             RestaurantPageEnvelope=org.acme.shop.feature.reservation.RestaurantPageEnvelope,
+             ReservationFormEnvelope=org.acme.shop.feature.reservation.ReservationFormEnvelope,
+             PendingBookingsEnvelope=org.acme.shop.feature.reservation.PendingBookingsEnvelope,
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/app/pages.ts b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/app/pages.ts
+index 8bfd8f4..d0ceb76 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/app/pages.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/app/pages.ts
+@@ -1,25 +1,19 @@
+-import type {PageEntry, RedirectTarget} from "../infra/spec";
++import type {PageEntry, PageName, PathOfPage, RedirectTarget} from "../infra/spec";
+ 
+ /**
+- * The Page table: every Page URL the Front server (ui-hono) answers, with the page's title and the Component routes,
+- * with their queries, whose envelopes make up the page, in order. The title is a Message code, translated per request. A Page URL is a plain path, never `/uiroute/...`; it
+- * may share its path with an Action (`GET` page, `POST` Action).
+- *
+- * Typed against the spec (infra/spec.ts): a page naming an unknown route, a route without its required query or with
+- * an unknown query parameter, a title that is no Message code of en.json, and a Page URL an Action redirects to (an
+- * `HX-Redirect` enum) without its page each fail the type check. Two pages with the same path are a duplicate key,
+- * also a type error.
+- *
+- * The first entry is the default page: the Front server answers `/` with a redirect to it. The entries are also the
+- * Front server's menu, in this order.
++ * PROTOTYPE tta#88. The Page table: titles and the Menu's order. Names and paths are checked against the spec's page
++ * Envelopes; what a page is made of is its Receiver method's. The first page is the default page.
+  */
+ export const pages = {
+-	"/restaurant": {title: "reservation.restaurant.title", routes: [{name: "RestaurantPage"}]},
+-	"/tables": {title: "reservation.tables.title", routes: [{name: "TablesPage"}]},
+-	"/kitchen": {title: "order.kitchen.title", routes: [{name: "KitchenPage"}]},
+-} satisfies Record<string, PageEntry> & Record<RedirectTarget, PageEntry>;
++	Restaurant: {path: "/restaurant", title: "reservation.restaurant.title"},
++	Tables: {path: "/tables", title: "reservation.tables.title"},
++	Kitchen: {path: "/kitchen", title: "order.kitchen.title"},
++} satisfies {[N in PageName]: PageEntry & {path: PathOfPage<N>}};
+ 
+-export type PageUrl = keyof typeof pages;
++export type PageUrl = (typeof pages)[PageName]["path"];
++/** An HX-Redirect to a path that is no page fails here. */
++type Redirects = RedirectTarget extends PageUrl ? true : never;
++export const redirectsArePages: Redirects = true;
+ 
+ /** A link to a page: `<a href="${pageUrl("/restaurant")}">`. */
+ export const pageUrl = <P extends PageUrl>(path: P) => path;
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java
+new file mode 100644
+index 0000000..7f052f8
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/HtmlRenderFilter.java
+@@ -0,0 +1,150 @@
++package org.acme.shop.cross.htmlrender.infra;
++
++import io.github.svene.tta.http.ProblemResponse;
++import io.smallrye.mutiny.Uni;
++import jakarta.inject.Inject;
++import jakarta.inject.Singleton;
++import jakarta.ws.rs.container.ContainerRequestContext;
++import jakarta.ws.rs.container.ContainerResponseContext;
++import jakarta.ws.rs.core.Cookie;
++import jakarta.ws.rs.core.HttpHeaders;
++import jakarta.ws.rs.core.MediaType;
++import jakarta.ws.rs.core.Response;
++import org.jboss.logging.Logger;
++import org.jboss.resteasy.reactive.server.ServerRequestFilter;
++import org.jboss.resteasy.reactive.server.ServerResponseFilter;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.UncheckedIOException;
++import java.lang.annotation.Annotation;
++import java.nio.charset.StandardCharsets;
++import java.util.List;
++
++/**
++ * PROTOTYPE tta#88. Turns the Envelopes of Component routes and Page URLs into HTML for a caller that asks for {@code text/html};
++ * anybody else gets the JSON. The Receivers know nothing of it.
++ */
++@Singleton
++public class HtmlRenderFilter {
++
++    private static final Logger LOG = Logger.getLogger(HtmlRenderFilter.class);
++    private static final String MARK = HtmlRenderFilter.class.getName();
++    private static final MediaType HTML = MediaType.TEXT_HTML_TYPE.withCharset("UTF-8");
++    /** Not ProblemResponse.MEDIA_TYPE: javac copies the constant here, and ArchitectureTest forbids naming the type outside it. */
++    private static final MediaType PROBLEM = ProblemResponse.aboutBlank(Response.Status.NOT_FOUND).getMediaType();
++    private static final Annotation[] NONE = {};
++
++    private enum Mark {COMPONENT, PAGE}
++
++    @Inject
++    RenderServerClient renderServer;
++
++    private final byte[] errorPage = resource("htmlrender/error.html");
++    /** From app/pages.ts, written by ui-hono's build: the first is the default page. The paths themselves are Contract methods. */
++    private final List<String> pageUrls = new String(resource("htmlrender/page-urls.txt"), StandardCharsets.UTF_8).lines().toList();
++
++    @ServerRequestFilter(preMatching = true)
++    public Response mark(ContainerRequestContext request) {
++        if (!request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")) return null;
++        String path = request.getUriInfo().getRequestUri().getPath();
++        if (path.equals("/")) {
++            return Response.status(Response.Status.FOUND).header(HttpHeaders.LOCATION, pageUrls.getFirst()).build();
++        }
++        boolean page = pageUrls.contains(path);
++        if (!page && !path.startsWith("/uiroute/")) return null;
++        if (asksForHtml(request)) {
++            request.setProperty(MARK, page ? Mark.PAGE : Mark.COMPONENT);
++            request.getHeaders().putSingle(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON);
++        }
++        return null;
++    }
++
++    /** Runs for every answer, a mapped exception's too. Returning a Uni, it frees the thread while the Render server works. */
++    @ServerResponseFilter
++    public Uni<Void> render(ContainerRequestContext request, ContainerResponseContext response) {
++        Mark mark = (Mark) request.getProperty(MARK);
++        boolean htmx = "true".equals(request.getHeaderString("HX-Request"));
++        int status = response.getStatus();
++        if (mark == null) {
++            return htmx && isProblem(response) ? addText(request, response) : done();
++        }
++        vary(response, mark);
++        if (status == 200) return renderEnvelope(request, response, htmx);
++        if (status < 400 || status == 401 || status == 403) return done();
++        if (!htmx) {
++            answer(response, status, errorPage, HTML);
++            return done();
++        }
++        return isProblem(response) ? addText(request, response) : done();
++    }
++
++    private Uni<Void> renderEnvelope(ContainerRequestContext request, ContainerResponseContext response, boolean htmx) {
++        // htmx's full: the target is the whole body (a Menu click, a history restore), so it needs the document.
++        boolean fragment = htmx && !"full".equals(request.getHeaderString("HX-Request-Type"));
++        return renderServer.html(new RenderServerClient.RenderRequest(fragment, response.getEntity()), language(request))
++            .onItem().invoke(html -> {
++                answer(response, 200, html, HTML);
++                response.getHeaders().putSingle(HttpHeaders.CACHE_CONTROL, "private");
++            })
++            .onFailure().recoverWithItem(e -> {
++                Response.Status status = e instanceof RenderServerClient.Unavailable
++                    ? Response.Status.SERVICE_UNAVAILABLE : Response.Status.INTERNAL_SERVER_ERROR;
++                LOG.errorf("RENDER_FAILED status=%d path=%s cause=%s", status.getStatusCode(), request.getUriInfo().getPath(), e.getMessage());
++                if (htmx) {
++                    answer(response, status.getStatusCode(), ProblemResponse.aboutBlank(status).getEntity(), PROBLEM);
++                } else {
++                    answer(response, status.getStatusCode(), errorPage, HTML);
++                }
++                return null;
++            })
++            .replaceWithVoid();
++    }
++
++    /** Without the Render server the original goes out: the form then shows the English {@code detail}. */
++    private Uni<Void> addText(ContainerRequestContext request, ContainerResponseContext response) {
++        return renderServer.problemText(response.getEntity(), language(request))
++            .onItem().invoke(problem -> answer(response, response.getStatus(), problem, PROBLEM))
++            .onFailure().invoke(e -> LOG.warnf("PROBLEM_TEXT_MISSING cause=%s", e.getMessage()))
++            .onFailure().recoverWithNull()
++            .replaceWithVoid();
++    }
++
++    private static void answer(ContainerResponseContext response, int status, Object entity, MediaType type) {
++        response.setStatus(status);
++        response.setEntity(entity, NONE, type);
++        response.getHeaders().putSingle(HttpHeaders.CONTENT_TYPE, type);
++    }
++
++    private static void vary(ContainerResponseContext response, Mark mark) {
++        response.getHeaders().add(HttpHeaders.VARY, "Accept, Cookie, Accept-Language"
++            + (mark == Mark.PAGE ? ", HX-Request, HX-Request-Type" : ""));
++    }
++
++    private static RenderServerClient.Language language(ContainerRequestContext request) {
++        Cookie lang = request.getCookies().get("lang");
++        return new RenderServerClient.Language(lang == null ? null : lang.getValue(), request.getHeaderString(HttpHeaders.ACCEPT_LANGUAGE));
++    }
++
++    private static boolean isProblem(ContainerResponseContext response) {
++        return response.hasEntity() && response.getMediaType() != null && PROBLEM.isCompatible(response.getMediaType());
++    }
++
++    /** {@code text/html} by name: a wildcard is what curl, fetch() and a test send, and they get the JSON. */
++    private static boolean asksForHtml(ContainerRequestContext request) {
++        return request.getAcceptableMediaTypes().stream()
++            .anyMatch(type -> type.getType().equals("text") && type.getSubtype().equals("html"));
++    }
++
++    private static byte[] resource(String name) {
++        try (InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream(name)) {
++            return in.readAllBytes();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
++    private static Uni<Void> done() {
++        return Uni.createFrom().voidItem();
++    }
++}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java
+new file mode 100644
+index 0000000..f70542f
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/RenderServerClient.java
+@@ -0,0 +1,105 @@
++package org.acme.shop.cross.htmlrender.infra;
++
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import io.quarkus.runtime.annotations.RegisterForReflection;
++import io.smallrye.mutiny.Uni;
++import io.vertx.core.Vertx;
++import io.vertx.core.buffer.Buffer;
++import io.vertx.core.http.HttpClient;
++import io.vertx.core.http.HttpClientOptions;
++import io.vertx.core.http.HttpMethod;
++import io.vertx.core.http.RequestOptions;
++import jakarta.annotation.PreDestroy;
++import jakarta.inject.Inject;
++import jakarta.enterprise.context.ApplicationScoped;
++import org.eclipse.microprofile.config.inject.ConfigProperty;
++
++import java.time.Duration;
++
++/**
++ * PROTOTYPE tta#88. Calls the Render server (ui-hono). Never blocks: the answer arrives on an event loop. No retry, no circuit
++ * breaker. {@code @ApplicationScoped}, not {@code @Singleton}: Quarkus creates the filter during static initialisation, when there is
++ * no Vertx yet; the client proxy puts this bean off to the first call. It sends the User's language only (the raw {@code lang} cookie and Accept-Language), no other header.
++ */
++@ApplicationScoped
++public class RenderServerClient {
++
++    /** What decides the User's language; either may be null. */
++    @RegisterForReflection
++    record Language(String cookie, String accepted) {
++    }
++
++    /** The Envelope as the Receiver answered it: a page's ({@code page}, {@code parts}) or a component's ({@code route}, {@code vm}). */
++    @RegisterForReflection
++    record RenderRequest(boolean fragment, Object envelope) {
++    }
++
++    /** Not reachable, or no complete answer in time. */
++    static final class Unavailable extends RuntimeException {
++        Unavailable(Throwable cause) {
++            super(cause.toString(), cause);
++        }
++    }
++
++    /** It answered, but not with a 200: a template failed. */
++    static final class RenderFailed extends RuntimeException {
++        RenderFailed(int status) {
++            super("Render server answered " + status);
++        }
++    }
++
++    private final HttpClient http;
++    private final ObjectMapper mapper;
++    private final String url;
++    private final Duration timeout;
++
++    @Inject
++    RenderServerClient(Vertx vertx, ObjectMapper mapper,
++                       @ConfigProperty(name = "render-server.url", defaultValue = "http://127.0.0.1:3000") String url,
++                       @ConfigProperty(name = "render-server.timeout", defaultValue = "2s") Duration timeout) {
++        // Vert.x's default pool has 5 connections: a sixth concurrent render would wait for one of them.
++        this.http = vertx.createHttpClient(new HttpClientOptions().setMaxPoolSize(50));
++        this.mapper = mapper;
++        this.url = url;
++        this.timeout = timeout;
++    }
++
++    @PreDestroy
++    void close() {
++        http.close();
++    }
++
++    Uni<byte[]> html(RenderRequest request, Language language) {
++        return post("/render", request, language);
++    }
++
++    Uni<byte[]> problemText(Object problem, Language language) {
++        return post("/problem-text", problem, language);
++    }
++
++    private Uni<byte[]> post(String path, Object body, Language language) {
++        byte[] json;
++        try {
++            json = mapper.writeValueAsBytes(body);
++        } catch (JsonProcessingException e) {
++            return Uni.createFrom().failure(e);
++        }
++        RequestOptions options = new RequestOptions().setAbsoluteURI(url + path).setMethod(HttpMethod.POST)
++            .setTimeout(timeout.toMillis())
++            .putHeader("Content-Type", "application/json");
++        if (language.cookie() != null) options.putHeader("Cookie", "lang=" + language.cookie());
++        if (language.accepted() != null) options.putHeader("Accept-Language", language.accepted());
++        return Uni.createFrom().<byte[]>emitter(emitter -> http.request(options)
++                .compose(request -> request.send(Buffer.buffer(json)))
++                .compose(response -> response.body().map(answer -> {
++                    if (response.statusCode() != 200) throw new RenderFailed(response.statusCode());
++                    return answer.getBytes();
++                }))
++                .onSuccess(emitter::complete)
++                .onFailure(emitter::fail))
++            // The whole exchange, the wait for a pooled connection and the body included.
++            .ifNoItem().after(timeout).fail()
++            .onFailure(e -> !(e instanceof RenderFailed)).transform(Unavailable::new);
++    }
++}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec.ts b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec.ts
+index e0fb7dc..d3dd84f 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec.ts
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec.ts
+@@ -47,10 +47,9 @@ type Redir<O> = O extends { responses: infer R }
+   ? { [S in keyof R]: R[S] extends { headers: { "HX-Redirect"?: infer T } } ? Present<T> : never }[keyof R] : never;
+ export type RedirectTarget = Redir<Ops>;
+ 
+-/** One Component route of a page; its query is required when the route has a required parameter. */
+-export type PageRoute = { [R in UiRouteName]:
+-  [QueryOf<R>] extends [undefined] ? { name: R } :
+-  {} extends NonNullable<QueryOf<R>> ? { name: R; query?: NonNullable<QueryOf<R>> } :
+-  { name: R; query: NonNullable<QueryOf<R>> } }[UiRouteName];
++/** PROTOTYPE tta#88. The pages, from the `page` consts of the page Envelopes. */
++type PageOf<P extends keyof paths> = [Ok<Op<P, "get">>] extends [never] ? never : Ok<Op<P, "get">> extends { page: infer N extends string } ? N : never;
++export type PageName = { [P in keyof paths]: PageOf<P> }[keyof paths];
++export type PathOfPage<N extends PageName> = { [P in keyof paths]: [PageOf<P>] extends [never] ? never : PageOf<P> extends N ? P : never }[keyof paths];
+ /** One page; its title is a Message code of en.json, so a misspelt one fails the type check. */
+-export type PageEntry = { title: PlainCode; routes: PageRoute[] };
++export type PageEntry = { title: PlainCode; path: string };
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/KitchenUiPage.java b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/KitchenUiPage.java
+new file mode 100644
+index 0000000..0fd14cd
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/KitchenUiPage.java
+@@ -0,0 +1,14 @@
++package org.acme.shop.feature.order;
++
++import io.quarkus.runtime.annotations.RegisterForReflection;
++
++import java.util.List;
++
++/** PROTOTYPE tta#88. The page Envelope of Kitchen: the Envelopes of its Component routes, in order. */
++@RegisterForReflection
++public record KitchenUiPage(String page, List<Object> parts) {
++
++	public KitchenUiPage(KitchenPageEnvelope kitchenPageEnvelope) {
++		this("Kitchen", List.of(kitchenPageEnvelope));
++	}
++}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/OrderUiReceiver.java b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/OrderUiReceiver.java
+index 9b806d0..b56d228 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/OrderUiReceiver.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/order/OrderUiReceiver.java
+@@ -47,6 +47,11 @@ public class OrderUiReceiver implements OrderUiContract {
+ 		return Response.ok(new KitchenOrdersEnvelope(kitchen())).build();
+ 	}
+ 
++	@Override
++	public Response kitchenPageUrl() {
++		return Response.ok(new KitchenUiPage(new KitchenPageEnvelope(new KitchenPageVM(kitchen())))).build();
++	}
++
+ 	/** The number of an existing table; anything else is a 404. */
+ 	private int table(Integer number) {
+ 		if (number == null) {
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/ReservationUiReceiver.java b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/ReservationUiReceiver.java
+index 2a64dc8..31e9f03 100644
+--- a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/ReservationUiReceiver.java
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/ReservationUiReceiver.java
+@@ -24,7 +24,7 @@ public class ReservationUiReceiver implements ReservationUiContract {
+ 
+ 	@Override
+ 	public Response restaurantPage() {
+-		return Response.ok(new RestaurantPageEnvelope(restaurant())).build();
++		return Response.ok(new RestaurantPageEnvelope(restaurantVM())).build();
+ 	}
+ 
+ 	@Override
+@@ -52,10 +52,20 @@ public class ReservationUiReceiver implements ReservationUiContract {
+ 
+ 	@Override
+ 	public Response tablesPage() {
+-		return Response.ok(new TablesPageEnvelope(tables())).build();
++		return Response.ok(new TablesPageEnvelope(tablesVM())).build();
+ 	}
+ 
+-	private RestaurantPageVM restaurant() {
++	@Override
++	public Response restaurant() {
++		return Response.ok(new RestaurantUiPage(new RestaurantPageEnvelope(restaurantVM()))).build();
++	}
++
++	@Override
++	public Response tables() {
++		return Response.ok(new TablesUiPage(new TablesPageEnvelope(tablesVM()), new OccupiedTablesEnvelope(occupied()))).build();
++	}
++
++	private RestaurantPageVM restaurantVM() {
+ 		return new RestaurantPageVM(ReservationFormVM.EMPTY, pending(), occupied());
+ 	}
+ 
+@@ -73,7 +83,7 @@ public class ReservationUiReceiver implements ReservationUiContract {
+ 		return OccupiedTablesVM.of(reservationHandler.bookings(), tableHandler.tables());
+ 	}
+ 
+-	private TablesPageVM tables() {
++	private TablesPageVM tablesVM() {
+ 		return TablesPageVM.of(tableHandler.tables(), reservationHandler.bookings());
+ 	}
+ }
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/RestaurantUiPage.java b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/RestaurantUiPage.java
+new file mode 100644
+index 0000000..37b1cd6
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/RestaurantUiPage.java
+@@ -0,0 +1,14 @@
++package org.acme.shop.feature.reservation;
++
++import io.quarkus.runtime.annotations.RegisterForReflection;
++
++import java.util.List;
++
++/** PROTOTYPE tta#88. The page Envelope of Restaurant: the Envelopes of its Component routes, in order. */
++@RegisterForReflection
++public record RestaurantUiPage(String page, List<Object> parts) {
++
++	public RestaurantUiPage(RestaurantPageEnvelope restaurantPageEnvelope) {
++		this("Restaurant", List.of(restaurantPageEnvelope));
++	}
++}
+diff --git a/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/TablesUiPage.java b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/TablesUiPage.java
+new file mode 100644
+index 0000000..b74996d
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/java/org/acme/shop/feature/reservation/TablesUiPage.java
+@@ -0,0 +1,14 @@
++package org.acme.shop.feature.reservation;
++
++import io.quarkus.runtime.annotations.RegisterForReflection;
++
++import java.util.List;
++
++/** PROTOTYPE tta#88. The page Envelope of Tables: the Envelopes of its Component routes, in order. */
++@RegisterForReflection
++public record TablesUiPage(String page, List<Object> parts) {
++
++	public TablesUiPage(TablesPageEnvelope tablesPageEnvelope, OccupiedTablesEnvelope occupiedTablesEnvelope) {
++		this("Tables", List.of(tablesPageEnvelope, occupiedTablesEnvelope));
++	}
++}
+diff --git a/inbound-http-json-vm/src/main/openapi/inbound-http-json-vm.yaml b/inbound-http-json-vm/src/main/openapi/inbound-http-json-vm.yaml
+index c3314b8..23ac804 100644
+--- a/inbound-http-json-vm/src/main/openapi/inbound-http-json-vm.yaml
++++ b/inbound-http-json-vm/src/main/openapi/inbound-http-json-vm.yaml
+@@ -21,6 +21,39 @@ tags:
+   - name: OrderAction
+     description: The order slice's Actions.
+ paths:
++  /restaurant:
++    get:
++      tags: [ReservationUi]
++      operationId: restaurant
++      summary: The Restaurant page.
++      responses:
++        '200':
++          description: The page Envelope.
++          content:
++            application/json:
++              schema: {$ref: '#/components/schemas/RestaurantUiPage'}
++  /tables:
++    get:
++      tags: [ReservationUi]
++      operationId: tables
++      summary: The Tables page, two Component routes.
++      responses:
++        '200':
++          description: The page Envelope.
++          content:
++            application/json:
++              schema: {$ref: '#/components/schemas/TablesUiPage'}
++  /kitchen:
++    get:
++      tags: [OrderUi]
++      operationId: kitchenPageUrl
++      summary: The Kitchen page.
++      responses:
++        '200':
++          description: The page Envelope.
++          content:
++            application/json:
++              schema: {$ref: '#/components/schemas/KitchenUiPage'}
+   /uiroute/RestaurantPage:
+     get:
+       tags: [ReservationUi]
+@@ -287,6 +320,40 @@ components:
+         application/problem+json:
+           schema: {$ref: '#/components/schemas/TableNotOccupiedProblem'}
+   schemas:
++    RestaurantUiPage:
++      type: object
++      required: [page, parts]
++      properties:
++        page: {const: Restaurant}
++        parts:
++          type: array
++          prefixItems:
++            - $ref: '#/components/schemas/RestaurantPageEnvelope'
++          items: false
++          minItems: 1
++    TablesUiPage:
++      type: object
++      required: [page, parts]
++      properties:
++        page: {const: Tables}
++        parts:
++          type: array
++          prefixItems:
++            - $ref: '#/components/schemas/TablesPageEnvelope'
++            - $ref: '#/components/schemas/OccupiedTablesEnvelope'
++          items: false
++          minItems: 2
++    KitchenUiPage:
++      type: object
++      required: [page, parts]
++      properties:
++        page: {const: Kitchen}
++        parts:
++          type: array
++          prefixItems:
++            - $ref: '#/components/schemas/KitchenPageEnvelope'
++          items: false
++          minItems: 1
+     RestaurantPageEnvelope:
+       type: object
+       required: [route, vm]
+diff --git a/inbound-http-json-vm/src/main/resources/htmlrender/error.html b/inbound-http-json-vm/src/main/resources/htmlrender/error.html
+new file mode 100644
+index 0000000..d085dcc
+--- /dev/null
++++ b/inbound-http-json-vm/src/main/resources/htmlrender/error.html
+@@ -0,0 +1,5 @@
++<!doctype html>
++<html lang="en">
++<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Error</title></head>
++<body><h1>This page cannot be shown right now</h1><p>Please try again in a moment.</p><p><a href="">Reload</a></p></body>
++</html>
+diff --git a/inbound-http-json-vm/src/test/java/org/acme/shop/cross/contract/WireTypeStructureTest.java b/inbound-http-json-vm/src/test/java/org/acme/shop/cross/contract/WireTypeStructureTest.java
+index c53d329..e9cf4ae 100644
+--- a/inbound-http-json-vm/src/test/java/org/acme/shop/cross/contract/WireTypeStructureTest.java
++++ b/inbound-http-json-vm/src/test/java/org/acme/shop/cross/contract/WireTypeStructureTest.java
+@@ -58,7 +58,7 @@ class WireTypeStructureTest {
+     private static final List<Class<?>> SHARED_WIRE_TYPES = List.of(ProblemDetail.class, MessageCode.class);
+ 
+     /** Records of the feature and cross slices that are not Wire types, by their joined name. */
+-    private static final Set<String> NOT_WIRE_TYPES = Set.of();
++    private static final Set<String> NOT_WIRE_TYPES = Set.of("RenderServerClientLanguage", "RenderServerClientRenderRequest"); // PROTOTYPE tta#88
+ 
+     private static final String REF_PREFIX = "#/components/schemas/";
+ 
+@@ -182,6 +182,10 @@ class WireTypeStructureTest {
+                 .map(value -> "Map<String, " + box(value) + ">")
+                 .reduce((a, b) -> a + "|" + b).orElseThrow() + "|";
+         }
++        // PROTOTYPE tta#88: a page Envelope's parts, one schema per position; Java has no type for it
++        if (property.getPrefixItems() != null) {
++            return "|List<Object>|";
++        }
+         boolean typed = "typed".equals(property.getFormat());
+         String format = property.getFormat();
+         return switch (type(property)) {
+diff --git a/ui-hono/package.json b/ui-hono/package.json
+index ecff188..12df987 100644
+--- a/ui-hono/package.json
++++ b/ui-hono/package.json
+@@ -9,8 +9,7 @@
+     "typecheck": "tsc --noEmit",
+     "build": "tsx scripts/build.ts",
+     "test": "tsx --test test/*.test.ts",
+-    "start": "node dist/server.mjs",
+-    "dev": "tsx watch --clear-screen=false --include ../inbound-http-json-vm/src/main/java --include ../inbound-http-json-vm/src/main/messages src/dev.ts"
++    "start": "node dist/server.mjs"
+   },
+   "dependencies": {
+     "@hono/node-server": "2.1.11",
+diff --git a/ui-hono/scripts/build.ts b/ui-hono/scripts/build.ts
+index b976674..6075e59 100644
+--- a/ui-hono/scripts/build.ts
++++ b/ui-hono/scripts/build.ts
+@@ -1,7 +1,8 @@
+ import {createHash} from "node:crypto";
+-import {mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
++import {mkdirSync, renameSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+ import {join, relative} from "node:path";
+ import * as esbuild from "esbuild";
++import {pageList} from "../src/pages";
+ import {browserBundle, copyStatic, messageCatalogs, root} from "./bundles";
+ 
+ /*
+@@ -25,6 +26,15 @@ await esbuild.build(browserBundle(join(assetsDir, "js/front.js")));
+ let version = process.env.ASSET_VERSION || "dev";
+ if (version.endsWith("-SNAPSHOT")) version += "-" + hashOf(assetsDir);
+ 
++// Served by Quarkus, from app-server's jar: META-INF/resources/assets/<version>/.
++const web = join(dist, "web/META-INF/resources/assets");
++mkdirSync(web, {recursive: true});
++renameSync(assetsDir, join(web, version));
++
++// For Quarkus's filter: the Page URLs in the Menu's order, the default page first.
++mkdirSync(join(dist, "web/htmlrender"), {recursive: true});
++writeFileSync(join(dist, "web/htmlrender/page-urls.txt"), pageList.map((page) => page.path).join("\n"));
++
+ await esbuild.build({
+ 	entryPoints: [join(root, "src/main.ts")],
+ 	bundle: true,
+diff --git a/ui-hono/src/dev.ts b/ui-hono/src/dev.ts
+deleted file mode 100644
+index ec4463f..0000000
+--- a/ui-hono/src/dev.ts
++++ /dev/null
+@@ -1,52 +0,0 @@
+-import {fileURLToPath} from "node:url";
+-import * as esbuild from "esbuild";
+-import {serveFront, type DevReload} from "./server";
+-import {browserBundle, copyStatic, messageCatalogs} from "../scripts/bundles";
+-
+-/**
+- * The dev loop's Front server (npm run dev), next to `./mvnw quarkus:dev`. tsx watch restarts it on a change to
+- * ui-hono or to the templates or message files in inbound-http-json-vm; esbuild rebuilds the browser bundle on a change to browser/.
+- * Either way the open page reloads (the live reload, this profile only). Assets are revalidated on every load.
+- *
+- * A change to Java is picked up by quarkus:dev on the next request: reload the page by hand.
+- */
+-const port = Number(process.env.PORT ?? 3000);
+-const upstream = process.env.UPSTREAM ?? "http://127.0.0.1:8080";
+-const assetsDir = fileURLToPath(new URL("../dist/dev/assets", import.meta.url));
+-
+-let id = String(Date.now());
+-const listeners = new Set<() => void>();
+-const devReload: DevReload = {
+-	id: () => id,
+-	onChange: (listener) => {
+-		listeners.add(listener);
+-		return () => listeners.delete(listener);
+-	},
+-};
+-
+-const catalogs = messageCatalogs();
+-copyStatic(assetsDir);
+-const context = await esbuild.context({
+-	...browserBundle(`${assetsDir}/js/front.js`),
+-	minify: false,
+-	plugins: [{
+-		name: "dev-reload",
+-		setup: (build) => build.onEnd((result) => {
+-			if (result.errors.length > 0) return;
+-			id = String(Date.now());
+-			for (const listener of listeners) listener();
+-		}),
+-	}],
+-});
+-await context.watch();
+-
+-const server = serveFront({port, hostname: "127.0.0.1", upstream, version: "dev", assetsDir, immutable: false, catalogs, devReload});
+-console.log(`Front server (dev) on http://127.0.0.1:${port}, languages ${[...catalogs.keys()].join(", ")}, upstream ${upstream}`);
+-
+-for (const signal of ["SIGINT", "SIGTERM"] as const) {
+-	process.on(signal, async () => {
+-		await context.dispose();
+-		server.close();
+-		process.exit(0);
+-	});
+-}
+diff --git a/ui-hono/src/inbound.ts b/ui-hono/src/inbound.ts
+index b5231a9..39325c3 100644
+--- a/ui-hono/src/inbound.ts
++++ b/ui-hono/src/inbound.ts
+@@ -10,4 +10,4 @@ export {userLanguage, type UserLanguage} from "../../inbound-http-json-vm/src/ma
+ export type {PlainCode} from "../../inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/translator";
+ export {render} from "../../inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/render";
+ export {withText} from "../../inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/problem-text";
+-export type {PageEntry, PageRoute} from "../../inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec";
++export type {PageEntry} from "../../inbound-http-json-vm/src/main/java/org/acme/shop/cross/htmlrender/infra/spec";
+diff --git a/ui-hono/src/main.ts b/ui-hono/src/main.ts
+index 924adb1..03f3124 100644
+--- a/ui-hono/src/main.ts
++++ b/ui-hono/src/main.ts
+@@ -1,41 +1,21 @@
+ import {fileURLToPath} from "node:url";
+ import {readCatalogs} from "./catalogs";
+-import {serveFront} from "./server";
++import {serveRender} from "./server";
+ 
+ /** Set by the build (scripts/build.ts): the version in every asset URL. */
+ declare const __ASSET_VERSION__: string;
+ /** Set by the build: the languages with a Message catalog, dist/i18n/<tag>.json. */
+ declare const __I18N_TAGS__: string[];
+ 
+-/**
+- * The production entry, bundled into dist/server.mjs next to dist/assets/ and dist/i18n/. Listens on
+- * HOST:PORT (default 0.0.0.0:3000) and passes on to UPSTREAM (default http://127.0.0.1:8080, Quarkus in the same pod or on the same host).
+- * TRUSTED_PROXIES (default: none) names the proxies in front of it, e.g. an Ingress: FrontOptions.trustedProxies.
+- */
++/** The production entry, dist/server.mjs next to dist/i18n/. Listens on HOST:PORT (default 0.0.0.0:3000). */
+ const port = Number(process.env.PORT ?? 3000);
+ const hostname = process.env.HOST ?? "0.0.0.0";
+-const upstream = process.env.UPSTREAM ?? "http://127.0.0.1:8080";
+-const trustedProxies = process.env.TRUSTED_PROXIES;
+-
+ const catalogs = readCatalogs(fileURLToPath(new URL("./i18n", import.meta.url)), __I18N_TAGS__);
+ 
+-const server = serveFront({
+-	port,
+-	hostname,
+-	upstream,
+-	trustedProxies,
+-	version: __ASSET_VERSION__,
+-	assetsDir: fileURLToPath(new URL("./assets", import.meta.url)),
+-	immutable: true,
+-	catalogs,
+-});
+-console.log(`Front server on http://${hostname}:${port}, assets ${__ASSET_VERSION__}, languages ${__I18N_TAGS__.join(", ")}, upstream ${upstream}`);
++const server = serveRender({port, hostname, version: __ASSET_VERSION__, catalogs});
++console.log(`Render server on http://${hostname}:${port}, assets ${__ASSET_VERSION__}, languages ${__I18N_TAGS__.join(", ")}`);
+ 
+-/*
+- * As a container's first process, Node gets no default handling of SIGTERM: without this the pod's stop would wait for
+- * the kill at the end of its grace period. Requests under way are finished; an open /ui-events stream does not end by
+- * itself, so after 5 s the process ends anyway.
+- */
++// As a container's first process, Node gets no default handling of SIGTERM.
+ process.once("SIGTERM", () => {
+ 	server.close(() => process.exit(0));
+ 	setTimeout(() => process.exit(0), 5_000).unref();
+diff --git a/ui-hono/src/pages.ts b/ui-hono/src/pages.ts
+index 067bdc2..5ffb22e 100644
+--- a/ui-hono/src/pages.ts
++++ b/ui-hono/src/pages.ts
+@@ -1,19 +1,5 @@
+ import {pages, type PageEntry} from "./inbound";
+ 
+-/**
+- * One row of the Page table: a Page URL, its title (a Message code, translated per request), and the component routes
+- * whose envelopes make up the page.
+- */
+-export type Page = PageEntry & {path: string};
+-
+-/**
+- * The Page table of inbound-http-json-vm (app/pages.ts), typed there against the spec, as a list. No Page URL or route
+- * name is written in ui-hono.
+- */
+-export const pageList: readonly Page[] = Object.entries(pages).map(([path, page]) => ({path, ...page}));
+-
+-/**
+- * The default page: the first entry of the Page table, by rule. The Front server answers `/` with a redirect to it;
+- * the menu lists the pages in the table's order, so it is also the first menu entry.
+- */
+-export const defaultPage = pageList[0];
++export {pages, type PageEntry};
++/** The Page table of inbound-http-json-vm (app/pages.ts) in the Menu's order; the first is the default page. */
++export const pageList: readonly PageEntry[] = Object.values(pages);
+diff --git a/ui-hono/src/server.ts b/ui-hono/src/server.ts
+index 5e78a84..0b7cbce 100644
+--- a/ui-hono/src/server.ts
++++ b/ui-hono/src/server.ts
+@@ -1,324 +1,55 @@
+-import {BlockList, isIP} from "node:net";
+-import {Hono, type Context} from "hono";
++import {Hono} from "hono";
+ import {contextStorage} from "hono/context-storage";
+-import type {ContentfulStatusCode, StatusCode} from "hono/utils/http-status";
+ import {serve, type ServerType} from "@hono/node-server";
+-import {serveStatic} from "@hono/node-server/serve-static";
+-import {getConnInfo} from "@hono/node-server/conninfo";
+ import type {Catalogs} from "./catalogs";
+-import {render, routes, t, translate, useCatalogs, withText} from "./inbound";
++import {render, routes, translate, useCatalogs, withText} from "./inbound";
+ import {findLanguage, requestLanguage, type Env} from "./language";
+-import {defaultPage, pageList} from "./pages";
+-import {errorHtml, pageFragment, shell} from "./shell";
++import {pageList, pages} from "./pages";
++import {pageFragment, shell} from "./shell";
+ 
+-/**
+- * The dev profile's live reload: the id changes when the server restarts or the browser bundle is rebuilt. The Front
+- * server adds it to the passing `/ui-events` stream as the UI event `DevReload`, on connect and on each change.
+- */
+-export type DevReload = {
+-	id: () => string;
+-	onChange: (listener: () => void) => () => void;
+-};
+-
+-export type FrontOptions = {
+-	/** Quarkus, e.g. http://127.0.0.1:8080. Every request the Front server does not answer itself goes there verbatim. */
+-	upstream: string;
+-	/**
+-	 * The proxies in front of the Front server, such as an Ingress that ends TLS: addresses or CIDR ranges, separated by
+-	 * commas. Only from them are X-Forwarded-Proto and -For believed. Default: nobody.
+-	 */
+-	trustedProxies?: string;
+-	/** The asset version: assets are served under /assets/<version>/ only. */
++export type RenderOptions = {
++	/** The asset version: Quarkus serves the assets under /assets/<version>/. */
+ 	version: string;
+-	/** The directory with css/, js/ and the bundle (js/front.js). */
+-	assetsDir: string;
+-	/** true: assets are cached for a year (a new version is a new URL). false (dev): revalidated on every load. */
+-	immutable: boolean;
+-	/** Every text the Front server shows; their languages are the ones it offers. */
+ 	catalogs: Catalogs;
+-	devReload?: DevReload;
+ };
+ 
+-/** Request headers that describe one hop, not the request: never forwarded. */
+-const HOP_REQUEST_HEADERS = ["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection", "te", "forwarded"];
+-/** Answer headers fetch() has already acted on (it decodes the body and re-frames it): never copied. */
+-const HOP_ANSWER_HEADERS = ["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "set-cookie"];
+-/** An envelope is fetched afresh for the Front server: a 304 would leave nothing to render. */
+-const CONDITIONAL_HEADERS = ["if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range", "range"];
++type Envelope = {route: string; vm: unknown};
++/** What Quarkus sends: a page's Envelope or a component's, as its Receiver answered it. */
++type RenderRequest = {fragment: boolean; envelope: Envelope | {page: string; parts: Envelope[]}};
+ 
+ /**
+- * The Front server: one Hono app, five kinds of handler, in this order.
+- *
+- * 1. `GET /assets/<version>/*`: htmx, Bulma and the bundle, immutable.
+- * 2. `GET /uiroute/:name`: fetches the component's `{route, vm}` envelope from Quarkus and answers its HTML.
+- * 3. `GET <Page URL>` (one per row of the Page table): fetches the page's routes in parallel and answers the fragment
+- *    (an htmx request) or the full shell (anything else).
+- * 4. `GET /`: a 302 to the default page, the first entry of the Page table.
+- * 5. Everything else (Actions, SSE, /q/*): passed to Quarkus verbatim, method, body, status and headers. Problem details
+- *    (`application/problem+json`, the answer of an Action to invalid input or a Business rule) get one change: their
+- *    texts in the User's language, `text` next to each violation's code and next to the type (see problem-text.ts),
+- *    without the upstream's `Content-Length`. The browser's form-problems extension shows them; it has no Message catalog.
+- *
+- * Rendered answers are in the User's language, the one of the `lang` cookie or of Accept-Language, and name in `Vary`
+- * what they depend on. A page is `private` too: a cache shared by several users must not keep it.
+- *
+- * Quarkus decides what a user may see: a redirect, 401 or 403 from it is passed on unchanged, never rendered.
++ * PROTOTYPE tta#88. The Render server: Envelopes in, HTML out. It never calls Quarkus and gets no credentials; of the user's
++ * request it sees the `lang` cookie and Accept-Language. Any failure is a 500, and Quarkus answers the user.
+  */
+-export function createApp(options: FrontOptions): Hono<Env> {
++export function createApp(options: RenderOptions): Hono<Env> {
+ 	useCatalogs(options.catalogs, requestLanguage);
+ 	const app = new Hono<Env>();
+-	const upstream = options.upstream.replace(/\/$/, "");
+-	const trusted = trustedProxies(options.trustedProxies ?? "");
+-
+-	app.get("/assets/:version/*", async (c, next) => {
+-		if (c.req.param("version") !== options.version) return c.notFound();
+-		return serveStatic({
+-			root: options.assetsDir,
+-			rewriteRequestPath: (path) => path.slice(`/assets/${options.version}`.length),
+-			onFound: (_path, c) => {
+-				c.header("Cache-Control", options.immutable ? "public, max-age=31536000, immutable" : "no-cache");
+-			},
+-		})(c, next);
+-	}, (c) => c.notFound());
+-
++	app.get("/health", (c) => c.json({version: options.version}));
+ 	app.use(contextStorage(), findLanguage([...options.catalogs.keys()]));
+ 
+-	app.get("/uiroute/:name", async (c) => {
+-		c.header("Vary", "Cookie, Accept-Language");
+-		const result = await fetchHtml(c, upstream, trusted, [{name: c.req.param("name")}]);
+-		if (result instanceof Response) return result;
+-		if ("status" in result) return c.html(errorHtml(result.message), result.status as any);
+-		return c.html(result.join(""));
+-	});
+-
+-	for (const page of pageList) {
+-		app.get(page.path, async (c) => {
+-			c.header("Vary", "HX-Request, HX-Request-Type, Cookie, Accept-Language");
+-			c.header("Cache-Control", "private");
+-			const result = await fetchHtml(c, upstream, trusted, page.routes);
+-			if (result instanceof Response) return result;
+-			const failed = "status" in result;
+-			const fragment = failed ? errorHtml(result.message) : result.join("");
+-			const status = (failed ? result.status : 200) as any;
+-			if (isFragmentRequest(c)) return c.html(pageFragment(page, fragment), status);
+-			return c.html(shell({version: options.version, page, pages: pageList, fragment}), status);
+-		});
+-	}
+-
+-	if (defaultPage) app.get("/", (c) => c.redirect(defaultPage.path, 302));
+-
+-	const devReload = options.devReload;
+-	if (devReload) {
+-		// Dev only: the channel passes through, with DevReload events added (production passes it on unchanged).
+-		app.get("/ui-events", async (c) => {
+-			const response = await upstreamFetch(`${upstream}/ui-events`, {headers: forwardedHeaders(c, trusted), signal: c.req.raw.signal});
+-			if (!(response instanceof Response)) return c.html(errorHtml(response.message), response.status as any);
+-			if (!response.ok || !response.body) return passOn(c, response);
+-			return passOn(c, new Response(withDevReload(response.body, devReload), response));
+-		});
+-	}
+-
+-	app.all("*", async (c) => {
+-		const response = await upstreamFetch(`${upstream}${pathAndQuery(c)}`, {
+-			method: c.req.method,
+-			headers: forwardedHeaders(c, trusted),
+-			body: ["GET", "HEAD"].includes(c.req.method) ? undefined : c.req.raw.body,
+-		});
+-		if (!(response instanceof Response)) return c.html(errorHtml(response.message), response.status as any);
+-		return passOn(c, await withProblemText(response));
+-	});
+-
+-	return app;
+-}
+-
+-/**
+- * The upstream's event stream plus `event: DevReload` with the build id: first, and again on each rebuild. A message is
+- * never cut in two: one that is due while an upstream message is half through waits for its end (a blank line).
+- */
+-function withDevReload(upstream: ReadableStream<Uint8Array>, devReload: DevReload): ReadableStream<Uint8Array> {
+-	const encoder = new TextEncoder();
+-	const reader = upstream.getReader();
+-	let controller!: ReadableStreamDefaultController<Uint8Array>;
+-	let atMessageEnd = true;
+-	let due = false;
+-	let off = () => {};
+-	const send = () => {
+-		if (!atMessageEnd) {
+-			due = true;
+-			return;
+-		}
+-		due = false;
+-		try {
+-			controller.enqueue(encoder.encode(`event: DevReload\ndata: ${JSON.stringify({id: devReload.id()})}\n\n`));
+-		} catch {
+-			off(); // the stream is closed
+-		}
+-	};
+-	return new ReadableStream<Uint8Array>({
+-		start(c) {
+-			controller = c;
+-			off = devReload.onChange(send);
+-			send();
+-		},
+-		async pull(c) {
+-			const {done, value} = await reader.read();
+-			if (done) {
+-				off();
+-				c.close();
+-				return;
+-			}
+-			c.enqueue(value);
+-			atMessageEnd = value.length >= 2 && value[value.length - 1] === 10 && value[value.length - 2] === 10;
+-			if (atMessageEnd && due) send();
+-		},
+-		async cancel(reason) {
+-			off();
+-			await reader.cancel(reason);
+-		},
++	app.post("/render", async (c) => {
++		const {fragment, envelope} = await c.req.json<RenderRequest>();
++		const html = ("page" in envelope ? envelope.parts : [envelope]).map(({route, vm}) => {
++			if (!Object.hasOwn(routes, route)) throw new Error(`No template for route ${route}`);
++			return render(routes, route, vm);
++		}).join("");
++		if (!("page" in envelope)) return c.html(html);
++		const name = envelope.page;
++		if (!Object.hasOwn(pages, name)) throw new Error(`No page ${name}`);
++		const page = pages[name as keyof typeof pages];
++		return c.html(fragment ? pageFragment(page, html) : shell({version: options.version, page, pages: pageList, fragment: html}));
+ 	});
+-}
+ 
+-/** Starts the Front server on Node. */
+-export function serveFront(options: FrontOptions & {port: number; hostname?: string}): ServerType {
+-	const app = createApp(options);
+-	return serve({fetch: app.fetch, port: options.port, hostname: options.hostname});
+-}
++	app.post("/problem-text", async (c) =>
++		c.body(withText(await c.req.text(), translate), 200, {"Content-Type": "application/problem+json"}));
+ 
+-/**
+- * An htmx request that swaps part of the page gets the fragment. A full load, a reload, a new tab and htmx's history
+- * restore (`HX-Request-Type: full`) get the shell.
+- */
+-function isFragmentRequest(c: Context): boolean {
+-	return c.req.header("HX-Request") === "true" && c.req.header("HX-Request-Type") !== "full";
+-}
+-
+-/** A failure the Front server answers with its own HTML, under this status. The message is in the User's language. */
+-type Failure = {status: number; message: string};
+-
+-/**
+- * Fetches the envelopes of `pageRoutes` in parallel and renders each. Returns the HTML in order; Quarkus's own
+- * redirect, 401 or 403, to pass on unchanged; or a Failure for anything else (another status, an unreachable Quarkus,
+- * a render error).
+- */
+-async function fetchHtml(c: Context, upstream: string, trusted: BlockList, pageRoutes: readonly {name: string; query?: object}[]): Promise<string[] | Response | Failure> {
+-	const headers = forwardedHeaders(c, trusted);
+-	for (const name of CONDITIONAL_HEADERS) headers.delete(name);
+-	headers.set("Accept", "application/json");
+-	const responses = await Promise.all(pageRoutes.map((route) =>
+-		upstreamFetch(`${upstream}/uiroute/${encodeURIComponent(route.name)}${routeQuery(c, route.query)}`, {headers})));
+-
+-	const failed = responses.find((r) => r instanceof Response && r.status !== 200) ?? responses.find((r) => !(r instanceof Response));
+-	if (failed && !(failed instanceof Response)) return failed;
+-	if (failed instanceof Response) {
+-		if (isRedirect(failed.status) || failed.status === 401 || failed.status === 403) return passOn(c, failed);
+-		return {status: failed.status, message: t("common.error.answered", {status: failed.status})};
+-	}
+-	try {
+-		const out: string[] = [];
+-		for (const response of responses as Response[]) {
+-			const envelope = await response.json() as {route: string; vm: unknown};
+-			out.push(render(routes, envelope.route, envelope.vm));
+-		}
+-		return out;
+-	} catch (e) {
++	app.onError((e, c) => {
+ 		console.error("Rendering failed", e);
+-		return {status: 500, message: t("common.error.render")};
+-	}
+-}
+-
+-/** fetch() to Quarkus, redirects not followed; an unreachable Quarkus is a 502. */
+-async function upstreamFetch(url: string, init: RequestInit): Promise<Response | Failure> {
+-	try {
+-		return await fetch(url, {...init, redirect: "manual", duplex: "half"} as RequestInit);
+-	} catch (e) {
+-		console.error(`Upstream ${url} unreachable`, e);
+-		return {status: 502, message: t("common.error.unreachable")};
+-	}
+-}
+-
+-/**
+- * The request's headers, minus those that describe the hop and any X-Forwarded-*, plus fresh X-Forwarded-Host, -Proto
+- * and -For: Quarkus builds absolute URLs and logs from them (quarkus.http.proxy.*).
+- *
+- * - Host is always the Host header: some proxies pass on an X-Forwarded-Host the browser made up.
+- * - Proto is the one a trusted proxy sent, else this request's own.
+- * - For is one address only, since Quarkus takes the leftmost and a browser can put anything there: see clientAddress().
+- */
+-function forwardedHeaders(c: Context, trusted: BlockList): Headers {
+-	const received = c.req.raw.headers;
+-	const headers = new Headers(received);
+-	for (const name of HOP_REQUEST_HEADERS) headers.delete(name);
+-	for (const name of [...headers.keys()]) if (name.startsWith("x-forwarded-")) headers.delete(name);
+-	const url = new URL(c.req.url);
+-	const peer = getConnInfo(c).remote.address;
+-	const viaProxy = peer !== undefined && isTrusted(trusted, peer);
+-	headers.set("X-Forwarded-Host", c.req.header("host") ?? url.host);
+-	headers.set("X-Forwarded-Proto", (viaProxy && received.get("x-forwarded-proto")) || url.protocol.replace(":", ""));
+-	const address = viaProxy ? clientAddress(received.get("x-forwarded-for"), trusted) ?? peer : peer;
+-	if (address) headers.set("X-Forwarded-For", address);
+-	return headers;
+-}
+-
+-/**
+- * Each proxy appends the address it was called from to X-Forwarded-For, so the rightmost entry that is not a trusted
+- * proxy is the client. What stands left of it came from the client and may be forged.
+- */
+-function clientAddress(forwardedFor: string | null, trusted: BlockList): string | undefined {
+-	const entries = (forwardedFor ?? "").split(",").map((entry) => entry.trim());
+-	return entries.findLast((entry) => entry !== "" && !isTrusted(trusted, entry));
+-}
+-
+-/** An IPv4 range also matches the IPv4-mapped form, ::ffff:10.0.0.1, which Node reports when it listens on `::`. */
+-function isTrusted(trusted: BlockList, address: string): boolean {
+-	const family = isIP(address);
+-	return family !== 0 && trusted.check(address, family === 6 ? "ipv6" : "ipv4");
+-}
+-
+-/** Parses FrontOptions.trustedProxies. Throws on anything else than an address or a range, so a typo stops the start. */
+-function trustedProxies(setting: string): BlockList {
+-	const trusted = new BlockList();
+-	for (const entry of setting.split(",").map((e) => e.trim()).filter((e) => e !== "")) {
+-		const [, address = "", prefix] = /^([^/]+)(?:\/(\d{1,3}))?$/.exec(entry) ?? [];
+-		const bits = isIP(address) === 6 ? 128 : 32;
+-		if (!isIP(address) || Number(prefix ?? bits) > bits) {
+-			throw new Error(`Trusted proxies: "${entry}" is not an address or a CIDR range such as 10.0.0.0/8`);
+-		}
+-		trusted.addSubnet(address, Number(prefix ?? bits), bits === 128 ? "ipv6" : "ipv4");
+-	}
+-	return trusted;
+-}
+-
+-/** Problem details with their texts in the request's language; any other answer as it is, still streaming. */
+-async function withProblemText(response: Response): Promise<Response> {
+-	if (!(response.headers.get("content-type") ?? "").includes("application/problem+json")) return response;
+-	// passOn drops the upstream's Content-Length, which the longer body no longer matches.
+-	return new Response(withText(await response.text(), translate), response);
+-}
+-
+-/** Quarkus's answer, unchanged but for the hop headers. Each Set-Cookie stays a header of its own. */
+-function passOn(c: Context, response: Response): Response {
+-	response.headers.forEach((value, name) => {
+-		if (!HOP_ANSWER_HEADERS.includes(name)) c.header(name, value, {append: true});
++		return c.text("Rendering failed", 500);
+ 	});
+-	for (const cookie of response.headers.getSetCookie()) c.header("Set-Cookie", cookie, {append: true});
+-	return response.body
+-		? c.body(response.body, response.status as ContentfulStatusCode)
+-		: c.body(null, response.status as StatusCode);
+-}
+-
+-/** The browser's query, overridden by the page's fixed query for the route (typed against the spec in pages.ts). */
+-function routeQuery(c: Context, fixed: object | undefined): string {
+-	const query = new URLSearchParams(new URL(c.req.url).search);
+-	for (const [name, value] of Object.entries(fixed ?? {})) query.set(name, String(value));
+-	const s = query.toString();
+-	return s ? `?${s}` : "";
+-}
+-
+-function pathAndQuery(c: Context): string {
+-	const url = new URL(c.req.url);
+-	return url.pathname + url.search;
++	return app;
+ }
+ 
+-function isRedirect(status: number): boolean {
+-	return status >= 300 && status < 400 && status !== 304;
++export function serveRender(options: RenderOptions & {port: number; hostname?: string}): ServerType {
++	return serve({fetch: createApp(options).fetch, port: options.port, hostname: options.hostname});
+ }
+diff --git a/ui-hono/src/shell.ts b/ui-hono/src/shell.ts
+index 840c3f8..31bfac7 100644
+--- a/ui-hono/src/shell.ts
++++ b/ui-hono/src/shell.ts
+@@ -1,12 +1,12 @@
+ import {html, raw} from "hono/html";
+ import {languageName, offered, shownLanguage, t} from "./inbound";
+-import type {Page} from "./pages";
++import type {PageEntry} from "./pages";
+ 
+ export type ShellOptions = {
+ 	/** The asset version: every asset URL is /assets/<version>/..., cached for a year. */
+ 	version: string;
+-	page: Page | undefined;
+-	pages: readonly Page[];
++	page: PageEntry | undefined;
++	pages: readonly PageEntry[];
+ 	/** HTML the Front server rendered itself (render() of the page's routes, or an error); never View model data. */
+ 	fragment: string;
+ };
+@@ -83,12 +83,12 @@ function languageSwitcher() {
+  * The document title of a page. A fragment answer starts with a <title> element holding it: htmx takes it out of the
+  * fragment and sets document.title, so the title follows navigation and history.
+  */
+-export function pageTitle(page: Page | undefined): string {
++export function pageTitle(page: PageEntry | undefined): string {
+ 	return page ? `${t(page.title)} - ${t("app.name")}` : t("app.name");
+ }
+ 
+ /** A page's fragment answer: its <title>, then the fragment. */
+-export function pageFragment(page: Page, fragment: string): string {
++export function pageFragment(page: PageEntry, fragment: string): string {
+ 	return String(html`<title>${pageTitle(page)}</title>`) + fragment;
+ }
+ 
+diff --git a/ui-hono/test/server.test.ts b/ui-hono/test/server.test.ts
+index 4b9703c..f1f5185 100644
+--- a/ui-hono/test/server.test.ts
++++ b/ui-hono/test/server.test.ts
+@@ -1,518 +1,35 @@
+-import {after, before, describe, test} from "node:test";
++import {test} from "node:test";
+ import assert from "node:assert/strict";
+-import {createServer, type IncomingMessage, type Server, type ServerResponse} from "node:http";
+-import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from "node:fs";
+-import {tmpdir} from "node:os";
+-import {join} from "node:path";
+-import type {AddressInfo} from "node:net";
+-import type {ServerType} from "@hono/node-server";
+-import {serveFront} from "../src/server";
+-import {defaultPage, pageList} from "../src/pages";
++import {createApp} from "../src/server";
++import {pages} from "../src/pages";
+ import {catalogs} from "./catalogs";
+ 
+-/*
+- * The Front server against a stub upstream: real sockets on both sides, no Quarkus. The stub answers every envelope
+- * with a route the templates do not know, so render() writes its "route not found" HTML: the tests check what the
+- * Front server does, not what a template draws. A request header `x-stub-status` makes the stub answer that status.
+- */
++// PROTOTYPE tta#88: the Render server alone. What Quarkus makes of it is checked by checks/checks.mjs.
++const app = createApp({version: "v1", catalogs});
++const name = Object.keys(pages)[0]!;
++const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
++	app.request(path, {method: "POST", body: JSON.stringify(body), headers: {"Content-Type": "application/json", ...headers}});
+ 
+-/** A Business rule's problem: its type is a code of en.json, its violations have one code that is and one that isn't. */
+-const problemWithCodes = {
+-	type: "https://example.org/problems/table-not-occupied",
+-	title: "Table not occupied",
+-	status: 409,
+-	table: 3,
+-	errors: [
+-		{detail: "known", pointer: "#/name", code: "app.name", params: {}},
+-		{detail: "the server's English", pointer: "#/persons", code: "no.such.code", params: {}},
+-		{detail: "no code", pointer: "#"},
+-	],
+-};
+-
+-type Seen = {method: string; url: string; headers: IncomingMessage["headers"]; body: string};
+-
+-const seen: Seen[] = [];
+-const streams = new Set<ServerResponse>(); // the stub's open /ui-events streams
+-let upstream: Server;
+-let front: ServerType;
+-let base: string;
+-let assetsDir: string;
+-const page = pageList[0]!;
+-
+-function stub(req: IncomingMessage, res: ServerResponse): void {
+-	let body = "";
+-	req.on("data", (chunk) => (body += chunk));
+-	req.on("end", () => {
+-		seen.push({method: req.method!, url: req.url!, headers: req.headers, body});
+-		const status = Number(req.headers["x-stub-status"] ?? 0);
+-		const url = new URL(req.url!, "http://stub");
+-		if (status === 302 || status === 301) {
+-			res.writeHead(status, {Location: "/login?next=%2F"}).end();
+-		} else if (status) {
+-			res.writeHead(status, {"Content-Type": "text/plain", "X-Stub": "yes"}).end(`upstream ${status}`);
+-		} else if (url.pathname === "/broken-envelope" || req.headers["x-stub-broken"]) {
+-			res.writeHead(200, {"Content-Type": "application/json"}).end("{not json");
+-		} else if (url.pathname.startsWith("/uiroute/")) {
+-			const name = decodeURIComponent(url.pathname.slice("/uiroute/".length));
+-			res.writeHead(200, {"Content-Type": "application/json"})
+-				.end(JSON.stringify({route: `stub:${name}${url.search}`, vm: {}}));
+-		} else if (url.pathname === "/ui-events") {
+-			res.writeHead(200, {"Content-Type": "text/event-stream", "X-Accel-Buffering": "no"});
+-			res.write(": open\n\n");
+-			res.write(`event: OrderPlaced\ndata: {"id":"1"}\n\n`);
+-			res.on("close", () => streams.delete(res));
+-			streams.add(res);
+-		} else if (url.pathname === "/no-content") {
+-			res.writeHead(204, {"HX-Trigger": "changed"}).end();
+-		} else if (url.pathname === "/problem") {
+-			res.writeHead(400, {"Content-Type": "application/problem+json"}).end(`{"title":"Bad"}`);
+-		} else if (url.pathname === "/problem-with-codes") {
+-			res.writeHead(409, {"Content-Type": "application/problem+json", "X-Stub": "yes"}).end(JSON.stringify(problemWithCodes));
+-		} else {
+-			res.writeHead(201, [
+-				["Content-Type", "application/json"],
+-				["Location", "/things/1"],
+-				["Set-Cookie", "a=1; Path=/"],
+-				["Set-Cookie", "b=2; Path=/; HttpOnly"],
+-			]).end(JSON.stringify({echo: body}));
+-		}
+-	});
+-}
+-
+-before(async () => {
+-	upstream = createServer(stub);
+-	await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+-	assetsDir = mkdtempSync(join(tmpdir(), "ui-hono-test-"));
+-	mkdirSync(join(assetsDir, "js"));
+-	writeFileSync(join(assetsDir, "js/front.js"), "/* bundle */");
+-	front = serveFront({
+-		port: 0,
+-		hostname: "127.0.0.1",
+-		upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+-		version: "1.2.3",
+-		assetsDir,
+-		immutable: true,
+-		catalogs,
+-	});
+-	await new Promise<void>((resolve) => front.once("listening", resolve));
+-	base = `http://127.0.0.1:${(front.address() as AddressInfo).port}`;
++test("a full page has the shell, in the cookie's language", async () => {
++	const response = await post("/render", {fragment: false, envelope: {page: name, parts: []}}, {Cookie: "lang=de", "Accept-Language": "en"});
++	const html = await response.text();
++	assert.equal(response.status, 200);
++	assert.match(html, /<html lang="de">/);
++	assert.match(html, /\/assets\/v1\/js\/front\.js/);
+ });
+ 
+-after(async () => {
+-	for (const stream of streams) stream.end();
+-	await new Promise((resolve) => front.close(resolve));
+-	await new Promise((resolve) => upstream.close(resolve));
+-	rmSync(assetsDir, {recursive: true, force: true});
+-});
+-
+-function last(): Seen {
+-	return seen[seen.length - 1]!;
+-}
+-
+-describe("pass-through", () => {
+-	test("method, body, status and headers reach the other side unchanged", async () => {
+-		const res = await fetch(`${base}/things?x=1`, {
+-			method: "POST",
+-			headers: {"Content-Type": "application/x-www-form-urlencoded", "HX-Request": "true", Cookie: "s=1"},
+-			body: "name=Ann&persons=2",
+-			redirect: "manual",
+-		});
+-		assert.equal(res.status, 201);
+-		assert.equal(await res.text(), JSON.stringify({echo: "name=Ann&persons=2"}));
+-		assert.equal(res.headers.get("location"), "/things/1");
+-		assert.deepEqual(res.headers.getSetCookie(), ["a=1; Path=/", "b=2; Path=/; HttpOnly"]);
+-		assert.equal(last().method, "POST");
+-		assert.equal(last().url, "/things?x=1");
+-		assert.equal(last().headers["content-type"], "application/x-www-form-urlencoded");
+-		assert.equal(last().headers["hx-request"], "true");
+-		assert.equal(last().headers["cookie"], "s=1");
+-	});
+-
+-	test("X-Forwarded-* from the browser are dropped and fresh ones set", async () => {
+-		await fetch(`${base}/things`, {
+-			headers: {"X-Forwarded-For": "6.6.6.6", "X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https", Forwarded: "for=6.6.6.6"},
+-		});
+-		const headers = last().headers;
+-		assert.equal(headers["x-forwarded-for"], "127.0.0.1");
+-		assert.equal(headers["x-forwarded-host"], new URL(base).host);
+-		assert.equal(headers["x-forwarded-proto"], "http");
+-		assert.equal(headers["forwarded"], undefined);
+-	});
+-
+-	describe("behind a proxy", () => {
+-		/** The X-Forwarded-* the other side gets for a request with `headers`, sent from 127.0.0.1. */
+-		async function forwarded(trustedProxies: string | undefined, headers: Record<string, string>, hostname = "127.0.0.1") {
+-			const behind = serveFront({
+-				port: 0,
+-				hostname,
+-				upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+-				trustedProxies,
+-				version: "1.2.3",
+-				assetsDir,
+-				immutable: true,
+-				catalogs,
+-			});
+-			try {
+-				await new Promise<void>((resolve) => behind.once("listening", resolve));
+-				const host = `127.0.0.1:${(behind.address() as AddressInfo).port}`;
+-				await (await fetch(`http://${host}/things`, {headers})).text();
+-				const got = last().headers;
+-				assert.equal(got["x-forwarded-host"], host);
+-				assert.equal(got["forwarded"], undefined);
+-				assert.equal(got["x-forwarded-port"], undefined);
+-				return {proto: got["x-forwarded-proto"], for: got["x-forwarded-for"]};
+-			} finally {
+-				await new Promise((resolve) => behind.close(resolve));
+-			}
+-		}
+-		const CLIENT = "203.0.113.7";
+-		const SENT = {
+-			"X-Forwarded-For": CLIENT,
+-			"X-Forwarded-Proto": "https",
+-			"X-Forwarded-Host": "evil.example",
+-			"X-Forwarded-Port": "443",
+-			Forwarded: "for=6.6.6.6;host=evil.example",
+-		};
+-
+-		test("from a trusted proxy the scheme and the client are kept, X-Forwarded-Host is not", async () => {
+-			assert.deepEqual(await forwarded("127.0.0.1", SENT), {proto: "https", for: CLIENT});
+-			assert.deepEqual(await forwarded("10.0.0.0/8, 127.0.0.0/8", SENT), {proto: "https", for: CLIENT});
+-		});
+-
+-		test("from any other address everything is dropped", async () => {
+-			for (const others of [undefined, "", "10.0.0.0/8,::1"]) {
+-				assert.deepEqual(await forwarded(others, SENT), {proto: "http", for: "127.0.0.1"});
+-			}
+-		});
+-
+-		test("an address the client put in front of its own is dropped", async () => {
+-			assert.equal((await forwarded("127.0.0.1", {...SENT, "X-Forwarded-For": `6.6.6.6, ${CLIENT}`})).for, CLIENT);
+-		});
+-
+-		test("a chain of trusted proxies gives the client", async () => {
+-			const chain = {...SENT, "X-Forwarded-For": `6.6.6.6, ${CLIENT}, 10.0.0.9, ::ffff:10.0.0.8`};
+-			assert.equal((await forwarded("127.0.0.1,10.0.0.0/8", chain)).for, CLIENT);
+-		});
+-
+-		test("an IPv4-mapped socket address matches an IPv4 range", async () => {
+-			assert.deepEqual(await forwarded("127.0.0.0/8", SENT, "::"), {proto: "https", for: CLIENT});
+-		});
+-
+-		test("without the headers, or with trusted proxies only: the request's own scheme and the socket's address", async () => {
+-			assert.deepEqual(await forwarded("127.0.0.1", {}), {proto: "http", for: "127.0.0.1"});
+-			assert.equal((await forwarded("127.0.0.1,10.0.0.0/8", {"X-Forwarded-For": "10.0.0.9"})).for, "127.0.0.1");
+-		});
+-
+-		test("a setting that is not an address or a range stops the start", async () => {
+-			for (const wrong of ["ingress.local", "10.0.0.0/", "10.0.0.0/33", "10.0.0/8", "10.0.0.0/8/8", "::1/129"]) {
+-				await assert.rejects(forwarded(wrong, {}), /is not an address or a CIDR range/, wrong);
+-			}
+-		});
+-	});
+-
+-	test("a 204 stays without a body and without a content type; HX-Trigger is kept", async () => {
+-		const res = await fetch(`${base}/no-content`, {method: "DELETE"});
+-		assert.equal(res.status, 204);
+-		assert.equal(res.headers.get("content-type"), null);
+-		assert.equal(res.headers.get("hx-trigger"), "changed");
+-	});
+-
+-	test("problem details without codes pass unchanged", async () => {
+-		const res = await fetch(`${base}/problem`, {method: "POST", body: ""});
+-		assert.equal(res.status, 400);
+-		assert.equal(res.headers.get("content-type"), "application/problem+json");
+-		assert.equal(await res.text(), `{"title":"Bad"}`);
+-	});
+-
+-	test("problem details get `text` in the request's language, next to each code; nothing else changes", async () => {
+-		const res = await fetch(`${base}/problem-with-codes`, {method: "POST", body: "", headers: {"Accept-Language": "de"}});
+-		assert.equal(res.status, 409);
+-		assert.equal(res.headers.get("content-type"), "application/problem+json");
+-		assert.equal(res.headers.get("x-stub"), "yes");
+-		const body = await res.text();
+-		// Not the upstream's Content-Length, which would cut the longer body short.
+-		assert.ok([null, String(Buffer.byteLength(body))].includes(res.headers.get("content-length")));
+-		const [known, unknown, withoutCode] = problemWithCodes.errors;
+-		assert.deepEqual(JSON.parse(body), {
+-			...problemWithCodes,
+-			text: `de ${problemWithCodes.type}`,
+-			errors: [
+-				{...known, text: "de app.name"},
+-				// An unknown code: the server's English.
+-				{...unknown, text: "the server's English"},
+-				withoutCode,
+-			],
+-		});
+-	});
+-
+-	test("a redirect is passed on, not followed", async () => {
+-		const res = await fetch(`${base}/things`, {headers: {"x-stub-status": "302"}, redirect: "manual"});
+-		assert.equal(res.status, 302);
+-		assert.equal(res.headers.get("location"), "/login?next=%2F");
+-	});
++test("a fragment starts with the title", async () => {
++	assert.match(await (await post("/render", {fragment: true, envelope: {page: name, parts: []}})).text(), /^<title>en /);
+ });
+ 
+-describe("Page URL", () => {
+-	test("a full load gets the shell, with the page's routes rendered in it", async () => {
+-		const res = await fetch(`${base}${page.path}`);
+-		assert.equal(res.status, 200);
+-		assert.match(res.headers.get("vary") ?? "", /^HX-Request, HX-Request-Type, Cookie, Accept-Language$/);
+-		const body = await res.text();
+-		assert.match(body, /^<!doctype html>/);
+-		assert.match(body, /<main id="app">/);
+-		assert.match(body, /\/assets\/1\.2\.3\/js\/front\.js/);
+-		for (const route of page.routes) assert.ok(body.includes(`stub:${route.name}`), route.name);
+-		for (const p of pageList) assert.ok(body.includes(`href="${p.path}"`), p.path);
+-	});
+-
+-	test("the Menu is plain links, boosted from the nav", async () => {
+-		const body = await (await fetch(`${base}${page.path}`)).text();
+-		assert.match(body, /<nav [^>]*hx-boost:inherited="true"/);
+-		const nav = body.slice(body.indexOf("<nav"), body.indexOf("</nav>"));
+-		for (const p of pageList) assert.match(nav, new RegExp(`<a class="navbar-item" href="${p.path}">`));
+-		assert.doesNotMatch(nav, /hx-get|hx-push-url|hx-target/);
+-	});
+-
+-	test("a boosted click (HX-Boosted, HX-Request-Type: full, HX-Target: body) gets the shell", async () => {
+-		const res = await fetch(`${base}${page.path}`, {
+-			headers: {"HX-Request": "true", "HX-Boosted": "true", "HX-Request-Type": "full", "HX-Target": "body"},
+-		});
+-		assert.match(res.headers.get("vary") ?? "", /^HX-Request, HX-Request-Type, Cookie, Accept-Language$/);
+-		assert.match(await res.text(), /^<!doctype html>/);
+-	});
+-
+-	test("a history restore (HX-Request-Type: full, no HX-Request) gets the shell", async () => {
+-		const res = await fetch(`${base}${page.path}`, {headers: {"HX-Request-Type": "full", "HX-History-Restore-Request": "true"}});
+-		assert.match(await res.text(), /^<!doctype html>/);
+-	});
+-
+-	test("an htmx request gets the fragment, with the title first", async () => {
+-		const res = await fetch(`${base}${page.path}`, {headers: {"HX-Request": "true", "HX-Request-Type": "partial"}});
+-		const body = await res.text();
+-		assert.match(res.headers.get("vary") ?? "", /^HX-Request, HX-Request-Type, Cookie, Accept-Language$/);
+-		assert.match(body, /^<title>[^<]+<\/title>/);
+-		assert.doesNotMatch(body, /<!doctype html>/);
+-		for (const route of page.routes) assert.ok(body.includes(`stub:${route.name}`), route.name);
+-	});
+-
+-	test("htmx's history restore (HX-Request-Type: full) gets the shell", async () => {
+-		const res = await fetch(`${base}${page.path}`, {headers: {"HX-Request": "true", "HX-Request-Type": "full"}});
+-		assert.match(await res.text(), /^<!doctype html>/);
+-	});
+-
+-	test("the push channel survives a body swap: id and hx-preserve", async () => {
+-		const body = await (await fetch(`${base}${page.path}`)).text();
+-		assert.match(body, /<div id="[^"]+" hx-sse:connect="\/ui-events" hx-ui-events hx-preserve/);
+-	});
+-
+-	test("the envelopes are fetched as JSON, fresh, with the page's query", async () => {
+-		seen.length = 0;
+-		await fetch(`${base}${page.path}?q=a%20b`, {headers: {"If-None-Match": "\"x\"", Accept: "text/html"}});
+-		assert.equal(seen.length, page.routes.length);
+-		for (const s of seen) {
+-			assert.match(s.url, /^\/uiroute\/[^?]+\?q=a(\+|%20)b/);
+-			assert.equal(s.headers["accept"], "application/json");
+-			assert.equal(s.headers["if-none-match"], undefined);
+-		}
+-	});
+-
+-	for (const status of [401, 403]) {
+-		test(`a ${status} from Quarkus is passed on, not rendered`, async () => {
+-			for (const url of [`${base}${page.path}`, `${base}/uiroute/${page.routes[0]!.name}`]) {
+-				const res = await fetch(url, {headers: {"x-stub-status": String(status), "HX-Request": "true"}});
+-				assert.equal(res.status, status);
+-				assert.equal(res.headers.get("x-stub"), "yes");
+-				assert.equal(await res.text(), `upstream ${status}`);
+-			}
+-		});
+-	}
+-
+-	test("another failure becomes the Front server's HTML, with Quarkus's status", async () => {
+-		const res = await fetch(`${base}${page.path}`, {headers: {"x-stub-status": "404"}});
+-		assert.equal(res.status, 404);
+-		const body = await res.text();
+-		assert.match(body, /^<!doctype html>/);
+-		assert.match(body, /en common\.error\.answered 404/);
+-		assert.doesNotMatch(body, /upstream 404/);
+-	});
+-
+-	test("an envelope that cannot be rendered is a 500 with an error banner", async () => {
+-		const res = await fetch(`${base}${page.path}`, {headers: {"x-stub-broken": "1", "HX-Request": "true"}});
+-		assert.equal(res.status, 500);
+-		assert.match(await res.text(), /en common\.error\.render/);
+-	});
+-});
+-
+-describe("a Page URL and the Actions under its path", () => {
+-	/*
+-	 * A page is a GET of exactly its path; an Action under it (POST /tables/3/leave next to GET /tables) differs in
+-	 * method or in depth, so Hono's page route must not capture it: it goes to Quarkus verbatim.
+-	 */
+-	for (const p of pageList) {
+-		test(`${p.path}: a POST, a deeper path and a trailing slash go to Quarkus, not to the page`, async () => {
+-			for (const [method, path] of [["POST", p.path], ["POST", `${p.path}/3/leave`], ["POST", `${p.path}/3/orders`], ["GET", `${p.path}/3/leave`]] as const) {
+-				seen.length = 0;
+-				const res = await fetch(`${base}${path}`, {method, body: method === "POST" ? "item=Pasta&quantity=2" : undefined});
+-				assert.equal(res.status, 201, `${method} ${path}`);
+-				assert.equal(seen.length, 1, `${method} ${path}`);
+-				assert.equal(last().method, method);
+-				assert.equal(last().url, path);
+-				assert.match(res.headers.get("content-type") ?? "", /application\/json/);
+-			}
+-		});
+-	}
+-
+-	test("a GET of a page path is answered by the Front server, one envelope request per route", async () => {
+-		for (const p of pageList) {
+-			seen.length = 0;
+-			const res = await fetch(`${base}${p.path}`);
+-			assert.match(res.headers.get("content-type") ?? "", /text\/html/, p.path);
+-			assert.equal(seen.length, p.routes.length, p.path);
+-			for (const s of seen) assert.match(s.url, /^\/uiroute\//, p.path);
+-		}
+-	});
+-});
+-
+-describe("/uiroute/:name", () => {
+-	test("answers the rendered HTML of the envelope, with the request's query", async () => {
+-		const res = await fetch(`${base}/uiroute/${page.routes[0]!.name}?id=7`, {headers: {"HX-Request": "true"}});
+-		assert.equal(res.status, 200);
+-		assert.match(res.headers.get("content-type") ?? "", /text\/html/);
+-		assert.ok((await res.text()).includes(`stub:${page.routes[0]!.name}?id=7`));
+-		assert.equal(last().headers["accept"], "application/json");
+-	});
+-});
+-
+-describe("the User's language", () => {
+-	const get = (path: string, headers: Record<string, string>) => fetch(`${base}${path}`, {headers});
+-	const lang = async (headers: Record<string, string>) =>
+-		/<html lang="([^"]*)">/.exec(await (await get(page.path, headers)).text())?.[1];
+-
+-	test("is the cookie's, else the first of Accept-Language with a Message catalog, else English", async () => {
+-		assert.equal(await lang({"Accept-Language": "fr, en;q=0.5, de-CH;q=0.8"}), "de");
+-		assert.equal(await lang({"Accept-Language": "de", Cookie: "s=1; lang=en"}), "en");
+-		assert.equal(await lang({"Accept-Language": "de", Cookie: "lang=fr"}), "de");
+-		assert.equal(await lang({"Accept-Language": "fr"}), "en");
+-		assert.equal(await lang({"Accept-Language": "*"}), "en");
+-	});
+-
+-	test("is the language of the title, the menu, the app's name and the switcher", async () => {
+-		const body = await (await get(page.path, {"Accept-Language": "de"})).text();
+-		// A page's title is a Message code, translated per request.
+-		assert.ok(body.includes(`<title>de ${page.title} - de app.name</title>`), body);
+-		for (const p of pageList) assert.ok(body.includes(`href="${p.path}">de ${p.title}</a>`), p.path);
+-		assert.match(body, /<div id="app-name"[^>]*>de app\.name<\/div>/);
+-		assert.match(body, /<select aria-label="de app\.language"/);
+-		assert.match(body, /<option value="en" >English<\/option>/);
+-		assert.match(body, /<option value="de" selected>Deutsch<\/option>/);
+-		const fragment = await (await get(page.path, {"Accept-Language": "de", "HX-Request": "true"})).text();
+-		assert.ok(fragment.startsWith(`<title>de ${page.title} - de app.name</title>`), fragment);
+-	});
+-
+-	test("the shell carries the texts the browser bundle shows, escaped", async () => {
+-		for (const tag of ["en", "de"]) {
+-			const body = await (await get(page.path, {"Accept-Language": tag})).text();
+-			const banner = /<div id="error-banner"[^>]*>/.exec(body)?.[0] ?? "";
+-			for (const name of ["forbidden", "server", "request", "unexpected"]) {
+-				assert.ok(banner.includes(`data-${name}="${tag} common.error.${name} &quot;&amp;"`), `${tag} ${name}: ${banner}`);
+-			}
+-		}
+-	});
+-
+-	test("requests answered at the same time each get their own", async () => {
+-		const tags = Array.from({length: 20}, (_, i) => (i % 2 ? "de" : "en"));
+-		assert.deepEqual(await Promise.all(tags.map((tag) => lang({"Accept-Language": tag}))), tags);
+-	});
+-
+-	test("is the language of the Front server's own errors", async () => {
+-		const path = `/uiroute/${page.routes[0]!.name}`;
+-		assert.match(await (await get(path, {"Accept-Language": "de", "x-stub-status": "404"})).text(), /de common\.error\.answered 404/);
+-		assert.match(await (await get(path, {"Accept-Language": "de", "x-stub-broken": "1"})).text(), /de common\.error\.render/);
+-	});
+-
+-	test("the answers name what they depend on; a shared cache must not keep a page", async () => {
+-		const whole = await get(page.path, {});
+-		assert.equal(whole.headers.get("vary"), "HX-Request, HX-Request-Type, Cookie, Accept-Language");
+-		assert.equal(whole.headers.get("cache-control"), "private");
+-		const component = await get(`/uiroute/${page.routes[0]!.name}`, {});
+-		assert.equal(component.headers.get("vary"), "Cookie, Accept-Language");
+-	});
+-});
+-
+-describe("assets", () => {
+-	test("are served under the current version only, cached for a year", async () => {
+-		const res = await fetch(`${base}/assets/1.2.3/js/front.js`);
+-		assert.equal(res.status, 200);
+-		assert.equal(res.headers.get("cache-control"), "public, max-age=31536000, immutable");
+-		assert.equal(await res.text(), "/* bundle */");
+-		assert.equal((await fetch(`${base}/assets/1.2.2/js/front.js`)).status, 404);
+-		assert.equal((await fetch(`${base}/assets/1.2.3/js/missing.js`)).status, 404);
+-	});
+-});
+-
+-/** Reads the stream until `text` has arrived (or fails after 5 s). */
+-async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, text: string): Promise<string> {
+-	const decoder = new TextDecoder();
+-	let received = "";
+-	const deadline = Date.now() + 5000;
+-	while (!received.includes(text) && Date.now() < deadline) {
+-		const {done, value} = await reader.read();
+-		if (done) break;
+-		received += decoder.decode(value);
+-	}
+-	return received;
+-}
+-
+-describe("the push channel (/ui-events)", () => {
+-	test("production passes it on without a DevReload event", async () => {
+-		const res = await fetch(`${base}/ui-events`);
+-		assert.equal(res.headers.get("x-accel-buffering"), "no", "an nginx in front must not buffer the stream");
+-		const reader = res.body!.getReader();
+-		const received = await readUntil(reader, "event: OrderPlaced");
+-		await reader.cancel();
+-		assert.match(received, /event: OrderPlaced\ndata: \{"id":"1"\}/);
+-		assert.doesNotMatch(received, /DevReload/);
+-	});
+-
+-	test("dev adds DevReload with the build id on connect and on each change, and keeps the upstream's events", async () => {
+-		let id = "1";
+-		const listeners = new Set<() => void>();
+-		const dev = serveFront({
+-			port: 0,
+-			hostname: "127.0.0.1",
+-			upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+-			version: "dev",
+-			assetsDir,
+-			immutable: false,
+-			catalogs,
+-			devReload: {id: () => id, onChange: (l) => (listeners.add(l), () => listeners.delete(l))},
+-		});
+-		await new Promise<void>((resolve) => dev.once("listening", resolve));
+-		try {
+-			const res = await fetch(`http://127.0.0.1:${(dev.address() as AddressInfo).port}/ui-events`);
+-			assert.equal(res.headers.get("content-type"), "text/event-stream");
+-			const reader = res.body!.getReader();
+-			const first = await readUntil(reader, "event: OrderPlaced");
+-			assert.match(first, /: open\n\n/);
+-			assert.match(first, /event: DevReload\ndata: \{"id":"1"\}\n\n/);
+-			assert.match(first, /event: OrderPlaced\ndata: \{"id":"1"\}\n\n/);
+-
+-			id = "2";
+-			for (const listener of listeners) listener();
+-			assert.match(await readUntil(reader, `{"id":"2"}`), /event: DevReload\ndata: \{"id":"2"\}\n\n/);
+-
+-			await reader.cancel();
+-			await new Promise((resolve) => setTimeout(resolve, 100));
+-			assert.equal(listeners.size, 0, "the listener is gone with the page");
+-		} finally {
+-			await new Promise((resolve) => dev.close(resolve));
+-		}
+-	});
++test("an unknown route, page or broken body is a 500", async () => {
++	assert.equal((await post("/render", {fragment: true, envelope: {route: "nope", vm: {}}})).status, 500);
++	assert.equal((await post("/render", {fragment: true, envelope: {page: "nope", parts: []}})).status, 500);
++	assert.equal((await app.request("/render", {method: "POST", body: "{"})).status, 500);
+ });
+ 
+-test("/ redirects to the default page, the first entry of the Page table", async () => {
+-	const res = await fetch(`${base}/`, {redirect: "manual"});
+-	assert.equal(res.status, 302);
+-	assert.equal(defaultPage, pageList[0]);
+-	assert.equal(res.headers.get("location"), defaultPage!.path);
++test("problem details get their text", async () => {
++	const problem = {type: "about:x", title: "T", errors: [{detail: "d", pointer: "#/a", code: "app.name", params: {}}]};
++	const answer = await (await post("/problem-text", problem, {"Accept-Language": "de"})).json() as any;
++	assert.equal(answer.errors[0].text, "de app.name");
+ });
