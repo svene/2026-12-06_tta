@@ -206,6 +206,11 @@ The generated UIs in the user's language ([svene/2026-11-29_tta-scaffolder#81](h
 - The Front server does not set a new `Content-Length` on translated problem details, as two pages here said: the pass-through drops it, and Node sends the body chunked.
 - The time zone: accepted, and said at `formatDate` (#82).
 
+The test class order with OpenAPI ([svene/2026-11-29_tta-scaffolder#97](https://github.com/svene/2026-11-29_tta-scaffolder/pull/97), released in 1.15.0), done 2026-12-22: a project with Avro and OpenAPI failed `./mvnw verify`, since 1.13.0 at least. No state had both.
+
+- The OpenAPI layer's `junit-platform.properties` replaced Quarkus's class orderer to run `ContractCoverageTest` last. Avro's tests have test profiles, and Quarkus refuses a suite with test profiles and a replaced orderer. The setting is `quarkus.test.class-orderer` in `META-INF/microprofile-config.properties` now; [OpenAPI with Quarkus](docs/techniques/openapi/quarkus.md) and [Quarkus + Maven: Tests](docs/architecture/quarkus-maven.md#tests) follow.
+- Avro with OpenAPI is two states, `kafka+avro+openapi` and `kafka+avro+validation+openapi` (45 states in all). Avro was thought to change nothing OpenAPI touches.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
