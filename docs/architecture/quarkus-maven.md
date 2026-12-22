@@ -106,7 +106,7 @@ Run only what a change touches while working, and the full suite before committi
 | quick suite, without classes tagged `slow` | `mvn test -pl app-server -am -DexcludedGroups=slow` | ≈ 65 s |
 | full suite | `mvn test -pl app-server -am` | ≈ 1:35 |
 
-Tag a test class `slow` when it needs a Quarkus instance of its own (a test profile). `mvn -pl app-server quarkus:test` (continuous testing) reruns only the tests affected by each saved change.
+Tag a test class `slow` when it needs a Quarkus instance of its own (a test profile). Quarkus orders the test classes so that those of one profile run together; set a secondary order with `quarkus.test.class-orderer` in the test's config, never with `junit.jupiter.testclass.order.default` in `junit-platform.properties`, which replaces Quarkus's orderer and fails the run once there is a test profile. `mvn -pl app-server quarkus:test` (continuous testing) reruns only the tests affected by each saved change.
 
 ## Adding a Technology module
 
