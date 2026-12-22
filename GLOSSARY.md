@@ -106,6 +106,10 @@ _Avoid_: page endpoint, REST resource (for this kind)
 A response that pairs a View model with the name of the Component route it renders as, so the browser knows how to render the data from the data alone.
 _Avoid_: wrapper
 
+**Page envelope**:
+The Envelopes of all Component routes of one page, in order, together with the page's name: `{page, parts: [{route, vm}, …]}`. A Page URL answers it with Hono behind, to a caller that does not ask for HTML and to the Render server. See [Hono behind](docs/techniques/hono-behind/README.md).
+_Avoid_: page model, composite
+
 **Action**:
 A request from the UI that changes state, sent to its own URL rather than to a Component route. Its successful answer carries nothing to render, only what the UI should do next: fire a UI event or navigate.
 _Avoid_: command, form post (for the general case), mutation endpoint
@@ -134,16 +138,20 @@ _Avoid_: loading, spinner state (for this kind)
 A server process in front of the system's own server and the only origin the browser talks to. It renders the system's Envelopes into HTML and passes every other request through unchanged, except that it adds the translated text to the violations of Problem details; it holds no Receiver and makes no security decision. It is built and deployed with the system, as the same version. A name that joins two servers lists them in the order a request reaches them: `hono-quarkus` is Hono in front of Quarkus, `quarkus-hono` would be Hono behind it.
 _Avoid_: BFF, proxy, gateway (for this kind), Hono server
 
+**Render server**:
+A server process behind the system's own server that turns Envelopes and Page envelopes into HTML, and with i18n adds the translated text to Problem details. Only the system calls it. It never calls the system, gets no credentials and makes no security decision. It is built and deployed with the system, as the same version. See [ADR 0012](docs/adr/0012-hono-behind.md).
+_Avoid_: Front server (that one is in front), render service, template engine, Hono server
+
 **Page URL**:
 A URL the user navigates to, bookmarks and reloads, which answers a whole page: the path htmx pushes into the history. It names a page, not a Component route, and may share its path with an Action, which uses another method.
 _Avoid_: route (unqualified), page route
 
 **Page table**:
-The mapping from each Page URL to the page's title (a Message code where the UI is translated) and the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it; with browser rendering the shell reads it.
+The mapping from each Page URL to the page's title (a Message code where the UI is translated) and the Component routes, in order, whose Envelopes make up that page. The system declares it, as it declares the route names: in its own language, or with an OpenAPI spec of the view models in TypeScript typed against the spec. The Front server reads it; with browser rendering the shell reads it. With a Render server and an OpenAPI spec it holds only the titles and the Menu's order: the spec and the page's Receiver method say what the page is made of.
 _Avoid_: route table (that one maps route names to templates), sitemap
 
 **Default page**:
-The page an HTML UI shows for `/`: the first entry of the Page table, by rule. `/` redirects to its Page URL, with a Front server and with browser rendering alike.
+The page an HTML UI shows for `/`: the first entry of the Page table, by rule. `/` redirects to its Page URL, with a Front server, with a Render server and with browser rendering alike.
 _Avoid_: home page, start page
 
 **Menu**:
@@ -151,7 +159,7 @@ The navigation bar of an HTML UI, one entry per page, the Default page first, dr
 _Avoid_: nav, navigation bar (in prose)
 
 **Bundle version**:
-The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer to htmx, and an open page whose own differs reloads. A Front server has none of its own: it is deployed with the system.
+The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer to htmx, and an open page whose own differs reloads. A Front server or Render server has none of its own: it is deployed with the system.
 _Avoid_: app version, release (for this kind), build number
 
 ## Messaging

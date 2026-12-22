@@ -88,6 +88,16 @@ With a [Front server](../../../GLOSSARY.md#ui) ([Hono in front](../../techniques
 - **The spec owns the Page URLs that Java sends.** An Action that redirects declares `HX-Redirect` with an `enum` of Page URLs, and the table must have an entry for each (`satisfies Record<RedirectTarget, PageEntry>`). Java sends no other Page URL.
 - **Templates link to a page through `pageUrl(path)`**, typed against the table's keys, as they reach a route through `nameUrl`. `ui-hono` still holds no literal route name or Page URL: it imports the table and its types through `inbound.ts`, and turns the object into a list, `pageList`, of `Page = PageEntry & {path}`. The key written first is the [Default page](../../../GLOSSARY.md#ui) (`defaultPage = pageList[0]`).
 
+### With hono-behind
+
+With a [Render server](../../../GLOSSARY.md#ui) ([Hono behind](../../techniques/hono-behind/README.md)), Quarkus answers every Page URL, so the Page URLs are in the spec, as with htmx-hono. Their answer is the JSON [Page envelope](../../../GLOSSARY.md#ui), not the shell.
+
+- **Each Page URL is a path in the spec**, whose `GET` answers `200` with the page's own Page envelope schema: a `page` const, and `parts` as a `prefixItems` tuple of the Envelopes, in order. openapi-typescript makes a typed tuple of it, and the Contract test catches parts in the wrong order. In Java `parts` is a `List<Object>`; the record's constructor takes the typed Envelopes.
+- **The page's method is on its feature's Receiver.** It answers the parts of its own slice; a part of another slice loads itself from the template ([Page parts from several slices](../../techniques/hono-behind/README.md#page-parts-from-several-slices)).
+- **`pages.ts` holds only each page's path and title, in the Menu's order**, the Default page first. Names and paths are checked against the spec, and so is each `HX-Redirect` target.
+- **The Page URLs are also a Java constant** in `cross.htmlrender.app`, the Default page first: the request filter needs them before JAX-RS matches a path, and `/` redirects to the first. A structural test compares the list, both ways, with the spec's paths that answer a Page envelope; a second test compares its first entry with the first of `pages.ts`. Not tried: the prototype read a list generated from `pages.ts`, which is rejected for the reason given under [Page URLs](#page-urls).
+- **The spec documents the JSON only**, not the `text/html` answer of the same URLs.
+
 ### What goes away
 
 | Before (Java is the source of truth) | With OpenAPI |
@@ -280,6 +290,7 @@ The Technology's [steps](README.md#applying-it-to-a-new-feature) change in three
 - **Step 4, reads**: `<X>UiReceiver implements <X>UiContract`, one method per route.
 - **Step 6, generate**: `npm run generate` (or the build). The type check fails until the browser side is done.
 - **With hono-in-front, Page URLs**: add the page to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
+- **With hono-behind, Page URLs** ([With hono-behind](#with-hono-behind)): add the page's path and Page envelope to the spec, its method to the feature's Receiver, its path to the Java list, and its title to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
 - **With htmx-hono, Page URLs** ([Page URLs](#page-urls)): add the page's path to the spec, `GET` → `text/html`, and its method to the Receiver that serves the shell; add the page to `pages.ts`; an Action that redirects to it names it in its `HX-Redirect` enum.
 
 And the Technique's [steps](../../techniques/openapi/README.md#applying-it-to-a-new-feature) apply: an `example` for each Action's form, `schemaMappings` for each new Envelope, the structural test for each new record.
