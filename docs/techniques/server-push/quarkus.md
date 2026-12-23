@@ -161,11 +161,31 @@ An adapter that observes the CDI events and sends them on was rejected: it would
 | `tta-fanout` | the interface `Fanout` (send, receive, report a gap) and the in-process default for one replica | the UI's inbound module |
 | `tta-fanout-postgres` | the implementation with `LISTEN`/`NOTIFY`; its bean replaces the default | `app-server` only, with runtime scope |
 
-So the inbound module never depends on Postgres, not even transitively ([ADR 0002](../../adr/0002-module-per-technology.md)), and a project moves to several replicas by adding one dependency. They are to be [Shared libraries](../../../GLOSSARY.md#structure), not released yet ([svene/2026-12-18_tta-libs#9](https://github.com/svene/2026-12-18_tta-libs/issues/9)); until then a project copies them from the [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify), where they are local modules. Rejected: a sender in `outbound-postgres` and a listener in an `inbound-postgres`, linked by two CDI event types in core. That is two modules, and core would hold transport events.
+So the inbound module never depends on Postgres, not even transitively ([ADR 0002](../../adr/0002-module-per-technology.md)), and a project moves to several replicas by adding one dependency. Both are [Shared libraries](../../../GLOSSARY.md#structure) in [tta-libs](https://github.com/svene/2026-12-18_tta-libs) since 0.6.0, on Maven Central. Rejected: a sender in `outbound-postgres` and a listener in an `inbound-postgres`, linked by two CDI event types in core. That is two modules, and core would hold transport events.
 
 ### With Postgres `LISTEN`/`NOTIFY`
 
-`send` runs `select pg_notify(?, ?)` on a pooled connection. A virtual thread holds one more connection, outside the pool, for `LISTEN`:
+`app-server` adds the implementation; the inbound module already has `tta-fanout`:
+
+```xml
+<dependency>
+  <groupId>io.github.svene</groupId>
+  <artifactId>tta-fanout-postgres</artifactId>
+  <version>${tta-libs.version}</version>
+  <scope>runtime</scope>
+</dependency>
+```
+
+It uses the project's `quarkus-jdbc-postgresql` and its datasource. All its settings are optional:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `tta.fanout.postgres.datasource` | the default datasource | the name of the datasource; one that does not exist fails the start |
+| `tta.fanout.postgres.channel` | `tta_fanout` | the channel |
+| `tta.fanout.postgres.listen-url` | the datasource's URL | the JDBC URL to listen at, with the datasource's credentials |
+| `tta.fanout.postgres.probe-after` | `10s` | how long the listen connection may be silent before it is probed |
+
+What it does, simplified: `send` runs `select pg_notify(?, ?)` on a pooled connection. A virtual thread holds one more connection, outside the pool, for `LISTEN`:
 
 ```java
 while (!Thread.currentThread().isInterrupted()) {
@@ -188,8 +208,10 @@ while (!Thread.currentThread().isInterrupted()) {
 
 - **`NOTIFY` runs after the commit.** `@Transactional` is on the Services, so the state is committed when the Handler returns or fires its event, and `broadcast` comes later. If the replica dies in between, the signal is lost. That is accepted, because a signal is a hint and pending records poll. Where it is not acceptable, call `pg_notify` in the Service's transaction: Postgres delivers it only if and when that transaction commits.
 - **The probe finds a connection that died silently.** pgjdbc blocks in `getNotifications` with a timeout. After 10 s without a message, `isValid` asks the server for an answer and gives up after 5 s. pgjdbc is enough; the Vert.x client's `PgSubscriber` also reconnects, but brings a second driver.
-- **The listen connection goes to the primary directly.** `LISTEN` never works through PgBouncer's transaction pooling, and not on a hot standby. `NOTIFY` works through PgBouncer. So a project behind a pooler sets a separate URL for listening.
-- **A channel belongs to its database.** Applications that share a database need different channel names.
+- **The listen connection goes to the primary directly.** `LISTEN` never works through PgBouncer's transaction pooling, and not on a hot standby. `NOTIFY` works through PgBouncer. So a project behind PgBouncer sets `listen-url` to Postgres itself. Without it nothing fails and nothing is logged, but the messages never arrive.
+- **For a failover, the URL names all servers**: `jdbc:postgresql://a,b/shop?targetServerType=primary`. The listen connection then finds the new primary.
+- **`send` inside a transaction takes part in it**: the message goes out with the commit, but a refused one breaks the transaction. So `broadcast` runs after the commit.
+- **A channel belongs to its database.** Applications that share a database need different names in `tta.fanout.postgres.channel`.
 - **Limits.** The payload must be shorter than 8000 bytes; a name, an id and an audience path fit. All commits with a `NOTIFY` queue behind one lock of the whole Postgres cluster, a limit at high write rates (not measured). The queue, 8 GB by default, is not cleaned up while a listening session sits in a long transaction, and when it is full, transactions with a `NOTIFY` fail; the listen connection above holds no transaction.
 
 Two settings belong to it:
@@ -246,6 +268,6 @@ It does not build the fan-out and documents it as a limit. Its orders live in th
 
 - The prototypes on htmx 4.0.2 and Quarkus 3.40.2, listed in [Server push: Sources](README.md#sources); the route filter and the stream on [prototype/session-expiry](https://github.com/svene/2026-12-06_tta/tree/prototype/session-expiry/prototypes/session-expiry) @ bbd3053, the named event with its id on [prototype/sse-event-id](https://github.com/svene/2026-12-06_tta/tree/prototype/sse-event-id/prototypes/sse-event-id) @ 7c22e78.
 - The Scaffolder's `UiEventsSSE` and `OrderEventReceiver` (golden project kafka + htmx-hono, main at 5b1f506), and the channel as generated with every UI, main at 0f1f0ab ([#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35) to [#38](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38)).
-- The fan-out across replicas: [prototype/listen-notify](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify) ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/listen-notify/prototypes/listen-notify/FINDINGS.md)), with the decisions on [#101](https://github.com/svene/2026-12-06_tta/issues/101#issuecomment-7993704271).
+- The fan-out across replicas: [prototype/listen-notify](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify) ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/listen-notify/prototypes/listen-notify/FINDINGS.md)), with the decisions on [#101](https://github.com/svene/2026-12-06_tta/issues/101#issuecomment-7993704271); the libraries, with tests for PgBouncer, a failover and a silent connection: [tta-libs 0.6.0](https://github.com/svene/2026-12-18_tta-libs/tree/v0.6.0).
 - PostgreSQL: [NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html), [LISTEN](https://www.postgresql.org/docs/current/sql-listen.html), [Hot standby](https://www.postgresql.org/docs/current/hot-standby.html), and [async.c](https://github.com/postgres/postgres/blob/master/src/backend/commands/async.c) for the lock; [PgBouncer: features](https://www.pgbouncer.org/features.html); [pgjdbc: notifications](https://jdbc.postgresql.org/documentation/server-prepare/); [Vert.x `PgSubscriber`](https://vertx.io/docs/vertx-pg-client/java/). Read 2026-12-23.
 - Quarkus guides: Datasource ("Datasource health check"), Reactive Routes (`@Route`, `@RouteFilter`), Security form authentication (`quarkus.http.auth.form.timeout`, `new-cookie-interval`), Kafka ("Using unique consumer groups").

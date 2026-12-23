@@ -232,7 +232,7 @@ The [rule](server-push/README.md#delivery-sse) takes Kafka where the project run
 | Load | commits with `NOTIFY` queue behind one lock, on the main database | scales further, away from the database |
 | Infrastructure | none, if Postgres is there | a broker and a topic with short retention |
 | Left behind | nothing | a consumer group per restart, until it expires |
-| Own code | listener and reconnect loop, about 100 lines | mostly configuration |
+| Own code | none, `tta-fanout-postgres` has the listener and the reconnect loop ([with Quarkus](server-push/quarkus.md#with-postgres-listennotify)) | mostly configuration |
 
 The Postgres column is tried with two and three replicas ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/listen-notify/prototypes/listen-notify/FINDINGS.md)): an order placed on one replica showed on a page of another after about 25 ms, and no order or final state was lost while a replica was killed, stopped and started under about 100 orders a second. Its lock was not measured at higher rates. The Kafka column is from the documentation, not tried: [consumer configuration](https://kafka.apache.org/documentation/#consumerconfigs_auto.offset.reset) and [`offsets.retention.minutes`](https://kafka.apache.org/documentation/#brokerconfigs_offsets.retention.minutes).
 
