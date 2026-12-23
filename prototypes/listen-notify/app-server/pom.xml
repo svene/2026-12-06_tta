@@ -82,7 +82,7 @@
       <activation><property><name>!single-replica</name></property></activation>
       <dependencies>
         <dependency>
-          <groupId>${project.groupId}</groupId>
+          <groupId>io.github.svene</groupId>
           <artifactId>tta-fanout-postgres</artifactId>
           <scope>runtime</scope>
         </dependency>

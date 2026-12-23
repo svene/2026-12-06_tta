@@ -4,6 +4,8 @@ Throwaway. The first commit is a project as Scaffolder 1.16.1 generates it (htmx
 
 ## What to read
 
+The two fan-out modules were local here. Since 0.6.0 they are Shared libraries in [tta-libs](https://github.com/svene/2026-12-18_tta-libs#fan-out-across-replicas-tta-fanout-tta-fanout-postgres), and this project uses those; the findings below were made with the local ones, which are in this branch's history.
+
 - `tta-fanout`: `Fanout` (send, receive, report a gap) and `LocalFanout`, the in-process default (`@DefaultBean`).
 - `tta-fanout-postgres`: `PostgresFanout`, about 100 lines of code: `pg_notify` on a pooled connection, `LISTEN` on one connection of its own on a virtual thread. Only `app-server` depends on it, with runtime scope.
 - `inbound-http-json-vm`: `UiEventsSSE.broadcast` hands the message to the fan-out. Handlers, EventReceivers, Actions and templates did not change for it.

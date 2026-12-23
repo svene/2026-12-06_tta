@@ -47,7 +47,7 @@
       <artifactId>quarkus-rest-jackson</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.acme</groupId>
+      <groupId>io.github.svene</groupId>
       <artifactId>tta-fanout</artifactId>
     </dependency>
     <!-- Dev reload only (cross.devreload, @IfBuildProfile("dev")) -->
