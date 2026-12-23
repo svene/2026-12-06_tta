@@ -17,7 +17,7 @@ The core and the outbound modules are the same in all of them. What changes is t
 |---|---|---|---|
 | [htmx + Hono](htmx-hono/README.md) | in the browser, by Hono templates in the bundle | [Envelopes](../../GLOSSARY.md#ui) (JSON) | a Technique |
 | [Hono in front](hono-in-front/README.md) | on a [Front server](../../GLOSSARY.md#ui), a Hono process in front of the system | Envelopes (JSON), to the Front server | a Technique |
-| [Hono behind](hono-behind/README.md) | on a [Render server](../../GLOSSARY.md#ui), a Hono process the system's server calls over HTTP | HTML, rendered for it by the Render server; Envelopes (JSON) to a caller that does not ask for HTML | a Technique, prototyped |
+| [Hono behind](hono-behind/README.md) | on a [Render server](../../GLOSSARY.md#ui), a Hono process the system's server calls over HTTP | HTML, rendered for it by the Render server; Envelopes (JSON) to a caller that does not ask for HTML | a Technique |
 | [Jablona](jablona/README.md) | in the system's server, by templates written in Java | HTML; Envelopes (JSON) to a caller that does not ask for HTML | a Technique, prototyped |
 | A Java template engine (Qute, JTE) | in the system's server | HTML | not yet |
 | Hono inside the JVM | in the system's server, through GraalVM polyglot | HTML | not yet |
@@ -128,7 +128,7 @@ Accept Node in production, a second hop per request, a pass-through that must st
 
 Choose it when the UI should be server-rendered with TypeScript templates, as with Hono in front, but no request should go through a proxy: the system stays the only origin, with its standard configuration behind an Ingress, and keeps control of its pages. A whole page can be tested as JSON, without a browser.
 
-Accept Node in production, an HTTP round trip inside every render, more code on the Java side (filters, page assembly, client, error pages), and URLs that answer HTML or JSON depending on `Accept`. With OpenAPI, a new page needs a path in the spec and a Receiver method, and a part from another feature slice loads with a second request ([ADR 0012](../adr/0012-hono-behind.md)). The Scaffolder does not generate it; a prototype was tried on Kubernetes (k3d).
+Accept Node in production, an HTTP round trip inside every render, more code on the Java side (filters, page assembly, client, error pages), and URLs that answer HTML or JSON depending on `Accept`. With OpenAPI, a new page needs a path in the spec and a Receiver method, and a part from another feature slice loads with a second request ([ADR 0012](../adr/0012-hono-behind.md)). It was tried on Kubernetes behind Traefik only (k3d), with one replica.
 
 ### Jablona
 

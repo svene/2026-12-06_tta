@@ -1,6 +1,6 @@
 # Hono behind with Quarkus
 
-How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22, both runs ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)); the Scaffolder does not generate this Technique.
+How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22, both runs ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)). The Scaffolder generates this Technique since 1.16.0 (`--hono-behind`); where its projects differ from the prototype, the text says so.
 
 ## Where things are
 
@@ -66,7 +66,7 @@ Against a project with Hono in front:
 - **`RenderServerDevReload`** (`@IfBuildProfile("dev")`) polls `/health` every 500 ms and broadcasts `DevReload` on `UiEventsSSE` when the id changes and on every opening of the [Push channel](../../../GLOSSARY.md#ui). While the Render server restarts it keeps the id.
 - **It also serves `/assets/dev/`** from `ui-hono/dist/dev/assets` on the disk, with `Cache-Control: no-cache`. As a resource directory of `app-server` this fails: `quarkus:dev` serves its copy in `target/classes`, which was 0.8 to 1.6 s behind, so the page reloaded with the old bundle.
 
-A change to a template, a message file or the browser bundle showed in the open page after 450 to 650 ms. A changed Java class of `inbound-http-json-vm` reloads the page too, because `tsx` watches that directory, and the reload makes Quarkus restart; a class of another module was not tried. A View model change needs Maven for the TypeScript types.
+A change to a template, a message file or the browser bundle showed in the open page after 450 to 650 ms. A changed Java class of `inbound-http-json-vm` reloads the page too, because `tsx` watches that directory, and the reload makes Quarkus restart; after a change to a class of another module (`core`, `app-server`) the page stays and shows the change once reloaded by hand (tried in a generated project). A View model change needs Maven for the TypeScript types.
 
 ## Kubernetes
 
@@ -86,7 +86,9 @@ One pod, `app-server` on the Service's port and `ui-hono` in no Service. Both ha
 
 Behind an Ingress that ends TLS, Quarkus needs its standard settings: `quarkus.http.proxy.proxy-address-forwarding`, `enable-forwarded-host` and `trusted-proxies` with the Ingress's address.
 
-Tried on k3d on 2026-12-22 (one node, k3s 1.35.5, Traefik):
+The generated `kubernetes/deployment.yaml` leaves the readiness probes at Kubernetes' default period of 10 s and has the proxy settings as a comment, because the trusted addresses depend on the cluster. Without them a `Location` behind the Ingress says `http`.
+
+The prototype, tried on k3d on 2026-12-22 (one node, k3s 1.35.5, Traefik):
 
 | What | Result |
 |---|---|
@@ -96,4 +98,12 @@ Tried on k3d on 2026-12-22 (one node, k3s 1.35.5, Traefik):
 | The Render server hangs | the pod leaves the Service after 6 to 8 s and is back after 23 s; without the liveness probe it did not come back |
 | The Render server as a sidecar (`initContainers` with `restartPolicy: Always`) | works, no advantage seen |
 
-Not tried: other Ingress controllers, more than one replica.
+The generated project, tried the same way on 2026-12-23, one run each:
+
+| What | Result |
+|---|---|
+| A rolling restart, one page and one JSON request about every 100 ms | none lost |
+| The Render server crashes | `503` pages for 2.4 s, JSON `503` for about 2 s of it |
+| The Render server hangs | `503` pages for 25 s, until the liveness probe has restarted it; JSON `503` only for the last 2 s, since the slower readiness probe takes the pod out of the Service later |
+
+Not tried: other Ingress controllers, more than one replica, a native image, `@RolesAllowed` per page with OpenAPI.

@@ -18,7 +18,7 @@ What it costs:
 
 It is no more robust than Hono in front. In one pod, a crashed Render server takes the system out of the Service too, since a pod is ready only while all its containers are. Two runtimes, the extra hop and version skew come out about the same.
 
-Undoing it means moving the templates to another place that runs them, removing the filters and the page assembly, and changing the deployment. The browser notices nothing, since it already talks to the system. The Scaffolder generates only Hono in front so far; it was decided separately, on 2026-12-22, that it will generate this one too ([svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98)).
+Undoing it means moving the templates to another place that runs them, removing the filters and the page assembly, and changing the deployment. The browser notices nothing, since it already talks to the system. The Scaffolder generates it since 1.16.0, with `--hono-behind` ([svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98)).
 
 ## Considered options
 
