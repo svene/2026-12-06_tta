@@ -16,7 +16,6 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
 - [svene/2026-11-29_tta-scaffolder#77](https://github.com/svene/2026-11-29_tta-scaffolder/issues/77): native image, the Kafka and Avro states not tried. Left over from scaffolder#72.
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
-- [svene/2026-12-18_tta-libs#9](https://github.com/svene/2026-12-18_tta-libs/issues/9): release `tta-fanout` and `tta-fanout-postgres`, the [fan-out across replicas](docs/techniques/server-push/quarkus.md#fan-out-across-replicas) for Server push, from the prototype of #101.
 - [svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109): generate [Jablona](docs/techniques/jablona/README.md) ([ADR 0013](docs/adr/0013-jablona.md)), a fourth HTML UI, after Hono behind.
 
 ## Open topics in this repo
