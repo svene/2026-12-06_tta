@@ -134,7 +134,7 @@ Accept Node in production, an HTTP round trip inside every render, more code on 
 
 Choose it when the UI should be server-rendered, the team wants to write its templates in Java, with the markup in place as in Hono, and production should be one process on a plain JDK. The Receivers keep answering JSON, so pages and components are tested without a browser.
 
-Accept an engine we maintain ourselves, with editor support that is still a prototype; 15 MB more with i18n; and templates that move to a Hono approach only by rewriting their `${…}` ([ADR 0013](../adr/0013-jablona.md)). The Scaffolder does not generate it. An OpenAPI spec of the view models was not tried.
+Accept an engine we maintain ourselves, with editor support that is still a prototype; 15 MB more with i18n; and templates that move to a Hono approach only by rewriting their `${…}` ([ADR 0013](../adr/0013-jablona.md)). The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)). An OpenAPI spec of the view models was not tried.
 
 ### A Java template engine
 

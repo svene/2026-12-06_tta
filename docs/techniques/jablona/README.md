@@ -4,7 +4,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP 
 
 This page has the rules; [Jablona with Quarkus](quarkus.md) has how Quarkus and Maven realise them. Why it exists next to the Hono approaches: [ADR 0013](../../adr/0013-jablona.md). Which one fits: [Choosing a UI approach](../choosing-a-ui.md).
 
-**Status:** a prototype confirmed the design on 2026-12-23. The Scaffolder does not generate it.
+**Status:** a prototype confirmed the design on 2026-12-23. The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)).
 
 ## What it is
 
