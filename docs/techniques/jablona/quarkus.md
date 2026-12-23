@@ -1,6 +1,6 @@
 # Jablona with Quarkus
 
-How Quarkus and Maven realise [Jablona](README.md). The facts come from the [prototype](README.md#sources) of 2026-12-23, on Quarkus 3.40.2.1 and Java 25; the Scaffolder does not generate this Technique.
+How Quarkus and Maven realise [Jablona](README.md). The facts come from the [prototype](README.md#sources) of 2026-12-23, on Quarkus 3.40.2.1 and Java 25; the Scaffolder does not generate this Technique yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)).
 
 ## Where things are
 

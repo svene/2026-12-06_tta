@@ -235,6 +235,15 @@ Hono behind ([#88](https://github.com/svene/2026-12-06_tta/issues/88)), done 202
 - Whether the Scaffolder generates it is a separate, later decision.
   As decided: it does, as a third HTML UI: [svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98).
 
+Jablona ([#93](https://github.com/svene/2026-12-06_tta/issues/93)), [the Technique](docs/techniques/jablona/README.md) and [ADR 0013](docs/adr/0013-jablona.md), done 2026-12-23:
+
+- The person app and the prototype move to the released versions.
+  As done: the [person app](https://github.com/svene/2026-12-23_hypermedia-quarkus-jablona-demo) is on Jablona 0.1.0 and public. The prototype follows in [#96](https://github.com/svene/2026-12-06_tta/issues/96), as the branch `prototype/jablona`.
+- The person app goes into the umbrella project once its repo is on GitHub.
+  As done: [PR 2](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/pull/2) there, with a phase of its own in its history.
+- Whether the Scaffolder generates Jablona is decided separately.
+  As decided: it does, as a fourth HTML UI, after Hono behind is finished: [svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109). That issue also keeps what #93 found on the way and left open.
+
 ## Source repos
 
 Pointing them here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)) and Hono 5 ([#7](https://github.com/svene/2026-12-06_tta/issues/7)):
