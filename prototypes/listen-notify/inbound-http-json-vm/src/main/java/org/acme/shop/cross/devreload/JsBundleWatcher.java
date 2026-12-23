@@ -62,6 +62,6 @@ public class JsBundleWatcher {
 	}
 
 	private void broadcast() {
-		uiEventsSSE.broadcast(UiEventName.DevReload.name(), String.valueOf(lastModified));
+		uiEventsSSE.broadcastToOwnStreams(UiEventName.DevReload.name(), String.valueOf(lastModified));
 	}
 }

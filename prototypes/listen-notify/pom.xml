@@ -30,6 +30,9 @@
 
   <modules>
     <module>core</module>
+    <module>tta-fanout</module>
+    <module>tta-fanout-postgres</module>
+    <module>outbound-postgres</module>
     <module>inbound-http-jsonapi</module>
     <module>inbound-http-json-vm</module>
     <module>app-server</module>
@@ -84,6 +87,21 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>inbound-http-json-vm</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>tta-fanout</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>tta-fanout-postgres</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>outbound-postgres</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

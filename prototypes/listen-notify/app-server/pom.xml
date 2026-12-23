@@ -65,7 +65,30 @@
       <groupId>${project.groupId}</groupId>
       <artifactId>inbound-http-json-vm</artifactId>
     </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>outbound-postgres</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-smallrye-health</artifactId>
+    </dependency>
   </dependencies>
+
+  <profiles>
+    <!-- The only place that names the Postgres fan-out. -Dsingle-replica leaves it out: the in-process default. -->
+    <profile>
+      <id>fanout-postgres</id>
+      <activation><property><name>!single-replica</name></property></activation>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>tta-fanout-postgres</artifactId>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
 
   <build>
     <plugins>

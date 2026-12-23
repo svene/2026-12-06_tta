@@ -1,5 +1,6 @@
 package org.acme.shop.cross.htmlrender.infra;
 
+import io.github.svene.tta.fanout.Fanout;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.vertx.web.Route;
 import io.vertx.core.Vertx;
@@ -48,8 +49,13 @@ public class UiEventsSSE {
 	@Inject
 	Event<UiChannelOpened> opened;
 
+	@Inject
+	Fanout fanout;
+
 	void start(@Observes StartupEvent event, Vertx vertx) {
 		vertx.setPeriodic(heartbeat.toMillis(), timer -> send(":\n\n"));
+		// After a gap the pages of this replica may have missed events: they catch up as if their channel had just opened.
+		fanout.listen(this::sendEvent, () -> broadcastToOwnStreams("ChannelOpened", null));
 	}
 
 	@Route(path = "/ui-events", methods = Route.HttpMethod.GET)
@@ -66,18 +72,36 @@ public class UiEventsSSE {
 		opened.fire(new UiChannelOpened());
 	}
 
-	/** Sends the UI event to every open page, without an id. */
+	/** Sends the UI event to every open page of every replica, without an id. */
 	public void broadcast(String eventName) {
 		broadcast(eventName, null);
 	}
 
-	/** Sends the UI event to every open page; {@code id} (nullable) is the changed record, in the data. */
+	/**
+	 * Sends the UI event to every open page of every replica; {@code id} (nullable) is the changed record, in the data.
+	 * Only the fan-out gets it: each replica, this one included, writes to its own streams when the message arrives.
+	 */
 	public void broadcast(String eventName, String id) {
-		JsonObject data = new JsonObject();
+		fanout.send(message(eventName, id));
+	}
+
+	/** Only to the pages open at this replica, for what concerns the replica itself (the dev reload). */
+	public void broadcastToOwnStreams(String eventName, String id) {
+		sendEvent(message(eventName, id));
+	}
+
+	private static String message(String eventName, String id) {
+		JsonObject message = new JsonObject().put("event", eventName);
 		if (id != null) {
-			data.put("id", id);
+			message.put("id", id);
 		}
-		send("event: " + eventName + "\ndata: " + data.encode() + "\n\n");
+		return message.encode();
+	}
+
+	private void sendEvent(String message) {
+		JsonObject data = new JsonObject(message);
+		Object name = data.remove("event");
+		send("event: " + name + "\ndata: " + data.encode() + "\n\n");
 	}
 
 	private void send(String message) {
