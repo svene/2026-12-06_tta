@@ -238,7 +238,7 @@ Hono behind ([#88](https://github.com/svene/2026-12-06_tta/issues/88)), done 202
 Jablona ([#93](https://github.com/svene/2026-12-06_tta/issues/93)), [the Technique](docs/techniques/jablona/README.md) and [ADR 0013](docs/adr/0013-jablona.md), done 2026-12-23:
 
 - The person app and the prototype move to the released versions.
-  As done: the [person app](https://github.com/svene/2026-12-23_hypermedia-quarkus-jablona-demo) is on Jablona 0.1.0 and public. The prototype follows in [#96](https://github.com/svene/2026-12-06_tta/issues/96), as the branch `prototype/jablona`.
+  As done: the [person app](https://github.com/svene/2026-12-23_hypermedia-quarkus-jablona-demo) is on Jablona 0.1.0 and public. The prototype followed in [#96](https://github.com/svene/2026-12-06_tta/issues/96), done 2026-12-23: it is on Jablona 0.1.0 and tta-libs 0.5.0, both from Maven Central, and published as the branch `prototype/jablona` ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/jablona/prototypes/jablona/FINDINGS.md)). Its answers and browser steps are still the same as the original's.
 - The person app goes into the umbrella project once its repo is on GitHub.
   As done: [PR 2](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/pull/2) there, with a phase of its own in its history.
 - Whether the Scaffolder generates Jablona is decided separately.
