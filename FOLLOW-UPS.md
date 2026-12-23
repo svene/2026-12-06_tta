@@ -21,4 +21,5 @@ One checkbox per item of the other repos. A session working in that repo makes t
 ## Open topics in this repo
 
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
+- [#93](https://github.com/svene/2026-12-06_tta/issues/93): decide whether jhtml becomes a Technique: Java templates after Hono's `html` helper. The person app is ported; next are small fixes and a prototype in a TTA project.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
