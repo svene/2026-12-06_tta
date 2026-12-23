@@ -1,6 +1,6 @@
 # i18n: the UI in the user's language
 
-A [Technique](../../../GLOSSARY.md#the-architecture) for the UIs built on [HTTP with JSON view models](../../technologies/http-json-vm/README.md): [htmx + Hono](../htmx-hono/README.md) and [Hono in front](../hono-in-front/README.md). Every text a user reads, the messages of [Validation](../validation/README.md) included, is named by a [Message code](../../../GLOSSARY.md#messages) and looked up in a [Message catalog](../../../GLOSSARY.md#messages) where the templates run. The system's server never translates.
+A [Technique](../../../GLOSSARY.md#the-architecture) for the UIs built on [HTTP with JSON view models](../../technologies/http-json-vm/README.md): [htmx + Hono](../htmx-hono/README.md) and [Hono in front](../hono-in-front/README.md). Every text a user reads, the messages of [Validation](../validation/README.md) included, is named by a [Message code](../../../GLOSSARY.md#messages) and looked up in a [Message catalog](../../../GLOSSARY.md#messages) where the templates run. The system's server translates only if the templates run there, with [Jablona](../jablona/README.md).
 
 How Quarkus, Maven and the two UIs realise it: [i18n with Quarkus](quarkus.md).
 
@@ -19,6 +19,8 @@ The system's server sends codes and data; the place that renders the HTML turns 
 | Problem details get their text | in the `hono` extension | while they pass through the Front server |
 
 With [Hono behind](../hono-behind/README.md#language) the [Render server](../../../GLOSSARY.md#ui) takes the Front server's place: the templates run there, and it adds the text to problem details when the system asks it to.
+
+With [Jablona](../jablona/README.md#language) the templates run in the system's server, so it does the same itself, while it renders. Its calls are Java instead of the TypeScript below, `Msg.reservationListPersons(Msg.count(vm.persons()))` for `t("reservation.list.persons", {count: vm.persons})`; the rules and the catalogs are the same.
 
 ```mermaid
 flowchart LR
@@ -50,7 +52,7 @@ html`
 
 ## Where it sits in TTA
 
-In the inbound HTTP module of the UI, in its templates and their build. No Receiver, Service or domain type knows a language, and no View model or Envelope depends on one. So a View model stays cached once per record, not once per record and language.
+In the inbound HTTP module of the UI, in its templates and their build. No Receiver, Service or domain type knows a language, with Jablona neither: only its rendering does, and no View model or Envelope depends on one. So a View model stays cached once per record, not once per record and language.
 
 What stays English, in every module: problem details' `detail` and `title`, and every log line. They are for developers and for API clients. A client of a JSON API may translate the codes itself, with catalogs of its own.
 
@@ -58,7 +60,7 @@ What stays English, in every module: problem details' `detail` and `title`, and 
 
 ### Where text is made
 
-- **Text is translated where the templates run**, the templates' own text and the Message codes in the View model alike. The system's server never translates.
+- **Text is translated where the templates run**, the templates' own text and the Message codes in the View model alike. Nothing else of the system translates.
 - **View models carry data**: ids, numbers, a status in lower case, ISO instants. Never composed text such as "Booking 7 is confirmed": the template composes it, with a code.
 - **Problem details get their text on the way to the form.** Each violation carries a code and parameters. The `hono` extension (htmx + Hono) or the Front server (Hono in front) adds the translated text to each violation as the member **`text`**, next to the code and its parameters. For a [Business rule](../../../GLOSSARY.md#validation) the [Problem type](../../../GLOSSARY.md#http-errors) is the code, the full URI, and the problem's own members are its parameters; the problem itself gets the `text`. A code the catalog does not have gets the server's `detail` (or `title`) as its `text`; `about:blank` gets none. The Form problems extension only shows text: `text`, or `detail` if there is none. It works the same in both UIs and needs no catalog.
 - **The browser's own form checks show the server's message.** The View model carries a code and parameters for each validity state of a field (`valueMissing`, `rangeUnderflow`, …). The template writes their text into the field as one attribute per state, `data-validity-value-missing="…"`, and on `invalid` the extension hands it to `setCustomValidity`. A code without a message writes no attribute, and the browser shows its own.
