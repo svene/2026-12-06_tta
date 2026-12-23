@@ -212,12 +212,29 @@ With OIDC, the redirect goes to the identity provider, another origin, so the re
 
 This holds for every transport. A page's stream ends at one replica, and the event must reach every replica:
 
-- **Kafka**: the group id defaults to `quarkus.application.name`, so the replicas share one group and each message reaches **one** replica. Only that replica's pages hear about it. A group per replica (`group.id=${quarkus.uuid}`) gives each replica every message. For a live push, keep `auto.offset.reset=latest`. Each restart leaves an abandoned group until the broker expires it (*not confirmed*).
+- **Kafka**: the group id defaults to `quarkus.application.name`, so the replicas share one group and each message reaches **one** replica. Only that replica's pages hear about it. A group per replica (`group.id=${quarkus.uuid}`) gives each replica every message. For a live push, keep `auto.offset.reset=latest`. Each restart leaves an abandoned group; the broker drops its offsets 7 days after its last consumer left (`offsets.retention.minutes`).
+- **Postgres `LISTEN`/`NOTIFY`**: every session that listens gets every notification, the sender's own replica included. No replay.
 - **Redis pub/sub** works too, with no replay and no failover on the pub/sub connection.
 - **The Vert.x event bus** (`@ConsumeEvent`) is local, so it does not cross replicas.
 - **Inside one JVM**, a channel with `broadcast=true`, or a broadcasting `Multi`, feeds every open stream.
 
 Polling needs none of this: each poll reads the current state from whichever replica answers.
+
+The [rule](server-push/README.md#delivery-sse) takes Kafka where the project runs it, else Postgres where the state is there. Both send after the state is stored, so the refetch reads the new state:
+
+| | `LISTEN`/`NOTIFY` | Kafka topic `ui-events` |
+|---|---|---|
+| Reaches every replica | yes | yes, with a consumer group per replica |
+| Signal after the state is stored | yes | yes, since `broadcast` runs after the commit |
+| Replica dies between commit and send | lost | lost |
+| Connection drops briefly | lost, repaired by `ChannelOpened` | not lost, the consumer resumes; before its first committed offset, `latest` can skip messages |
+| Atomic with the state | possible, in the Service's transaction | only with an outbox table |
+| Load | commits with `NOTIFY` queue behind one lock, on the main database | scales further, away from the database |
+| Infrastructure | none, if Postgres is there | a broker and a topic with short retention |
+| Left behind | nothing | a consumer group per restart, until it expires |
+| Own code | listener and reconnect loop, about 100 lines | mostly configuration |
+
+The Postgres column is tried with two and three replicas ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/listen-notify/prototypes/listen-notify/FINDINGS.md)): an order placed on one replica showed on a page of another after about 25 ms, and no order or final state was lost while a replica was killed, stopped and started under about 100 orders a second. Its lock was not measured at higher rates. The Kafka column is from the documentation, not tried: [consumer configuration](https://kafka.apache.org/documentation/#consumerconfigs_auto.offset.reset) and [`offsets.retention.minutes`](https://kafka.apache.org/documentation/#brokerconfigs_offsets.retention.minutes).
 
 ### Threads
 

@@ -100,7 +100,7 @@ When a message is processed asynchronously, the result does not exist yet when t
 
 A list fetches again on every `OrderReceived`, whatever its id. A fetch per row would need a Component route and a View model for one order, for no visible gain.
 
-**Several replicas.** `orders-in` is on one shared consumer group, so one replica processes each order and only that replica's pages get `OrderReceived`. The other pages catch up at their next fetch or on `ChannelOpened`. A consumer group per replica for the broadcast closes this, but only with a shared store for the orders and a broadcast that comes after the status is stored; the Scaffolder keeps orders in memory and documents the limit ([Fan-out across replicas](../../techniques/server-push/quarkus.md#fan-out-across-replicas)).
+**Several replicas.** `orders-in` is on one shared consumer group, so one replica processes each order and only that replica's pages get `OrderReceived`. The other pages catch up at their next fetch or on `ChannelOpened`. A shared store for the orders and a topic of its own for the UI events, `ui-events` with a consumer group per replica, close this: the replica that processed the order stores the status and then sends the UI event to all. The Scaffolder keeps orders in memory and documents the limit ([Fan-out across replicas](../../techniques/server-push/quarkus.md#fan-out-across-replicas)).
 
 ## Sources
 
