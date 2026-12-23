@@ -1,6 +1,6 @@
 # Hono behind with Quarkus
 
-How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22, both runs ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)). The Scaffolder generates this Technique since 1.16.0 (`--hono-behind`); where its projects differ from the prototype, the text says so.
+How Quarkus and Maven realise [Hono behind](README.md). The facts come from the prototype of 2026-12-22, both runs ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/hono-behind/prototypes/hono-behind/FINDINGS.md)). The Scaffolder generates this Technique since 1.16.1 (`--hono-behind`); where its projects differ from the prototype, the text says so.
 
 ## Where things are
 

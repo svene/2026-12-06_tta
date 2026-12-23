@@ -234,7 +234,7 @@ Hono behind ([#88](https://github.com/svene/2026-12-06_tta/issues/88)), done 202
   As done: all of it works. Two rules are new: the Render server needs a liveness probe, and in development Quarkus serves the assets from the disk.
 - Whether the Scaffolder generates it is a separate, later decision.
   As decided: it does, as a third HTML UI: [svene/2026-11-29_tta-scaffolder#98](https://github.com/svene/2026-11-29_tta-scaffolder/issues/98).
-  As done: parts #99 to #103, the last [PR #111](https://github.com/svene/2026-11-29_tta-scaffolder/pull/111), released in 1.16.0 on 2026-12-23. The docs follow: the "does not generate it" notes are gone, and [Hono behind with Quarkus](docs/techniques/hono-behind/quarkus.md) says what the generated project does differently.
+  As done: parts #99 to #103, the last [PR #111](https://github.com/svene/2026-11-29_tta-scaffolder/pull/111), released in 1.16.1 on 2026-12-23. 1.16.0 was tagged but never published: its CI found answers without a body ([PR #112](https://github.com/svene/2026-11-29_tta-scaffolder/pull/112)). The docs follow: the "does not generate it" notes are gone, and [Hono behind with Quarkus](docs/techniques/hono-behind/quarkus.md) says what the generated project does differently.
 
 Jablona ([#93](https://github.com/svene/2026-12-06_tta/issues/93)), [the Technique](docs/techniques/jablona/README.md) and [ADR 0013](docs/adr/0013-jablona.md), done 2026-12-23:
 
