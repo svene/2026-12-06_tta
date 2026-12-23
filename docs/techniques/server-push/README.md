@@ -59,7 +59,7 @@ flowchart LR
 
 - **Core.** The [Handler](../../../GLOSSARY.md#roles) stores the result and fires a plain CDI event, such as `ReservationConfirmed(id)`. It knows no browser, no channel and no UI event. There is no new [SPI](../../../GLOSSARY.md#roles): an event is enough, because the core does not need an answer.
 - **Inbound.** An EventReceiver in the UI's inbound [Technology module](../../../GLOSSARY.md#structure) observes the event and broadcasts the UI event on the channel. It belongs to the inbound module because the browser opened the channel, as an HTTP response belongs to the direction of its request. Unlike other Receivers it calls no Handler. The channel itself, `GET /ui-events`, is cross code of the same module.
-- **Outbound.** Nothing. Fan-out across replicas uses whatever carries the event to every replica (Kafka, Redis pub/sub); that is a Service only where the core publishes the event itself.
+- **Outbound.** Nothing. The [fan-out](../../../GLOSSARY.md#ui) across replicas starts inside the channel, not in the core: it carries UI events, so it is no Service and has no SPI.
 
 The Technique works the same with every UI approach ([Choosing a UI approach](../choosing-a-ui.md)): a component fetches its Component route, whoever renders it. With [htmx + Hono](../htmx-hono/README.md) the browser renders the Envelope; with [Hono in front](../hono-in-front/README.md) the channel passes through the Front server unchanged.
 
@@ -92,7 +92,17 @@ A component that must show changes made elsewhere fetches again on an interval, 
   - a request with `HX-Request: true` that is not authenticated gets `401` with `HX-Refresh: true` instead of the login redirect; a browser navigation keeps the redirect;
   - the channel reloads the page when its reconnect gets a `401`;
   - the server ends every stream after at most the session timeout, so the reconnect checks the session again.
-- **Every replica gets every message.** A page's stream ends at one replica, so the event that leads to a UI event reaches every replica, and each replica broadcasts to its own streams ([Fan-out across replicas](../choosing-server-push.md#fan-out-across-replicas)).
+- **Every replica gets every message.** A page's stream ends at one replica, so with several replicas a [fan-out](../../../GLOSSARY.md#ui) carries every UI event to all of them, after the state is committed, and each replica writes to its own streams. Which one ([compared](../choosing-server-push.md#fan-out-across-replicas), [with Quarkus](quarkus.md#fan-out-across-replicas)):
+
+  | The project | Fan-out |
+  |---|---|
+  | runs one replica | none |
+  | runs Kafka, wherever the state is | a dedicated topic, such as `ui-events`, with a consumer group per replica |
+  | has its state in Postgres, and no Kafka | Postgres `LISTEN`/`NOTIFY` |
+  | has neither | Redis pub/sub |
+
+- **Catch up after a gap in the fan-out.** A replica whose connection to the fan-out was down has missed UI events, while its pages' streams stayed open. Once it is back, the replica sends `ChannelOpened` to all its open streams.
+- **A fan-out failure breaks no request and takes no replica out of service.** A UI event that cannot be sent goes to the replica's own streams only.
 
 ### Audience
 
@@ -122,6 +132,7 @@ An Action answers `HX-Trigger` with its UI event, so the tab that acted fetches 
 
 - **Core.** A Handler test checks the stored state (pending, then done) and that the event fires, without a channel.
 - **The channel.** A test opens `GET /ui-events` with a plain HTTP client, checks `text/event-stream` and `X-Accel-Buffering: no`, triggers the change, and reads the named message with its id in the data. A test with a short configured interval reads the heartbeat.
+- **Across replicas**, where the project runs several: a change on one replica shows on a page of another, and after the fan-out was down the pages end on the newest state.
 - **The Component route** renders pending and finished from stored state, and only the pending answer polls.
 - **End to end.** A browser test ([End-to-end testing](../e2e-testing/README.md)) checks that a second page sees a change made on the first, that a pending item turns finished without a reload, that a page catches up after the channel reopens, and that a second event during a running fetch still ends on the newest state.
 
@@ -149,6 +160,7 @@ SSE through the Front server holds in a real cluster, with the heartbeat and beh
 ## Sources
 
 - The cluster test of 2026-12-17: [findings](https://github.com/svene/2026-12-06_tta/blob/prototype/sse-cluster/prototypes/sse-cluster/FINDINGS.md) on the branch `prototype/sse-cluster`.
+- The fan-out across replicas: the decisions on [#101](https://github.com/svene/2026-12-06_tta/issues/101#issuecomment-7993704271), and the prototype with two replicas on one Postgres, branch [prototype/listen-notify](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify).
 - The decisions: [#31](https://github.com/svene/2026-12-06_tta/issues/31) (comment of 2026-12-13), on the wayfinder map [Server push](https://github.com/svene/2026-12-06_tta/issues/22).
 - The evidence, collected in [Choosing how the server pushes to the browser](../choosing-server-push.md), from these prototypes on htmx 4.0.2:
   - [hx-sync under a burst](https://github.com/svene/2026-12-06_tta/issues/23), branch [prototype/hx-sync-burst](https://github.com/svene/2026-12-06_tta/tree/prototype/hx-sync-burst/prototypes/hx-sync-burst);

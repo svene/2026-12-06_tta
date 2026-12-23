@@ -122,8 +122,12 @@ _Avoid_: domain event (for this kind), trigger
 A long-lived connection on which the server sends an open page messages it did not ask for: UI events, or content to swap. SSE, a WebSocket and a streamed multipart answer are push channels; polling is not one. In TTA a page opens one, `GET /ui-events`, and it carries only UI events.
 _Avoid_: socket, live connection, subscription
 
+**Fan-out**:
+What carries a UI event from the replica it arises on to every replica, so each can send it on the Push channels open there: Kafka, Postgres `LISTEN`/`NOTIFY` or Redis pub/sub. One replica needs none. Not the parallel calls inside one request, which [structured concurrency](docs/techniques/virtual-threads/structured-concurrency.md) also calls fan-out. See [Server push](docs/techniques/server-push/README.md#delivery-sse).
+_Avoid_: broadcast (that is `UiEventsSSE` sending a UI event to everyone), message bus
+
 **Catch-up**:
-The fetch every listening component makes when the Push channel opens, the first time included, signalled by the UI event `ChannelOpened`. It reads what the UI events lost while the channel was down would have signalled; there is no replay.
+The fetch every listening component makes when the Push channel opens, the first time included, signalled by the UI event `ChannelOpened`. The server sends the same UI event on the open channels after a gap in the Fan-out. It reads what the UI events lost while the channel was down would have signalled; there is no replay.
 _Avoid_: resync, replay (for this kind)
 
 **Audience**:

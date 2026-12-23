@@ -122,21 +122,110 @@ The Scaffolder's reservations work this way, and its Kafka slice has the same sh
 
 ## Fan-out across replicas
 
-Every replica must receive every message that leads to a UI event, and broadcast it to its own streams. With Kafka, give each replica its own consumer group for that channel, starting at the end of the topic:
+A page's stream ends at one replica, so with several replicas every UI event must reach all of them. Which [fan-out](../../../GLOSSARY.md#ui) carries it is [a rule of the Technique](README.md#delivery-sse): Kafka where the project runs it, else Postgres `LISTEN`/`NOTIFY` where the state is in Postgres, else Redis pub/sub.
 
-```properties
-mp.messaging.incoming.orders-ui-in.topic=orders
-mp.messaging.incoming.orders-ui-in.group.id=${quarkus.uuid}
-mp.messaging.incoming.orders-ui-in.auto.offset.reset=latest
+**The state must be shared, and stored before the signal.** Every replica must be able to read the new state, and a replica may broadcast only once that state is committed. A signal that comes too early makes the pages fetch the old state, with no further event to correct it.
+
+### The switch is inside `broadcast`
+
+`UiEventsSSE.broadcast` hands the message to the fan-out and writes to no stream itself. Each replica, the sending one included, writes to its own streams when the message arrives, so nothing is sent twice. The CDI events stay in every setup: they link core to the adapter inside a replica, the fan-out links the replicas. Handlers, Services, EventReceivers, Actions and templates are the same for one replica and for several.
+
+```java
+@Inject Fanout fanout;
+
+void start(@Observes StartupEvent event, Vertx vertx) {
+    ...
+    fanout.listen(this::sendEvent, () -> broadcastToOwnStreams("ChannelOpened", null));
+}
+
+public void broadcast(String eventName, String id) {
+    fanout.send(message(eventName, id));               // {"event":"OrderPlaced","id":"17"}
+}
+
+public void broadcastToOwnStreams(String eventName, String id) {
+    sendEvent(message(eventName, id));
+}
 ```
 
-A replica that starts misses nothing that matters: its pages catch up on `ChannelOpened`. Where processing the message changes state, keep that consumer (the Scaffolder's `orders-in`) on the shared group, so one replica processes each message, and read the topic a second time on a group per replica only to broadcast.
+- **After a gap, `ChannelOpened`.** When a replica loses its connection to the fan-out, the pages' streams stay open, so the browser fires no `ChannelOpened`, and what was sent meanwhile is lost. The fan-out reports each gap, and the replica sends `ChannelOpened` to all its open streams; `hx-ui-events` fires it like any UI event. This holds for every fan-out that can lose messages, Redis pub/sub too.
+- **A failure breaks no request.** If sending fails, the fan-out logs it and gives the message to this replica only. If listening fails, it logs that and keeps reconnecting. Until it is back, this replica's pages get no UI event, not even for an action on this replica; the page that acted still has its `HX-Trigger`.
+- **`DevReload` stays in its replica** and goes through `broadcastToOwnStreams`: its data is the build of one server. Two dev servers on one database would send each other's build id and reload their pages without end.
+- **`send` blocks**, so it is called from a virtual thread, never from the event loop.
 
-**The state must be shared, and stored before the signal.** Every replica must be able to read the new state, and a replica may broadcast only once that state is stored. The second consumer does not wait for the first: it can signal before the processing replica has stored the result, and the refetch then shows the old state, with no further event to correct it. So either the processing replica stores first and then publishes a message of its own for the broadcast, or the broadcasting side checks that the state is there.
+An adapter that observes the CDI events and sends them on was rejected: it would miss the Actions that call `broadcast` directly, such as `OrderPlaced`.
 
-The Scaffolder does not build the fan-out and documents it as a limit. Its orders live in the memory of one replica, so a second consumer would gain nothing without a shared store. With several replicas, only the pages of the replica that consumed the message get `OrderReceived`; the others catch up at their next refetch or `ChannelOpened`.
+### Two artifacts
 
-Redis pub/sub is the alternative without Kafka ([Fan-out across replicas](../choosing-server-push.md#fan-out-across-replicas)).
+| Artifact | Holds | Used by |
+|---|---|---|
+| `tta-fanout` | the interface `Fanout` (send, receive, report a gap) and the in-process default for one replica | the UI's inbound module |
+| `tta-fanout-postgres` | the implementation with `LISTEN`/`NOTIFY`; its bean replaces the default | `app-server` only, with runtime scope |
+
+So the inbound module never depends on Postgres, not even transitively ([ADR 0002](../../adr/0002-module-per-technology.md)), and a project moves to several replicas by adding one dependency. They are to be [Shared libraries](../../../GLOSSARY.md#structure), not released yet ([svene/2026-12-18_tta-libs#9](https://github.com/svene/2026-12-18_tta-libs/issues/9)); until then a project copies them from the [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify), where they are local modules. Rejected: a sender in `outbound-postgres` and a listener in an `inbound-postgres`, linked by two CDI event types in core. That is two modules, and core would hold transport events.
+
+### With Postgres `LISTEN`/`NOTIFY`
+
+`send` runs `select pg_notify(?, ?)` on a pooled connection. A virtual thread holds one more connection, outside the pool, for `LISTEN`:
+
+```java
+while (!Thread.currentThread().isInterrupted()) {
+    try (Connection c = connect()) {
+        execute(c, "LISTEN \"" + channel + "\"");       // first listen, then read the state
+        onGap();
+        while (!Thread.currentThread().isInterrupted()) {
+            PGNotification[] notifications = c.unwrap(PGConnection.class).getNotifications(probeAfterMillis);
+            if (notifications == null || notifications.length == 0) {
+                if (!c.isValid(5)) throw new SQLException("no answer to the probe");
+            } else {
+                for (PGNotification n : notifications) deliver(n.getParameter());
+            }
+        }
+    } catch (SQLException e) {
+        sleepWithBackoff();
+    }
+}
+```
+
+- **`NOTIFY` runs after the commit.** `@Transactional` is on the Services, so the state is committed when the Handler returns or fires its event, and `broadcast` comes later. If the replica dies in between, the signal is lost. That is accepted, because a signal is a hint and pending records poll. Where it is not acceptable, call `pg_notify` in the Service's transaction: Postgres delivers it only if and when that transaction commits.
+- **The probe finds a connection that died silently.** pgjdbc blocks in `getNotifications` with a timeout. After 10 s without a message, `isValid` asks the server for an answer and gives up after 5 s. pgjdbc is enough; the Vert.x client's `PgSubscriber` also reconnects, but brings a second driver.
+- **The listen connection goes to the primary directly.** `LISTEN` never works through PgBouncer's transaction pooling, and not on a hot standby. `NOTIFY` works through PgBouncer. So a project behind a pooler sets a separate URL for listening.
+- **A channel belongs to its database.** Applications that share a database need different channel names.
+- **Limits.** The payload must be shorter than 8000 bytes; a name, an id and an audience path fit. All commits with a `NOTIFY` queue behind one lock of the whole Postgres cluster, a limit at high write rates (not measured). The queue, 8 GB by default, is not cleaned up while a listening session sits in a long transaction, and when it is full, transactions with a `NOTIFY` fail; the listen connection above holds no transaction.
+
+Two settings belong to it:
+
+```properties
+quarkus.datasource.jdbc.validate-on-borrow=true
+quarkus.datasource.health-exclude=true
+```
+
+- **`validate-on-borrow`**: after an outage, all pages fetch at once on `ChannelOpened`. Without this setting, those fetches took connections from the pool that had died with Postgres and answered `500`, and the pages stayed on the old state. It costs a check each time a connection is taken from the pool.
+- **`health-exclude`**: with `quarkus-smallrye-health`, the datasource adds a readiness check of its own, which answers `503` while Postgres is down. That takes every replica out of service, also for requests that need no database. The fan-out itself has no readiness check.
+
+### With Kafka
+
+A dedicated topic such as `ui-events`, also when the state is in Postgres. `send` writes to it after the commit, and each replica reads it with a consumer group of its own, from the end:
+
+```properties
+mp.messaging.incoming.ui-events-in.topic=ui-events
+mp.messaging.incoming.ui-events-in.group.id=${quarkus.uuid}
+mp.messaging.incoming.ui-events-in.auto.offset.reset=latest
+```
+
+A replica that starts misses nothing that matters: its pages catch up on `ChannelOpened`. The topic needs only a short retention.
+
+**Do not read the business topic a second time for the broadcast.** The Scaffolder's `orders-in` stays on the shared group, so one replica processes each order. A second consumer on a group per replica does not wait for that processing: it can signal before the result is stored. The processing replica stores first and then sends to `ui-events`.
+
+This variant is not tried; the prototype built the one with Postgres. How the two compare is in [Choosing how the server pushes](../choosing-server-push.md#fan-out-across-replicas).
+
+### What the Scaffolder does
+
+It does not build the fan-out and documents it as a limit. Its orders live in the memory of one replica, so a fan-out would gain nothing without a shared store. With several replicas, only the pages of the replica that consumed the message get `OrderReceived`; the others catch up at their next refetch or `ChannelOpened`.
+
+### Not solved by a fan-out
+
+- **A rolling deploy**: a new shell may ask an old replica for a bundle it does not have ([Version skew](../../technologies/http-json-vm/compared-with-server-html.md#version-skew)).
+- **Background work of a replica that dies**: `NOTIFY` is not a job queue. That needs a table read with `FOR UPDATE SKIP LOCKED`; `NOTIFY` can at most wake the workers.
 
 ## Dev mode
 
@@ -150,10 +239,13 @@ Redis pub/sub is the alternative without Kafka ([Fan-out across replicas](../cho
 - **The channel**: a `@QuarkusTest` opens `GET /ui-events` with a Vert.x or JDK HTTP client, asserts `text/event-stream` and `X-Accel-Buffering: no`, fires the CDI event and reads `event: ReservationConfirmed` with `data: {"id":"…"}`. With `ui-events.heartbeat=1s` in the test profile, it reads a `:` line.
 - **The Handler**: stores pending, then confirmed, and fires the event; no channel.
 - **Session expiry**: with a short `quarkus.http.auth.form.timeout`, an htmx request after expiry gets `401` and `HX-Refresh: true`, a navigation the `302`, and an open stream ends.
+- **The fan-out**: two replicas of the packaged application on one Postgres. An action on one shows on a page of the other, once. Kill the listen connections, change something, let them return: the pages end on the newest state. Do the same with a connection that falls silent, and with Postgres stopped and started.
 - **End to end**: Playwright, see [Server push with htmx](htmx.md#testing).
 
 ## Sources
 
 - The prototypes on htmx 4.0.2 and Quarkus 3.40.2, listed in [Server push: Sources](README.md#sources); the route filter and the stream on [prototype/session-expiry](https://github.com/svene/2026-12-06_tta/tree/prototype/session-expiry/prototypes/session-expiry) @ bbd3053, the named event with its id on [prototype/sse-event-id](https://github.com/svene/2026-12-06_tta/tree/prototype/sse-event-id/prototypes/sse-event-id) @ 7c22e78.
 - The Scaffolder's `UiEventsSSE` and `OrderEventReceiver` (golden project kafka + htmx-hono, main at 5b1f506), and the channel as generated with every UI, main at 0f1f0ab ([#35](https://github.com/svene/2026-11-29_tta-scaffolder/issues/35) to [#38](https://github.com/svene/2026-11-29_tta-scaffolder/issues/38)).
-- Quarkus guides: Reactive Routes (`@Route`, `@RouteFilter`), Security form authentication (`quarkus.http.auth.form.timeout`, `new-cookie-interval`), Kafka ("Using unique consumer groups").
+- The fan-out across replicas: [prototype/listen-notify](https://github.com/svene/2026-12-06_tta/tree/prototype/listen-notify/prototypes/listen-notify) ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/listen-notify/prototypes/listen-notify/FINDINGS.md)), with the decisions on [#101](https://github.com/svene/2026-12-06_tta/issues/101#issuecomment-7993704271).
+- PostgreSQL: [NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html), [LISTEN](https://www.postgresql.org/docs/current/sql-listen.html), [Hot standby](https://www.postgresql.org/docs/current/hot-standby.html), and [async.c](https://github.com/postgres/postgres/blob/master/src/backend/commands/async.c) for the lock; [PgBouncer: features](https://www.pgbouncer.org/features.html); [pgjdbc: notifications](https://jdbc.postgresql.org/documentation/server-prepare/); [Vert.x `PgSubscriber`](https://vertx.io/docs/vertx-pg-client/java/). Read 2026-12-23.
+- Quarkus guides: Datasource ("Datasource health check"), Reactive Routes (`@Route`, `@RouteFilter`), Security form authentication (`quarkus.http.auth.form.timeout`, `new-cookie-interval`), Kafka ("Using unique consumer groups").
