@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- No text in here: the bundle draws it in the User's language, and sets <html lang> and the title. -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Bulma, vendored at a versioned path like htmx. Bulma 1 follows the OS dark mode; set data-theme="light" on
+       <html> to opt out. -->
+  <link rel="stylesheet" href="/css/bulma/1.0.4/bulma.min.css">
+  <!-- A field the user has edited or submitted and that is invalid, whether the browser or the server found it
+       (the form-problems extension). -->
+  <style>.input:user-invalid { border-color: var(--bulma-danger); }</style>
+  <!-- htmx, its hx-sse extension, then the bundle of the hono, form-problems, ui-events and page-table extensions:
+       in this order and not deferred, so the extensions are registered before htmx processes the page (see
+       cross/htmlrender/app/main.ts). -->
+  <script src="/js/htmx/4.0.2/htmx.js"></script>
+  <script src="/js/htmx/4.0.2/ext/hx-sse.js"></script>
+  <script src="/js/hono/hx-hono.js"></script>
+</head>
+<!-- hx-ext documents the extensions; htmx 4 extensions apply to the whole page anyway -->
+<body hx-ext="hono, form-problems, sse, ui-events, page-table">
+  <!-- The push channel (GET /ui-events, cross.htmlrender.infra.UiEventsSSE): one per document. A
+       boosted click or a history restore swaps the whole body; id and hx-preserve keep this element, and so its
+       stream, across the swap. The ui-events extension fires each message as a UI event on body and ChannelOpened on
+       every opening; components listen with hx-trigger="<event> from:body". -->
+  <div id="ui-events-channel" hx-sse:connect="/ui-events" hx-ui-events hx-preserve hidden></div>
+  <!-- The page-table extension fills the navbar: #app-name, #language with the language switcher, and #menu, the Menu,
+       with one link per page of the Page table (app/pages.ts). A click is boosted: htmx fetches the Page URL, which
+       answers this shell again, pushes it and swaps the whole body.
+       (hx-boost="true" here would boost nothing: htmx 4 inherits only with :inherited.) -->
+  <nav class="navbar" hx-boost:inherited="true">
+    <div class="navbar-brand">
+      <div id="app-name" class="navbar-item has-text-weight-bold"></div>
+    </div>
+    <div class="navbar-menu is-active">
+      <div id="menu" class="navbar-start"></div>
+      <div class="navbar-end">
+        <div id="language" class="navbar-item"></div>
+      </div>
+    </div>
+  </nav>
+  <section class="section">
+    <div class="container">
+      <div id="error-banner" class="notification is-danger" role="alert" hidden></div>
+      <!-- The page-table extension fills it with the components of the page the URL names. Leave it empty. -->
+      <main id="app"></main>
+    </div>
+  </section>
+</body>
+</html>
