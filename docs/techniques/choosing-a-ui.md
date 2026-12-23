@@ -118,6 +118,8 @@ Choose it when the UI is behind a login, the team wants one runtime in productio
 
 Accept that the UI needs JavaScript, the first paint waits for three round trips, the browser sees every View model whole, and an open page reloads after a deploy that changes the bundle, which loses unsaved input (the Scaffolder generates this since 1.5.0).
 
+None of this rules the approach out. These costs come from rendering in the browser, not from htmx or Hono: an application rendered in the browser with Angular or React has them too. A team that would accept one of those can accept htmx + Hono. What such a framework has ahead is a mature router, where this approach relies on its own small extension.
+
 ### Hono in front
 
 Choose it when the UI should be server-rendered (back, reload and bookmarks work; one response for the first page; the View model stays on the server), the templates should be TypeScript, and the system should stay a JSON service with its tests and contract unchanged.
