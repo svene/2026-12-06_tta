@@ -1,6 +1,6 @@
 # Jablona with Quarkus
 
-How Quarkus and Maven realise [Jablona](README.md). The facts come from the [prototype](README.md#sources) of 2026-12-23, on Quarkus 3.40.2.1 and Java 25; the Scaffolder does not generate this Technique yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)).
+How Quarkus and Maven realise [Jablona](README.md). The facts come from the prototype of 2026-12-23 ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/jablona/prototypes/jablona/FINDINGS.md)), on Quarkus 3.40.2.1 and Java 25; the Scaffolder does not generate this Technique yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)).
 
 ## Where things are
 
@@ -116,5 +116,5 @@ Jablona's own example runs as a native image without configuration, and so do th
 
 ## Sources
 
-- The [prototype](README.md#sources), and [Jablona](https://github.com/svene/jablona) 0.1.0.
+- The [prototype](https://github.com/svene/2026-12-06_tta/tree/prototype/jablona/prototypes/jablona) and its [findings](https://github.com/svene/2026-12-06_tta/blob/prototype/jablona/prototypes/jablona/FINDINGS.md), and [Jablona](https://github.com/svene/jablona) 0.1.0.
 - The [report on the small fixes](https://github.com/svene/2026-12-06_tta/issues/93#issuecomment-7981673809) in #93, for the native image.
