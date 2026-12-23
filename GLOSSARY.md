@@ -107,7 +107,7 @@ A response that pairs a View model with the name of the Component route it rende
 _Avoid_: wrapper
 
 **Page envelope**:
-The Envelopes of all Component routes of one page, in order, together with the page's name: `{page, parts: [{route, vm}, …]}`. A Page URL answers it with Hono behind, to a caller that does not ask for HTML and to the Render server. See [Hono behind](docs/techniques/hono-behind/README.md).
+The Envelopes of all Component routes of one page, in order, together with the page's name: `{page, parts: [{route, vm}, …]}`. A Page URL answers it with Hono behind and with Jablona, to a caller that does not ask for HTML; the templates render from it. See [Hono behind](docs/techniques/hono-behind/README.md).
 _Avoid_: page model, composite
 
 **Action**:
@@ -151,7 +151,7 @@ The mapping from each Page URL to the page's title (a Message code where the UI 
 _Avoid_: route table (that one maps route names to templates), sitemap
 
 **Default page**:
-The page an HTML UI shows for `/`: the first entry of the Page table, by rule. `/` redirects to its Page URL, with a Front server, with a Render server and with browser rendering alike.
+The page an HTML UI shows for `/`: the first entry of the Page table, by rule. `/` redirects to its Page URL, wherever the templates run.
 _Avoid_: home page, start page
 
 **Menu**:
@@ -159,7 +159,7 @@ The navigation bar of an HTML UI, one entry per page, the Default page first, dr
 _Avoid_: nav, navigation bar (in prose)
 
 **Bundle version**:
-The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer to htmx, and an open page whose own differs reloads. A Front server or Render server has none of its own: it is deployed with the system.
+The identifier of the browser code an HTML UI runs, which changes whenever that code changes. With browser rendering the server states the Bundle version it serves on every answer to htmx, and an open page whose own differs reloads. Templates that run on a server have none: they are deployed with the system.
 _Avoid_: app version, release (for this kind), build number
 
 ## Messaging
@@ -263,11 +263,11 @@ _Avoid_: error code, error type
 ## Messages
 
 **Message code**:
-The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. It becomes text in the User's language where the templates run: in the browser, or on the Front server. See [ADR 0010](docs/adr/0010-message-codes-translated-where-templates-run.md).
+The key of a message a user may read, sent with its parameters instead of the text, such as a constraint's message key or a Problem type. It becomes text in the User's language where the templates run: in the browser, on the Front server or Render server, or in the system's server with Jablona. See [ADR 0010](docs/adr/0010-message-codes-translated-where-templates-run.md).
 _Avoid_: error code, message key (for the wire), i18n key
 
 **Message catalog**:
-The texts of all Message codes in one language, served by the application wherever its templates run. The browser, or the Front server when it renders the page, looks up every message the user reads in it, the browser's own form checks' included.
+The texts of all Message codes in one language, served by the application wherever its templates run. The browser, or the server that renders the page, looks up every message the user reads in it, the browser's own form checks' included.
 _Avoid_: resource bundle, translation file, dictionary
 
 **Language setting**:

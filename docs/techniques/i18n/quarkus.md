@@ -1,6 +1,6 @@
 # i18n with Quarkus
 
-How Quarkus, Maven and the two UIs realise [i18n](README.md). The modules are those of [HTTP with JSON view models](../../technologies/http-json-vm/README.md): `inbound-http-json-vm` holds the templates in both UIs, and `ui-hono` is the [Front server](../../technologies/hono-quarkus/README.md) of Hono in front.
+How Quarkus, Maven and the two UIs realise [i18n](README.md). The modules are those of [HTTP with JSON view models](../../technologies/http-json-vm/README.md): `inbound-http-json-vm` holds the templates in both UIs, and `ui-hono` is the [Front server](../../technologies/hono-quarkus/README.md) of Hono in front. [Jablona](#jablona-the-catalogs-in-the-system) has no TypeScript templates, so its files and its build differ.
 
 The Scaffolder generates this since 1.14.0 ([svene/2026-11-29_tta-scaffolder#81](https://github.com/svene/2026-11-29_tta-scaffolder/issues/81)). Names and versions here are those of its projects.
 
@@ -133,6 +133,28 @@ Rejected:
 - Catalogs and templates are one build, so there is no version skew.
 
 Rejected: fetching the catalogs from the system at runtime. That is an extra dependency and a startup order, with nothing gained.
+
+## Jablona: the catalogs in the system
+
+With [Jablona](../jablona/README.md) the templates are Java, and so is the translation. Two parts of [tta-libs](https://github.com/svene/2026-12-18_tta-libs) 0.5.0 do it:
+
+- **`JavaMessagesWriter`** in `tta-i18n` runs in the build. It takes the place of `MessageCodesWriter` and of [stage 2](#stage-2-the-projects-merge-script): it checks the catalogs and writes `Msg.java`, a method per Message code of `en.json`.
+- **`tta-i18n-runtime`** is a dependency of `inbound-http-json-vm`. It chooses the User's language, looks up and formats the texts, and adds `text` to problem details. It brings ICU4J, 15 MB.
+
+```java
+Msg.orderListSent(Msg.item(line.item()), Msg.quantity(line.quantity()))   // {$quantity :integer}× {$item}
+Texts.formatNumber(line.table())
+Texts.translate(code, params, english)                                    // a code that comes as data
+```
+
+- **Each parameter name has a type of its own**, so a swapped, missing or extra parameter does not compile. The wrong value under the right name, `Msg.quantity(line.table())`, still does.
+- **The catalogs are resources**: `src/main/resources/messages/<tag>.json` for the project's, and stage 1's output as `validation-messages/<tag>.json`. Gaps are filled at run time: project, validation messages, English.
+- **Both generators run in `generate-sources`**, stage 1 first, since `Msg` has to be there before the compiler. The Maven configuration is in the [README of tta-libs](https://github.com/svene/2026-12-18_tta-libs#message-codes-in-java).
+- **Everything happens inside `Texts.in(language, …)`**, which the [filter pair](../jablona/quarkus.md#i18n) calls. Outside it, `Msg` and `Texts` throw.
+- **`ProblemTexts.withTexts`** takes and returns a `Map`, so the project converts its problem details with Jackson first.
+- **Missing parameters and codes** behave as [in the browser](README.md#the-message-catalog), with the warning in the server's log.
+- **Dates and times** are in the time zone of the system's process.
+- **The texts are those of the TypeScript library.** The tests of `tta-i18n-runtime` compare more than 14,000 recorded ones, on the JVM and most of them in a native image.
 
 ## Problem details and the browser's checks
 
