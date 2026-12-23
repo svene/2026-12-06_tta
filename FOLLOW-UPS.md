@@ -22,3 +22,4 @@ One checkbox per item of the other repos. A session working in that repo makes t
 
 - [#12](https://github.com/svene/2026-12-06_tta/issues/12): server-rendered approaches as Techniques; parked until a project needs one.
 - [#40](https://github.com/svene/2026-12-06_tta/issues/40): a TTA demo app (a new repo, later): a validation page (the cases the Scaffolder's Frontend demo leaves behind) and server push pages, the approaches and subtleties side by side.
+- [#101](https://github.com/svene/2026-12-06_tta/issues/101): Postgres `LISTEN`/`NOTIFY` as the [fan-out across replicas](docs/techniques/server-push/quarkus.md#fan-out-across-replicas) for Server push. The decisions are made; next is a prototype with two replicas, then the rule goes into the docs.
