@@ -20,6 +20,7 @@ How Quarkus and Maven realise [Hono behind](README.md). The facts come from the 
 ## The client
 
 - **`@ApplicationScoped`, not `@Singleton`.** Quarkus creates the filters during static initialisation, when there is no `Vertx` yet. A `@Singleton` that injects it fails the start; the client proxy of an `@ApplicationScoped` bean waits for the first call.
+- **The body is read inside the callback that sends the request**, on the event loop. As a further `compose` on the calling (virtual) thread, that step can come after the answer; its body is then lost, and the User gets an empty `200` with nothing in the log. The prototype had this fault: on two cores, about 2 answers in 1,000.
 - **A larger pool than Vert.x's default of 5 connections**: 50 in the prototype.
 - **The timeout covers the whole exchange**, the wait for a pooled connection and the body included. An answer that breaks off half way is a `503`, and nothing of it is sent.
 
