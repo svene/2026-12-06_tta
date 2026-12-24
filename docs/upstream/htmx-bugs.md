@@ -8,6 +8,7 @@ Each entry gives what happens, the cause in the code, how TTA works around it, a
 |---|---|---|---|---|---|
 | 1 | Build of `dist/htmx.js` + `hx-multipart` | 4.0.2 | A JSON `HX-Trigger` or `HX-Location` in a part throws and ends the stream | Shim in `hx-ui-events` | no |
 | 2 | `hx-sse` reconnect | 4.0.2 | A reconnect that lands on a login page counts as connected and loops | 401 + `HX-Refresh` for htmx requests | no |
+| 3 | `hx-sse` in Firefox | 4.0.2 | Only one tab gets a stream of a URL | `cache: "no-store"` set in `hx-ui-events` | no |
 
 ## 1. `htmx.__HCON` is undefined in the dist build, so hx-multipart cannot parse JSON part headers
 
@@ -58,3 +59,15 @@ Found in [#29](https://github.com/svene/2026-12-06_tta/issues/29) (prototype bra
 **TTA workaround.** The server answers a request with `HX-Request: true` and no session with `401` + `HX-Refresh: true` instead of the 302; a navigation keeps the 302. hx-sse then fires `htmx:sse:error` with `status: 401`, and `hx-ui-events` reloads the page. See *Session expiry* in [Choosing server push](../techniques/choosing-server-push.md).
 
 **Fix proposal.** In the reconnect loop, after the `ok` check, treat a response whose Content-Type does not include `text/event-stream` like a failed one: fire `htmx:sse:error` with the status and the type, increase `connection.attempt`, and continue with backoff. That is what hx-multipart already does.
+
+## 3. hx-sse gives only one tab a stream in Firefox
+
+Found in the Scaffolder ([PR 127](https://github.com/svene/2026-11-29_tta-scaffolder/pull/127)), by running the generated end-to-end tests in Firefox.
+
+**What happens.** Two tabs open the same `hx-sse:connect` URL. The first gets its stream; the request of the second waits, and it hears nothing. Chromium is not affected.
+
+**Cause.** Firefox lets a second request for a URL wait until the answer to the first is complete, which a stream never is. `EventSource` avoids this. hx-sse uses `fetch`, for the first connection and for reconnects, and sets no `cache` mode. A `Cache-Control: no-store` in the answer does not help.
+
+**TTA workaround.** `hx-ui-events` sets `ctx.request.cache = "no-store"` in `htmx_before_request`; hx-sse reconnects with the same request. See [One channel per tab](../techniques/server-push/htmx.md#one-channel-per-tab).
+
+**Fix proposal.** hx-sse sets `ctx.request.cache = "no-store"` itself for `hx-sse:connect`, unless the page has set another mode.

@@ -2,7 +2,7 @@
 
 How a Quarkus and Maven project realises [Hono in front](../../techniques/hono-in-front/README.md): a Hono [Front server](../../../GLOSSARY.md#ui) on Node, in front of the Quarkus application of [HTTP JSON view models with Quarkus](../http-json-vm/quarkus.md). The name lists the servers in the order a request reaches them (Hono, then Quarkus); a Spring version would be `hono-spring`.
 
-The tta Scaffolder offers it as `--hono-in-front` from 0.12.0, as an alternative to `--htmx-hono` (`./ttaw diff --add hono-in-front` for an existing project). What is here was verified first in a throwaway prototype, then in the Scaffolder; a section that is still only proposed says so.
+The tta Scaffolder offers it from 0.12.0, as one of its HTML UIs: `--ui hono-in-front` since 2.0.0, `--hono-in-front` before (`./ttaw diff --add hono-in-front` for an existing project). What is here was verified first in a throwaway prototype, then in the Scaffolder; a section that is still only proposed says so.
 
 ## What a project consists of
 
