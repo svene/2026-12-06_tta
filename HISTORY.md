@@ -211,6 +211,11 @@ The test class order with OpenAPI ([svene/2026-11-29_tta-scaffolder#97](https://
 - The OpenAPI layer's `junit-platform.properties` replaced Quarkus's class orderer to run `ContractCoverageTest` last. Avro's tests have test profiles, and Quarkus refuses a suite with test profiles and a replaced orderer. The setting is `quarkus.test.class-orderer` in `META-INF/microprofile-config.properties` now; [OpenAPI with Quarkus](docs/techniques/openapi/quarkus.md) and [Quarkus + Maven: Tests](docs/architecture/quarkus-maven.md#tests) follow.
 - Avro with OpenAPI is two states, `kafka+avro+openapi` and `kafka+avro+validation+openapi` (45 states in all). Avro was thought to change nothing OpenAPI touches.
 
+Two flaws of the generated project ([svene/2026-11-29_tta-scaffolder#131](https://github.com/svene/2026-11-29_tta-scaffolder/issues/131), [PR 132](https://github.com/svene/2026-11-29_tta-scaffolder/pull/132) and [PR 133](https://github.com/svene/2026-11-29_tta-scaffolder/pull/133)), released in 2.1.0 on 2026-12-24:
+
+- A duration of zero was an empty text; it is "0 sec" now. Jablona formats durations in tta-libs, fixed in 0.8.0 ([svene/2026-12-18_tta-libs#14](https://github.com/svene/2026-12-18_tta-libs/issues/14)), which the generated projects use now. [i18n with Quarkus](docs/techniques/i18n/quarkus.md#messages-with-el) follows.
+- `must be a number` was English in German pages. With an HTML UI and validation, `de.json` has `<package>.Number.message` now; [Validation with Quarkus](docs/techniques/validation/quarkus.md) follows.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).

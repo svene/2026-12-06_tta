@@ -51,7 +51,7 @@ Facts, for Hibernate Validator 9.1.5.Final: 57 messages in English and 26 more l
 
 The server sends them since tta-libs 0.4.0, whose parameters are typed JSON values: numbers, booleans, text and lists.
 
-`:duration` is a function of our own for MessageFormat 2, built on `Intl.DurationFormat`. A `.match` over six unit attributes would have far too many cases.
+`:duration` is a function of our own for MessageFormat 2, built on `Intl.DurationFormat`. That leaves out units of zero, so a duration of zero (`PT0S`, what `@DurationMin` without units sends) would be an empty text; `:duration` shows it as "0 sec", or "0 seconds" with `style=long` (since the Scaffolder 2.1.0, for Jablona tta-libs 0.8.0). A `.match` over six unit attributes would have far too many cases.
 
 The table also corrects mistakes in Hibernate Validator's texts (Hungarian, Chinese, Arabic, Korean). The texts in `hu`, `zh`, `zh-TW`, `ar` and `ko`, and the duration messages in `az`, need a native speaker's review before a project offers those languages.
 
