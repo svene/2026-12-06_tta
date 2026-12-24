@@ -4,7 +4,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP 
 
 This page has the rules; [Hono behind with Quarkus](quarkus.md) has how Quarkus and Maven realise them. Why it exists next to Hono in front: [ADR 0012](../../adr/0012-hono-behind.md). Which one fits: [Choosing a UI approach](../choosing-a-ui.md).
 
-**Status:** a prototype confirmed the design on 2026-12-22. A second run the same day tried the rules decided after it, the dev loop and Kubernetes (k3d). The Scaffolder generates it since 1.16.1 (`--hono-behind`), without a page that has parts from several slices.
+**Status:** a prototype confirmed the design on 2026-12-22. A second run the same day tried the rules decided after it, the dev loop and Kubernetes (k3d). The Scaffolder generates it since 1.16.1 (`--hono-behind`, since 2.0.0 `--ui hono-behind`), without a page that has parts from several slices.
 
 ## What it is
 

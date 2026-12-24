@@ -43,6 +43,7 @@ The three scripts load in this order and none is deferred, so the extensions are
       if (!on(elt)) return;
       if (api.htmxProp(elt).sse) return false; // open, or hx-sse is reconnecting it: never a second stream
       clearTimeout(ctx.requestTimeout); // it would end the retries; connect() times each attempt instead
+      ctx.request.cache = "no-store"; // see "One channel per tab"; hx-sse reconnects with the same request
       ctx.fetch = (url, request) => connect(elt, url, request); // see "When the first connect fails"
     },
     htmx_sse_after_connection: (elt) => {
@@ -56,6 +57,12 @@ The three scripts load in this order and none is deferred, so the extensions are
 ```
 
 A message without an event name (a heartbeat comment never reaches the hooks) is left alone. Where the page sets the `extensions` whitelist in `htmx-config`, it lists `sse` and `ui-events`.
+
+### One channel per tab
+
+Firefox lets a second request for a URL wait until the answer to the first is complete, and a stream never is. So without `cache: "no-store"` on the request, only one tab gets a channel: a second one hears no signal, and `ChannelOpened` never fires in it. `EventSource` avoids this by itself, but hx-sse uses `fetch`. A `Cache-Control: no-store` in the *answer* does not help. Chromium does not wait, so tests that run only there miss it. It is on the list of [htmx bugs found](../../upstream/htmx-bugs.md).
+
+The Scaffolder generates this in all its UIs since 2.0.0 ([PR 127](https://github.com/svene/2026-11-29_tta-scaffolder/pull/127)). Projects of older versions have the bug.
 
 ### Dev reload
 

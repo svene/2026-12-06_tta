@@ -4,7 +4,7 @@ A [Technique](../../../GLOSSARY.md#the-architecture): the browser side of [HTTP 
 
 This page has the rules; [Jablona with Quarkus](quarkus.md) has how Quarkus and Maven realise them. Why it exists next to the Hono approaches: [ADR 0013](../../adr/0013-jablona.md). Which one fits: [Choosing a UI approach](../choosing-a-ui.md).
 
-**Status:** a prototype confirmed the design on 2026-12-23. The Scaffolder does not generate it yet ([svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)).
+**Status:** a prototype confirmed the design on 2026-12-23. The Scaffolder generates it since 2.0.0 (`--ui jablona`, [svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109)), also with [OpenAPI](../openapi/README.md) and [end-to-end tests](../e2e-testing/README.md).
 
 ## What it is
 
@@ -101,7 +101,7 @@ With [i18n](../i18n/README.md), text is translated where the templates run ([ADR
 
 ### Deployment
 
-One process on a plain JDK. The templates are part of the system, so version skew does not arise. Node runs only in the build, for the browser code.
+One process on a plain JDK. The templates are part of the system, so version skew does not arise. Node runs only in the build, for the browser code. The Scaffolder generates no Kubernetes example for it: that is for the UIs with two servers.
 
 ## Applying it to a new feature
 
@@ -118,7 +118,7 @@ The filter pair does not change.
 
 - **The wire**: the tests ask for no HTML, so they get JSON. Moving from Hono behind changed none of them.
 - **The rendering**, on the running system: page or fragment, the language, the headers, and every row of the [failure table](#failure).
-- **The conventions the compiler cannot see**, by a test that reads the templates: no `raw`, no URL or event name written out, an Action's method exists and has the attribute's verb, `hx-sync` on a component that re-fetches on UI events.
+- **The conventions the compiler cannot see**, by a test that reads the templates: no `raw`, no URL or event name written out, an Action's method exists and has the attribute's verb, a form's fields are the parameters of its Action, `hx-sync` on a component that re-fetches on UI events.
 - **End to end** ([End-to-end testing](../e2e-testing/README.md)): the specs of the other server-rendered approaches.
 
 ## Trade-offs
@@ -137,10 +137,11 @@ Against another Java template engine (Qute, JTE):
 - **The IntelliJ plugin is a prototype.** Without it, a template is plain text in the editor.
 - **What it gives** is the style: markup with plain Java in place, nested as in Hono. A comparison with JTE in a TTA project was not made. The translation code would be needed with any of them.
 
-Not tried: an [OpenAPI spec](../openapi/README.md) of the view models, a native image of a whole TTA project, browsers other than Chromium, Spring.
+Not tried: a native image with Kafka or OpenAPI, WebKit, Spring.
 
 ## Sources
 
 - The decision and its reasons: [#93](https://github.com/svene/2026-12-06_tta/issues/93#issuecomment-7982795574).
 - The prototype on the branch [`prototype/jablona`](https://github.com/svene/2026-12-06_tta/tree/prototype/jablona/prototypes/jablona) ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/jablona/prototypes/jablona/FINDINGS.md), 2026-12-23): a project of the tta Scaffolder with Hono behind and Validation, whose Render server was replaced by Jablona (then named jhtml). Same as the original: 6,321 HTTP answers, 13,936 texts, and 27 browser steps each in English and German. It is published on the released Jablona 0.1.0 and tta-libs 0.5.0: its 200 tests pass, and the HTTP and browser comparisons were repeated with the same result. The texts were compared before the move; the recorded ones are now a test of tta-libs.
+- The Scaffolder's 2.0.0: OpenAPI ([PR 126](https://github.com/svene/2026-11-29_tta-scaffolder/pull/126)), the dev reload ([PR 124](https://github.com/svene/2026-11-29_tta-scaffolder/pull/124)), the native image and Firefox ([PR 127](https://github.com/svene/2026-11-29_tta-scaffolder/pull/127)).
 - [Jablona](https://github.com/svene/jablona) 0.1.0 and its README.

@@ -1,6 +1,6 @@
 # htmx + Hono with Quarkus
 
-How the [htmx + Hono Technique](README.md) is realised with Quarkus and Maven. A project the tta Scaffolder made with `htmx-hono=true` has all of this in its module `inbound-http-json-vm`; the Java side of that module is on [HTTP JSON view models with Quarkus](../../technologies/http-json-vm/quarkus.md).
+How the [htmx + Hono Technique](README.md) is realised with Quarkus and Maven. A project the tta Scaffolder made with `ui=htmx-hono` (`htmx-hono=true` before 2.0.0) has all of this in its module `inbound-http-json-vm`; the Java side of that module is on [HTTP JSON view models with Quarkus](../../technologies/http-json-vm/quarkus.md).
 
 ## Where the files are
 

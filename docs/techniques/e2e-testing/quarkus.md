@@ -1,6 +1,6 @@
 # End-to-end testing with Quarkus
 
-How the [end-to-end testing Technique](README.md) is realised with Quarkus and Maven. A project the tta Scaffolder made with `playwright=true` (which needs `htmx-hono=true`) has all of this in `e2e-playwright/` at the project root, next to the Maven modules. It is not a module of the Maven reactor ([Quarkus + Maven: Modules](../../architecture/quarkus-maven.md#modules)).
+How the [end-to-end testing Technique](README.md) is realised with Quarkus and Maven. A project the tta Scaffolder made with `playwright=true` (which needs an HTML UI, such as `ui=htmx-hono`) has all of this in `e2e-playwright/` at the project root, next to the Maven modules. It is not a module of the Maven reactor ([Quarkus + Maven: Modules](../../architecture/quarkus-maven.md#modules)).
 
 ## The files
 

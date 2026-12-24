@@ -1,6 +1,6 @@
 # HTTP JSON view models with Quarkus
 
-How the [HTTP with JSON view models Technology](README.md) is realised with Quarkus REST and Maven. A project the tta Scaffolder made with `htmx-hono=true` has all of this in its module `inbound-http-json-vm`. Its reservation slice is the reference.
+How the [HTTP with JSON view models Technology](README.md) is realised with Quarkus REST and Maven. A project the tta Scaffolder made with `ui=htmx-hono` (`htmx-hono=true` before 2.0.0) has all of this in its module `inbound-http-json-vm`. Its reservation slice is the reference.
 
 ## What a slice consists of
 

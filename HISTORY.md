@@ -246,6 +246,7 @@ Jablona ([#93](https://github.com/svene/2026-12-06_tta/issues/93)), [the Techniq
   As done: [PR 2](https://github.com/svene/2026-09-05_hypermedia-htmx-umbrella-project/pull/2) there, with a phase of its own in its history.
 - Whether the Scaffolder generates Jablona is decided separately.
   As decided: it does, as a fourth HTML UI, after Hono behind is finished: [svene/2026-11-29_tta-scaffolder#109](https://github.com/svene/2026-11-29_tta-scaffolder/issues/109). That issue also keeps what #93 found on the way and left open.
+  As done: released in 2.0.0 on 2026-12-23, as `--ui jablona`; the option `--ui` replaces a flag per HTML UI ([svene/2026-11-29_tta-scaffolder#122](https://github.com/svene/2026-11-29_tta-scaffolder/issues/122)). New against the prototype: OpenAPI, end-to-end tests, a dev reload and a native image. The look in Firefox found that only one tab got a push channel, in every UI; fixed in the same release ([One channel per tab](docs/techniques/server-push/htmx.md#one-channel-per-tab)). The docs follow, in [Jablona with Quarkus](docs/techniques/jablona/quarkus.md). What #93 left open has issues of its own: svene/2026-11-29_tta-scaffolder#129 to #131, svene/jablona#1 and #2, and a comment in svene/2026-11-29_tta-scaffolder#79.
 
 ## Source repos
 
