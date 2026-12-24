@@ -18,9 +18,8 @@ One checkbox per item of the other repos. A session working in that repo makes t
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
 - [svene/2026-11-29_tta-scaffolder#129](https://github.com/svene/2026-11-29_tta-scaffolder/issues/129): Hono behind, the route table is a cross slice that uses both feature slices.
 - [svene/2026-11-29_tta-scaffolder#130](https://github.com/svene/2026-11-29_tta-scaffolder/issues/130): the browser bundle as a published library, so that a project with Jablona needs no Node. Not decided.
-- [svene/2026-11-29_tta-scaffolder#131](https://github.com/svene/2026-11-29_tta-scaffolder/issues/131): two flaws of the generated project, a duration of zero and `must be a number` in German pages.
 - [svene/jablona#1](https://github.com/svene/jablona/issues/1) and [#2](https://github.com/svene/jablona/issues/2): tests cannot get at a parsed template; the IntelliJ plugin is a prototype.
-- [svene/2026-12-18_tta-libs#13](https://github.com/svene/2026-12-18_tta-libs/issues/13): publish tta-libs 0.7.0 on Maven Central, from 2027-01-01. Until then a project of the Scaffolder 2.0.0 builds only where 0.7.0 is installed locally.
+- [svene/2026-12-18_tta-libs#13](https://github.com/svene/2026-12-18_tta-libs/issues/13): publish tta-libs 0.8.0 on Maven Central, from 2027-01-01; 0.7.0 is skipped. Until then a project of the Scaffolder 2.1.0 builds only where 0.8.0 is installed locally. One of 2.0.0 names 0.7.0, which will not be published.
 
 ## Open topics in this repo
 
