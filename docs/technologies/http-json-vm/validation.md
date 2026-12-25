@@ -57,7 +57,7 @@ sequenceDiagram
             X->>F: persons.setCustomValidity(text or detail), reportValidity()
             F-->>U: native message at the field
             U->>F: types in persons
-            X->>F: persons.setCustomValidity("")
+            X->>F: persons.setCustomValidity(""), or the text of the state it is in now
         end
     end
 ```
@@ -99,12 +99,12 @@ A code the catalog has no message for writes no attribute, and the browser shows
 
 An htmx 4 extension, `form-problems`, registered with `htmx.defineExtension`, in the bundle beside the renderer ([htmx + Hono: The extension](../../techniques/htmx-hono/README.md#the-extension)) but independent of it: it works the same with server-rendered HTML. **It only shows text and has no catalog**, so it is the same in both UIs.
 
-When the browser finds an invalid field (its `invalid` event, which does not bubble, so the extension listens in the capture phase), the extension takes the first validity state the field is in that has a `data-validity-*` attribute and sets its text with `setCustomValidity`, cleared by the next edit, so the browser's message is the server's, word for word. A field that still shows the server's message keeps it.
+When the browser finds an invalid field (its `invalid` event, which does not bubble, so the extension listens in the capture phase), the extension takes the first validity state the field is in that has a `data-validity-*` attribute and sets its text with `setCustomValidity`, so the browser's message is the server's, word for word. The next edit clears it, or, if the field is still invalid, sets the text of the state it is in then. Waiting for the next `invalid` event is not enough: Firefox keeps its message open while the field stays invalid and reads the text again after each edit, so it would show its own ([svene/2026-11-29_tta-scaffolder#140](https://github.com/svene/2026-11-29_tta-scaffolder/issues/140), since 2.4.2). A field that still shows the server's message keeps it.
 
 In `htmx_after_request`:
 
 - it acts only when the request came from a form and the answer is `application/problem+json`;
-- type `INVALID_INPUT`: for each error, pointer `#/x` → the form's `[name="x"]`: `setCustomValidity` with the error's `text`, or its `detail` if it has none (a code the catalog does not know), and an `input` listener that clears it once; then `reportValidity()` on the first such field. The listener is attached so that a second answer does not stack listeners;
+- type `INVALID_INPUT`: for each error, pointer `#/x` → the form's `[name="x"]`: `setCustomValidity` with the error's `text`, or its `detail` if it has none (a code the catalog does not know), and an `input` listener that clears it once, as above; then `reportValidity()` on the first such field. The listener is attached so that a second answer does not stack listeners;
 - an error whose pointer is `#`, nested (`#/items/1/quantity`), or names no field of the form, and a problem of another type: the text goes into the form's `[data-form-problems]` element if it has one, else into `#error-banner`. The text is the problem's `text`, or else its `detail`, for the application's own Problem types; for `about:blank` it is a generic text with the status ([ADR 0003](../../adr/0003-http-errors-are-problem-details.md));
 - it clears `[data-form-problems]` when the form is sent again.
 

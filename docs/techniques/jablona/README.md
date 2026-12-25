@@ -46,7 +46,7 @@ static Html render(KitchenOrdersVM vm) { return html`
 ## Where it sits in TTA
 
 - **The system's inbound module** (`inbound-http-json-vm`) holds everything: View models, Component routes, Actions, templates, the filter pair, the page assembly and two static error pages. A template lives in its feature slice, next to the Receiver and the View model.
-- **The browser code** (the error rules, Form problems, UI events, the language switcher) is still TypeScript, in a module of its own, `ui-browser`. It holds no template.
+- **The browser code** (the error rules, Form problems, UI events, the language switcher) is a few plain JavaScript files in the same module, served as they are. It holds no template and no text.
 - **The core** and the outbound modules do not change. There is no new [Technology](../../../GLOSSARY.md#the-architecture).
 
 ## Rules
@@ -101,7 +101,7 @@ With [i18n](../i18n/README.md), text is translated where the templates run ([ADR
 
 ### Deployment
 
-One process on a plain JDK. The templates are part of the system, so version skew does not arise. Node runs only in the build, for the browser code. The Scaffolder generates no Kubernetes example for it: that is for the UIs with two servers.
+One process on a plain JDK. The templates are part of the system, so version skew does not arise. No Node, in the build neither; only the optional [end-to-end tests](../e2e-testing/README.md) need it. The Scaffolder generates no Kubernetes example for it: that is for the UIs with two servers.
 
 ## Applying it to a new feature
 
@@ -127,6 +127,7 @@ Against [Hono behind](../hono-behind/README.md), from the prototype, which repla
 
 - **One process instead of two**: no second image, no `503` between them, one log.
 - **One compiler** checks the template, its View model and its texts. No TypeScript types are generated from Java.
+- **No Node in the build**, and the price of it: nothing type-checks or minifies the browser scripts. They are a second version of the TypeScript the Hono approaches bundle, so a fix goes into both.
 - **The markup moves almost line by line**, and only the `${…}` are rewritten. The way back to Hono, or to the browser, is the same work again.
 - **15 MB more with i18n**: ICU4J, for the messages. The application grew from 21.6 to 36.8 MB, and the Node process with its 150 MB image went.
 - **No isolation** from a template that never ends.
@@ -137,11 +138,12 @@ Against another Java template engine (Qute, JTE):
 - **The IntelliJ plugin is a prototype.** Without it, a template is plain text in the editor.
 - **What it gives** is the style: markup with plain Java in place, nested as in Hono. A comparison with JTE in a TTA project was not made. The translation code would be needed with any of them.
 
-Not tried: a native image with Kafka or OpenAPI, WebKit, Spring.
+Not tried: a native image with Kafka, WebKit, Spring.
 
 ## Sources
 
 - The decision and its reasons: [#93](https://github.com/svene/2026-12-06_tta/issues/93#issuecomment-7982795574).
 - The prototype on the branch [`prototype/jablona`](https://github.com/svene/2026-12-06_tta/tree/prototype/jablona/prototypes/jablona) ([findings](https://github.com/svene/2026-12-06_tta/blob/prototype/jablona/prototypes/jablona/FINDINGS.md), 2026-12-23): a project of the tta Scaffolder with Hono behind and Validation, whose Render server was replaced by Jablona (then named jhtml). Same as the original: 6,321 HTTP answers, 13,936 texts, and 27 browser steps each in English and German. It is published on the released Jablona 0.1.0 and tta-libs 0.5.0: its 200 tests pass, and the HTTP and browser comparisons were repeated with the same result. The texts were compared before the move; the recorded ones are now a test of tta-libs.
 - The Scaffolder's 2.0.0: OpenAPI ([PR 126](https://github.com/svene/2026-11-29_tta-scaffolder/pull/126)), the dev reload ([PR 124](https://github.com/svene/2026-11-29_tta-scaffolder/pull/124)), the native image and Firefox ([PR 127](https://github.com/svene/2026-11-29_tta-scaffolder/pull/127)).
+- The Scaffolder's 2.4.0: the browser scripts as plain JavaScript ([PR 138](https://github.com/svene/2026-11-29_tta-scaffolder/pull/138)). Until then they were TypeScript in a module `ui-browser`, built by Node. A published library was the alternative.
 - [Jablona](https://github.com/svene/jablona) 0.1.0 and its README.
