@@ -85,9 +85,28 @@ From tta 0.7, `KafkaConventionsTest` in `app-server` fails the build when:
 - a class other than an outbound `*Service` sends;
 - `core` uses a Kafka type;
 - a message type comes from another module;
+- a message record is not registered for reflection (since 2.5.0, [Native image](#native-image));
 - `docs/kafka-messaging.md` loses its README link.
 
 Each failure message says what to change. The other rows of the [rules table](README.md#what-enforces-them) need review.
+
+## Native image
+
+**Every message record carries `@RegisterForReflection`, nested ones included.** A native image keeps only the reflection data the build registers. Quarkus registers the type a channel sends or receives as JSON, but not a record nested in it. Without the annotation, Jackson fails on such a message ("No serializer found for class …"), in the native image only:
+
+```java
+@RegisterForReflection
+record OrderMessage(long id, Note note) {
+    @RegisterForReflection
+    record Note(String text) {}
+}
+```
+
+A class generated from an Avro schema needs nothing: Quarkus registers it.
+
+The Scaffolder does this since 2.5.0, and `KafkaConventionsTest` checks every record in `inbound-kafka` and `outbound-kafka`. A project that takes over the new test annotates its own message records, or its build fails.
+
+A generated project with Kafka, Avro and Validation was compared with its JVM build, by hand and once. The topics are identical: orders, deliveries in three schema versions, invalid and unreadable messages, the dead-letter topics and an outage of the registry. Not tried: Kafka with an HTML UI, and a well-formed message dead-lettered after its retries.
 
 ## With htmx-hono
 
