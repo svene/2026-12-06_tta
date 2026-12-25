@@ -5,6 +5,7 @@ What is still to do, here and in the other repos that must change because of thi
 ## Issues
 
 - [#10](https://github.com/svene/2026-12-06_tta/issues/10): adapt svene/2026-07-26_quarkus-hexagon-demo-mm-per-tech to validation and problem details, once the validation topic here is stable.
+- [svene/2026-11-17_ai-skills#59](https://github.com/svene/2026-11-17_ai-skills/issues/59): the skills follow Scaffolder 2.5.0: raise `TTA_VERSION`, and a checklist row in `tta:kafka` for message records registered for reflection.
 - [svene/2026-11-29_tta-scaffolder#70](https://github.com/svene/2026-11-29_tta-scaffolder/issues/70): migrate the generated projects to Quarkus 4. Quarkus 4 brings Jackson 3, so the JSON error mapping compiles against only one Jackson; supporting Quarkus 3 and 4 from one code base was dropped (#23).
 - [svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79): `quarkus:dev`, a new class with constraints in core breaks the live reload.
 - [svene/jablona#1](https://github.com/svene/jablona/issues/1) and [#2](https://github.com/svene/jablona/issues/2): tests cannot get at a parsed template; the IntelliJ plugin is a prototype.
