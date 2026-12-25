@@ -22,6 +22,13 @@ Wire types ([#2](https://github.com/svene/2026-12-06_tta/issues/2)) and problem 
 - Problem details ([ADR 0003](docs/adr/0003-http-errors-are-problem-details.md)): `tta/skills/validation/references/boundaries/http-jsonapi.md` and the validation checklist describe the `400` as `application/problem+json` with `errors: [{detail, pointer}]`, built through `ProblemResponse`, and the arch-test row as `json_api_answers_errors_through_problem_response`; `tta/skills/htmx-hono` checklist row 10 also flags a problem details response that is swapped ([htmx + Hono: The extension](docs/techniques/htmx-hono/README.md#the-extension)).
 - The JSON API's two error rules (`json_api_answers_errors_through_problem_response`, `json_api_receivers_map_unreadable_bodies`) are rules of the architecture, not of validation ([Architecture tests](docs/architecture/quarkus-maven.md#architecture-tests)): move validation checklist rows 10 and 16 to the triptych skill's conformance check, with the row counts and expected results. The global mappers answer every `4xx` and `5xx` to a JSON caller, a wildcard `Accept` does not count, and an unreadable-body mapper hands any other `WebApplicationException` to the same code ([Errors are problem details](docs/technologies/http-jsonapi/README.md#errors-are-problem-details)); the htmx-hono row 10 can name the `ctx.swap = "none"` hook ([The extension](docs/techniques/htmx-hono/README.md#the-extension)).
 
+The batched skill changes ([#8](https://github.com/svene/2026-12-06_tta/issues/8)), done 2026-12-24: "skill changes for svene/2026-11-17_ai-skills, batched: adapted once, after the Scaffolder work of several topics." One list per skill, with one session and one PR each. New skills: `tta:openapi`, `tta:hono-in-front`, `tta:jablona` and `tta:hono-behind`.
+
+With them, the last open items of two tracking issues are done, "one checkbox per item of the other repos":
+
+- [#4](https://github.com/svene/2026-12-06_tta/issues/4): the OpenAPI Technique ([ADR 0004](docs/adr/0004-spec-first-openapi.md)).
+- [#5](https://github.com/svene/2026-12-06_tta/issues/5): form errors as problem details ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
+
 ## svene/2026-11-29_tta-scaffolder
 
 Pointing the Scaffolder here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)):
@@ -232,6 +239,12 @@ Two bugs found while testing that change, both older than it:
 - Firefox showed its own text at a field that was edited from one violation into another. The Form problems extension sets the text of the new state at once now, in all four UIs ([svene/2026-11-29_tta-scaffolder#140](https://github.com/svene/2026-11-29_tta-scaffolder/issues/140), [PR 144](https://github.com/svene/2026-11-29_tta-scaffolder/pull/144)), released in 2.4.2 on 2026-12-25.
 
 A smaller CI matrix for the Scaffolder ([svene/2026-11-29_tta-scaffolder#142](https://github.com/svene/2026-11-29_tta-scaffolder/issues/142), [PR 143](https://github.com/svene/2026-11-29_tta-scaffolder/pull/143)), done 2026-12-25: each released change ran the full matrix three times. A PR runs 36 jobs now, a push to `main` none of the matrix, and a release tag all 62. No generated code changed.
+
+Kafka and Avro in a native image ([svene/2026-11-29_tta-scaffolder#77](https://github.com/svene/2026-11-29_tta-scaffolder/issues/77), [PR 145](https://github.com/svene/2026-11-29_tta-scaffolder/pull/145)), released in 2.5.0 on 2026-12-25: "native image, the Kafka and Avro states not tried. Left over from scaffolder#72."
+
+- `kafka+avro+validation` already consumed and produced as its JVM build does. One gap: Quarkus registers the type a channel sends or receives as JSON for reflection, but not a record nested in it. Every message record carries `@RegisterForReflection` now, and `KafkaConventionsTest` checks it. Avro needs no rule. [Kafka with Quarkus](docs/technologies/kafka/quarkus.md#native-image) follows.
+- A project that takes over the new `KafkaConventionsTest` must annotate its own message records, nested ones included, or its build fails.
+- Not tried: Kafka with an HTML UI, and a well-formed message dead-lettered after its retries.
 
 ## This repo
 

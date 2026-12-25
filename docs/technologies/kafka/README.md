@@ -98,6 +98,7 @@ flowchart TD
 | only an `outbound-kafka` `*Service` sends; no plain producer in production code | minor | `KafkaConventionsTest` |
 | every Receiver and Service has a `@QuarkusTest` in `app-server`; a consumer test plays a foreign producer | minor | review |
 | no message type shared between `inbound-kafka` and `outbound-kafka`; no Kafka type in `core` | major | `KafkaConventionsTest` |
+| with Quarkus: every message record is registered for reflection, nested ones included ([Native image](quarkus.md#native-image)) | minor | `KafkaConventionsTest` (tta ≥ 2.5) |
 | with validation: invalid → `<OP>_INVALID` and skip, unprocessable → dead-letter topic | major | review |
 | a class generated from an Avro schema lives in a Technology module and is used only there; no Handler or SPI sees it | major | `AvroArchitectureTest` |
 | the consumer's copy of an external schema can read what the producer has published | major | the offline compatibility test |
@@ -162,3 +163,4 @@ The concrete code and keys are in [Quarkus](quarkus.md).
 - the [kafka skill](https://github.com/svene/2026-11-17_ai-skills/tree/544d9fe/plugins/tta/skills/kafka) @544d9fe, with `references/unprocessable-messages.md` and its conformance checklist.
 - the wayfinder map [Contracts beyond HTTP](https://github.com/svene/2026-12-06_tta/issues/13) (2026-12-12), its tickets [How messages get a schema](https://github.com/svene/2026-12-06_tta/issues/15), [An Avro channel in a Scaffolder project](https://github.com/svene/2026-12-06_tta/issues/34) and [What covers what the message schema doesn't](https://github.com/svene/2026-12-06_tta/issues/35).
 - the tta Scaffolder's [kafka templates](https://github.com/svene/2026-11-29_tta-scaffolder/tree/60e0702/src/main/resources/templates/kafka) @60e0702, with `docs/kafka-messaging.md`.
+- the Scaffolder's [PR 145](https://github.com/svene/2026-11-29_tta-scaffolder/pull/145), released in 2.5.0, for the native image.

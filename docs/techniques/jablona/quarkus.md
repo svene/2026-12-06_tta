@@ -189,7 +189,7 @@ A generated project with Validation builds as a native image without any change.
 ./mvnw package -DskipTests -Dquarkus.native.enabled=true -Dquarkus.native.container-build=true
 ```
 
-With Validation and OpenAPI it was compared the same way for 2.4.1: pages, fragments, JSON, form posts and problem details, in English and German, are the same. The push channel was not compared there. Kafka was not tried in a native image.
+With Validation and OpenAPI it was compared the same way for 2.4.1: pages, fragments, JSON, form posts and problem details, in English and German, are the same. The push channel was not compared there. Kafka was compared in a native image only without an HTML UI ([Kafka with Quarkus: Native image](../../technologies/kafka/quarkus.md#native-image)).
 
 ## Sources
 
