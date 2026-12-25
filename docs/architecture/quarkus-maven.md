@@ -59,6 +59,8 @@ Every module except `app-server` has `src/main/resources/META-INF/beans.xml`, so
   slices().matching(config.rootPackage() + ".(*).(*)..").namingSlices("$1.$2").should().beFreeOfCycles()
   ```
 
+  It sees classes only. The TypeScript beside them has a conventions test of its own ([htmx + Hono with Quarkus](../techniques/htmx-hono/quarkus.md#where-the-files-are)).
+
   No rule checks that a module's generated [Contracts](../../GLOSSARY.md#boundary) sit in the right feature slice: a missing or misnamed generator execution already fails the compile, because the Receiver cannot find its `<X>Contract`.
 
   The root package, the `feature` and `cross` segment names and the four suffixes come from `TriptychArchitectureConfig`, which defaults to the Triptych convention.

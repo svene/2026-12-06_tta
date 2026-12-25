@@ -56,14 +56,15 @@ sequenceDiagram
 
 **`render`.** A template returns Hono's `HtmlResult`: a boxed `HtmlEscapedString`, possibly a Promise. `String(…)` runs Hono's stringify phase and yields the primitive string htmx needs. An unknown route renders `<div class="route-not-found">Route '<name>' not found</div>`; with the route names checked against Java, it should not happen.
 
-**The route table** maps each route name to `{url, render}`: `url` builds the route's URL (`nameUrl("ReservationForm")`, or `nameIdUrl` with an `?id=` parameter); `render` is the template. The bundle's entry registers the extension with it: `registerHonoExtension(routes)`.
+**The route table** maps each route name to `{url, render}`: `url` builds the route's URL (`nameUrl("ReservationForm")`, or `nameIdUrl` with an `?id=` parameter); `render` is the template. Each feature slice has a table of its own routes, and one file outside the slices joins them. The bundle's entry registers the extension with the joined table: `registerHonoExtension(routes)`.
 
 ## Where it sits in TTA
 
 All of it lives in the inbound module of the HTTP with JSON view models Technology (`inbound-http-json-vm`), next to the Java of the same slice. It never reaches the core.
 
-- **Cross slice** (`cross/htmlrender`): the extensions, `render`, the route types and helpers, the URL-only HTTP client, the route table, the Page table, the API clients, the bundle's entry.
-- **Feature slice**: the templates, one file per route, beside the `*VM` records and Receivers of the feature.
+- **Cross slice** (`cross/htmlrender`): the extensions, `render`, the route types and helpers, the URL-only HTTP client, the Page table, the API clients.
+- **Feature slice**: the templates, one file per route, and the slice's route table, beside the `*VM` records and Receivers of the feature.
+- **Outside the slices**, in the root package: the joined route table and the bundle's entry. They need every feature, which no [slice](../../architecture/README.md#slices) may; for the same reason no slice imports them.
 - **The shell** `index.html`: the one answer to every Page URL. It is no static resource: it has no URL of its own.
 - **Static resources**: htmx and Bulma, vendored; the built bundle.
 
@@ -238,7 +239,7 @@ The tta Scaffolder's htmx-hono conformance check has 17 rows; these are the brow
 The Java side first: the VMs, the routes and the Receivers ([HTTP with JSON view models: Applying it to a new feature](../../technologies/http-json-vm/README.md#applying-it-to-a-new-feature), steps 1–6). Build once, so the TypeScript names are generated. Then:
 
 1. **Templates.** One `<x>-<component>.ts` per route in the feature, next to its VM, each exporting `<RouteName> = (vm: <RouteName>VM): HtmlResult => html\`…\``, following [Templates](#templates). With [i18n](../i18n/README.md#applying-it-to-a-new-feature), every text in it is `t("<code>", {…})`, and the code goes into the project's texts for each language.
-2. **Route table.** One entry per route in `routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. The `satisfies` check fails until every route has one.
+2. **Route table.** One entry per route in the slice's `<x>-routes.ts`: `<RouteName>: {url: () => nameUrl("<RouteName>"), render: <RouteName>}`. A new slice's table is also joined in `routes.ts`: `...<x>Routes`. The `satisfies` check there fails until every route has an entry.
 3. **API client.** One line in `api.ts` per Action Receiver: `export const <x>Api = new <X>ActionReceiverClient(urlOnly);`.
 4. **Navigation.** Without OpenAPI, a new page is one `UiPage` constant: its Page URL, its title and its Component routes, in order; the Page table is generated from it and the shell is served for it. With OpenAPI, it is a path in the spec, its method on the Receiver that serves the shell, and its entry in `pages.ts`; a missing one of the last two fails the build. With i18n the title is a Message code. The Menu follows from the table; to make the page the Default page, make it the table's first entry (with OpenAPI, also the target of the Receiver's `/` redirect). A link inside a template is `<a href="<Page URL>">`. Never push a Component route URL ([Pages and navigation](#pages-and-navigation)).
 5. **Build.** The type check runs before the bundle; a missing route, a renamed field or a changed Action breaks it.
