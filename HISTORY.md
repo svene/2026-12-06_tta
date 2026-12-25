@@ -221,6 +221,11 @@ The Hono route table per feature slice ([svene/2026-11-29_tta-scaffolder#129](ht
 - All three Hono UIs shared that file, so all three changed: each feature slice has its `<x>-routes.ts`, and `routes.ts` in the root package, outside the slices, joins them. htmx + Hono's `main.ts` moved to the root package too, since it needs the joined table.
 - A conventions test applies the slice rules to the TypeScript imports. [htmx + Hono with Quarkus](docs/techniques/htmx-hono/quarkus.md#where-the-files-are) follows.
 
+The browser bundle as a published library, so that a project with Jablona needs no Node ([svene/2026-11-29_tta-scaffolder#130](https://github.com/svene/2026-11-29_tta-scaffolder/issues/130), [PR 138](https://github.com/svene/2026-11-29_tta-scaffolder/pull/138)), merged 2026-12-25 for 2.4.0. Decided against a library:
+
+- Jablona's browser scripts are plain JavaScript files in the project now, and the module `ui-browser` is gone. Only the optional Playwright suite still needs Node. The Hono UIs keep TypeScript and esbuild.
+- The price: nothing type-checks or minifies these scripts, and the error rules, form problems and UI events exist twice in the templates, as TypeScript for Hono and as JavaScript for Jablona, so a fix must go into both.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
