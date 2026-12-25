@@ -10,7 +10,7 @@ How the [HTTP with JSON view models Technology](README.md) is realised with Quar
 | `inbound-http-json-vm`, `cross.htmlrender.infra` | the shared dispatch: envelope, route types, the one `/uiroute` endpoint, the header names, the [Field constraints](../../../GLOSSARY.md#validation) mapping | `UiResponse`, `UiRoute`, `UiRouteSource`, `UiRouteCatalog`, `UiRouteReceiver`, `HtmxHeaders`, `Shell`, `PageReceiver` and the Page table's classes ([The static shell](#the-static-shell)), `FieldConstraints` (until [ADR 0005](../../adr/0005-form-errors-are-problem-details.md): `FormErrors`) |
 | `inbound-http-json-vm`, `cross.htmlrender.app` | the application's names | `UiRouteName` (with its `Catalog`), `UiEventName`, `UiPage` ([The static shell](#the-static-shell)) |
 | `inbound-http-json-vm`, feature slice | the view models and the two Receivers | `ReservationPageVM`, `ReservationFormVM`, `ReservationUiReceiver`, `ReservationActionReceiver` |
-| `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `routes.ts`, `pages.ts`, `api.ts` |
+| `inbound-http-json-vm`, next to the Java | the browser side ([htmx-hono](../../techniques/htmx-hono/)) | the templates, `reservation-routes.ts`, `routes.ts`, `pages.ts`, `api.ts` |
 | `inbound-http-json-vm`, `src/main/shell` | the static shell's source | `index.html` |
 | `inbound-http-json-vm`, `META-INF/resources` | the vendored browser libraries | htmx, Bulma |
 | assembly module | the tests | `ReservationUiTest`, `PagesTest` |

@@ -8,11 +8,30 @@ The TypeScript lives in `src/main/java`, next to the Java of its slice:
 
 | Path (under `src/main/java/<pkg>/`) | Holds |
 |---|---|
+| the root package itself | `main.ts` (the bundle's entry), `routes.ts` (joins the slices' route tables) |
 | `cross/htmlrender/infra/` | `hx-hono.ts` (the extension), `render.ts`, `route-types.ts`, `route-helpers.ts`, `api-client.ts` (`urlOnly`, `basePath`), `hx-ui-events.ts` (the extension of the Push channel), `form-problems.ts` (the extension that shows a form's problem details on its fields), `page-table.ts` (the extension that fills the Menu and the main area); `Shell` and the Page table's classes ([The static shell](../../technologies/http-json-vm/quarkus.md#the-static-shell)); `BundleCaching` and `BundleVersionFilter` ([Version skew](#version-skew)); `UiEventsSSE` and `UiChannelOpened` ([Server push with Quarkus](../server-push/quarkus.md)) |
-| `cross/htmlrender/app/` | `main.ts` (the bundle's entry), `routes.ts` (the route table), `api.ts` (the bound helpers and API clients), `pages.ts` (the Page table, [Pages and navigation](README.md#pages-and-navigation)), `UiRouteName`, `UiEventName`, `UiPage`; with OpenAPI `UiRouteName` and `UiPage` go, and `PageReceiver` is here ([with OpenAPI](../../technologies/http-json-vm/openapi.md#page-urls)) |
+| `cross/htmlrender/app/` | `api.ts` (the bound helpers and API clients), `pages.ts` (the Page table, [Pages and navigation](README.md#pages-and-navigation)), `UiRouteName`, `UiEventName`, `UiPage`; with OpenAPI `UiRouteName` and `UiPage` go, and `PageReceiver` is here ([with OpenAPI](../../technologies/http-json-vm/openapi.md#page-urls)) |
 | `cross/htmlrender/generated/types/` | `vm-types.d.ts`, `web-api.ts`, `ui-pages.ts`; generated, git-ignored |
-| `feature/<x>/` | `<x>-<component>.ts` templates beside the `*VM` records and Receivers |
+| `feature/<x>/` | `<x>-<component>.ts` templates and `<x>-routes.ts` (the slice's route table) beside the `*VM` records and Receivers |
 | `cross/devreload/` | `JsBundleWatcher` |
+
+The route tables, as the Scaffolder generates them since 2.3.0 ([PR 137](https://github.com/svene/2026-11-29_tta-scaffolder/pull/137)); before, `routes.ts` in `cross/htmlrender/app/` held every route and imported the templates of every feature, and `main.ts` was there too:
+
+```ts
+// feature/order/order-routes.ts
+export const orderRoutes = {
+	KitchenPage: {url: () => nameUrl("KitchenPage"), render: KitchenPage},
+	// … the slice's other routes
+} satisfies Partial<Record<UiRouteName, RouteDefinition>>;
+
+// routes.ts
+export const routes = {
+	...reservationRoutes,
+	...orderRoutes,
+} satisfies Record<UiRouteName, RouteDefinition>;
+```
+
+ArchUnit does not see TypeScript, so a conventions test, `typescript_imports_respect_the_slices`, applies the [slice rules](../../architecture/README.md#slices) to its imports: no slice imports another feature slice, nor a file outside the slices. Hono in front and Hono behind have the same route tables and the same test.
 
 The shell's source is `src/main/shell/index.html`. It is outside `src/main/resources`, because Maven, an IDE or Quarkus dev mode would copy it over the built one, without the bundle's hash. The build writes the shell that is served to `target/classes/shell/index.html`, outside `META-INF/resources`, so it has no URL of its own. Static resources, under `src/main/resources/META-INF/resources/`: `css/bulma/1.0.4/bulma.min.css`, `js/htmx/4.0.2/htmx.js`, `js/htmx/4.0.2/ext/hx-sse.js`.
 
@@ -44,7 +63,7 @@ registerPageTableExtension(…); // per page of pages.ts: its path, its title, i
 
 `bundle.mjs` calls esbuild's API, since the shell is written by a plugin and esbuild's command line takes none:
 
-- **The bundle**: entry `cross/htmlrender/app/main.ts`, an IIFE for the browser with a source map, minified except in watch mode, written as `target/classes/META-INF/resources/js/hono/hx-hono-<hash>.js` (`entryNames: "[name]-[hash]"`).
+- **The bundle**: entry `main.ts` in the root package, an IIFE for the browser with a source map, minified except in watch mode, written as `target/classes/META-INF/resources/js/hono/hx-hono-<hash>.js` (`entryNames: "[name]-[hash]"`).
 - **Old bundles go first**: the script empties `js/hono/` before it builds. Each build has another file name, so nothing would overwrite the old ones, and they would end up in the jar.
 - **The shell comes last**: after each build the plugin `write-shell` reads `src/main/shell/index.html`, replaces `"/js/hono/hx-hono.js"` with the hashed name, and writes the result to `target/classes/shell/index.html` if it changed. The build fails if the source does not load that script exactly once. In watch mode an edit of the shell rebuilds too.
 - **The Message catalogs**, with [i18n](../i18n/quarkus.md#htmx--hono-the-catalog-in-the-browser): a second plugin writes each language's catalog to `target/classes/META-INF/resources/i18n/<tag>-<hash>.json` and gives the bundle English and the list of those names as the module `virtual:i18n`. The JSON files are watched, so a changed text rebuilds too.

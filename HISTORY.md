@@ -216,6 +216,11 @@ Two flaws of the generated project ([svene/2026-11-29_tta-scaffolder#131](https:
 - A duration of zero was an empty text; it is "0 sec" now. Jablona formats durations in tta-libs, fixed in 0.8.0 ([svene/2026-12-18_tta-libs#14](https://github.com/svene/2026-12-18_tta-libs/issues/14)), which the generated projects use now. [i18n with Quarkus](docs/techniques/i18n/quarkus.md#messages-with-el) follows.
 - `must be a number` was English in German pages. With an HTML UI and validation, `de.json` has `<package>.Number.message` now; [Validation with Quarkus](docs/techniques/validation/quarkus.md) follows.
 
+The Hono route table per feature slice ([svene/2026-11-29_tta-scaffolder#129](https://github.com/svene/2026-11-29_tta-scaffolder/issues/129), [PR 137](https://github.com/svene/2026-11-29_tta-scaffolder/pull/137)), released in 2.3.0 on 2026-12-25: `cross/htmlrender/app/routes.ts` was a cross slice that imported the templates of both feature slices, and no test noticed.
+
+- All three Hono UIs shared that file, so all three changed: each feature slice has its `<x>-routes.ts`, and `routes.ts` in the root package, outside the slices, joins them. htmx + Hono's `main.ts` moved to the root package too, since it needs the joined table.
+- A conventions test applies the slice rules to the TypeScript imports. [htmx + Hono with Quarkus](docs/techniques/htmx-hono/quarkus.md#where-the-files-are) follows.
+
 ## This repo
 
 - **Contracts beyond HTTP** ([#13](https://github.com/svene/2026-12-06_tta/issues/13)), a wayfinder map, done 2026-12-12: "AsyncAPI for the messaging Technologies, and where generated Contracts sit." Decided: one generator run per feature, the Contracts in their feature slice, and "no cross slice depends on a feature slice" without exception plus "slices are free of cycles" as general rules; Avro with a registry for channels to an external system, no schema inside the system, `parse()` on every channel; AsyncAPI not used. The map's tickets hold the detail. Write-up: [#36](https://github.com/svene/2026-12-06_tta/issues/36); Scaffolder: [svene/2026-11-29_tta-scaffolder#24](https://github.com/svene/2026-11-29_tta-scaffolder/issues/24).
