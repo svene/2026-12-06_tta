@@ -29,6 +29,12 @@ With them, the last open items of two tracking issues are done, "one checkbox pe
 - [#4](https://github.com/svene/2026-12-06_tta/issues/4): the OpenAPI Technique ([ADR 0004](docs/adr/0004-spec-first-openapi.md)).
 - [#5](https://github.com/svene/2026-12-06_tta/issues/5): form errors as problem details ([ADR 0005](docs/adr/0005-form-errors-are-problem-details.md)).
 
+The skills follow Scaffolder 2.5.0 ([svene/2026-11-17_ai-skills#59](https://github.com/svene/2026-11-17_ai-skills/issues/59), [PR 60](https://github.com/svene/2026-11-17_ai-skills/pull/60)), done 2026-12-25: "raise `TTA_VERSION`, and a checklist row in `tta:kafka` for message records registered for reflection."
+
+- `TTA_VERSION` is 2.5.0, still with tta-libs 0.8.0.
+- The new row 13 of the `tta:kafka` checklist is minor. `KafkaConventionsTest` checks it from Scaffolder 2.5.0 on; in an older project it is checked by hand. When the patch is applied, the user's own message records get the annotation too.
+- `bin/run kafka apply existing` passes on 2.5.0. Not tested: the new instruction to annotate the user's own records, and the other skills' cases on 2.5.0.
+
 ## svene/2026-11-29_tta-scaffolder
 
 Pointing the Scaffolder here ([#1](https://github.com/svene/2026-12-06_tta/issues/1)):
@@ -245,6 +251,12 @@ Kafka and Avro in a native image ([svene/2026-11-29_tta-scaffolder#77](https://g
 - `kafka+avro+validation` already consumed and produced as its JVM build does. One gap: Quarkus registers the type a channel sends or receives as JSON for reflection, but not a record nested in it. Every message record carries `@RegisterForReflection` now, and `KafkaConventionsTest` checks it. Avro needs no rule. [Kafka with Quarkus](docs/technologies/kafka/quarkus.md#native-image) follows.
 - A project that takes over the new `KafkaConventionsTest` must annotate its own message records, nested ones included, or its build fails.
 - Not tried: Kafka with an HTML UI, and a well-formed message dead-lettered after its retries.
+
+`quarkus:dev` and a new class ([svene/2026-11-29_tta-scaffolder#79](https://github.com/svene/2026-11-29_tta-scaffolder/issues/79)), closed as not planned 2026-12-25: "`quarkus:dev`, a new class with constraints in core breaks the live reload."
+
+- It is a bug in Quarkus, not in the Scaffolder, and constraints have nothing to do with it: after a live reload the app cannot see any new class in a module other than the app module. A new Jablona template is such a class too.
+- It came with Quarkus 3.34.0 and is still there in 3.40.2.1 and 4.0.2.1; 3.33.5.1 works. The likely cause is quarkusio/quarkus#52911, a cache of resource names that is never cleared.
+- The workaround is to restart `quarkus:dev`; the generated README says so ([PR 80](https://github.com/svene/2026-11-29_tta-scaffolder/pull/80)). Not reported upstream, decided 2026-12-18.
 
 ## This repo
 
